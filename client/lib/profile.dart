@@ -201,45 +201,14 @@ extension ProfileView on _HomeState {
                                         color: Colors.black54,
                                       ),
                                     ),
-                                    const SizedBox(height: 16),
+                                    const SizedBox(height: 13),
                                     Row(
                                       children: [
                                         Expanded(
                                           flex: 46,
-                                          child: SizedBox(
+                                          child: const SizedBox(
                                             height: 135,
-                                            child: Stack(
-                                              alignment: Alignment.center,
-                                              children: [
-                                                for (final (i, angle) in [
-                                                  .10,
-                                                  .035,
-                                                  -.055,
-                                                ].indexed)
-                                                  Transform.rotate(
-                                                    angle: angle,
-                                                    child: Container(
-                                                      width: 117,
-                                                      height: 126,
-                                                      decoration: BoxDecoration(
-                                                        color: [
-                                                          const Color(
-                                                            0xffb3b3b3,
-                                                          ),
-                                                          const Color(
-                                                            0xffd7d7d7,
-                                                          ),
-                                                          placeholder,
-                                                        ][i],
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              8,
-                                                            ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
+                                            child: _PhotoStack(),
                                           ),
                                         ),
                                         const SizedBox(width: 9),
@@ -255,6 +224,7 @@ extension ProfileView on _HomeState {
                                                   fontFamily: 'Instrument',
                                                   fontStyle: FontStyle.italic,
                                                   fontSize: 28,
+                                                  height: 1.25,
                                                 ),
                                               ),
                                               const SizedBox(height: 6),
@@ -263,10 +233,13 @@ extension ProfileView on _HomeState {
                                               Text(
                                                 p['note'],
                                                 style: const TextStyle(
-                                                  fontSize: 14,
+                                                  fontFamily: 'DM',
+                                                  fontSize: 13,
+                                                  letterSpacing: -.22,
+                                                  height: 1.25,
                                                 ),
                                               ),
-                                              const SizedBox(height: 13),
+                                              const SizedBox(height: 17),
                                               hint(category),
                                             ],
                                           ),
@@ -357,6 +330,45 @@ class FriendPill extends StatelessWidget {
                   ),
           ),
         ),
+      ),
+    ),
+  );
+}
+
+// Each print has its own top-left pivot and offset in the 140 × 140 album.
+class _PhotoStack extends StatelessWidget {
+  const _PhotoStack();
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.contain,
+    alignment: Alignment.centerLeft,
+    child: SizedBox.square(
+      dimension: 140,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final (x, y, angle, color) in const [
+            (18.0, 6.0, .035, Color(0xffd7d7d7)),
+            (18.0, 6.0, .105, Color(0xffb3b3b3)),
+            (11.0, 6.0, -.05236, placeholder),
+          ])
+            Positioned(
+              left: x,
+              top: y,
+              child: Transform.rotate(
+                alignment: Alignment.topLeft,
+                angle: angle,
+                child: Container(
+                  width: 117,
+                  height: 125,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     ),
   );

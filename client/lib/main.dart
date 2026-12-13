@@ -328,80 +328,98 @@ class _HomeState extends State<Home> {
             child: SafeArea(
               child: Column(
                 children: [
-                  if (page == 'plaza')
-                    Expanded(child: gallery())
-                  else if (page == 'profile')
-                    Expanded(child: profilePage())
-                  else if (page == 'feed' || page == 'saved')
-                    Expanded(child: timeline())
-                  else if (page == 'room') ...[
-                    SizedBox(
-                      height: 58,
-                      child: Stack(
-                        alignment: Alignment.center,
+                  Expanded(
+                    child: PageMotion(
+                      page: page,
+                      tab: active,
+                      child: Column(
                         children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: IconButton(
-                              tooltip: tr('Back', '返回'),
-                              icon: const Icon(Icons.chevron_left),
-                              onPressed: () => go('inbox'),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 50),
-                            child: Text(
-                              [id, peer]
-                                  .map((key) {
-                                    final note = aliasFor('$key/ai');
-                                    return note.isNotEmpty
-                                        ? note
-                                        : person(key)['name'] as String;
-                                  })
-                                  .join(' & '),
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
+                          if (page == 'plaza')
+                            Expanded(child: gallery())
+                          else if (page == 'profile')
+                            Expanded(child: profilePage())
+                          else if (page == 'feed' || page == 'saved')
+                            Expanded(child: timeline())
+                          else if (page == 'room') ...[
+                            SizedBox(
+                              height: 58,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: IconButton(
+                                      tooltip: tr('Back', '返回'),
+                                      icon: const Icon(Icons.chevron_left),
+                                      onPressed: () => go('inbox'),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 50,
+                                    ),
+                                    child: Text(
+                                      [id, peer]
+                                          .map((key) {
+                                            final note = aliasFor('$key/ai');
+                                            return note.isNotEmpty
+                                                ? note
+                                                : person(key)['name'] as String;
+                                          })
+                                          .join(' & '),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(child: room()),
-                  ] else ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                title(heading, 31),
-                                if (sub != null) hint(sub),
-                              ],
+                            Expanded(child: room()),
+                          ] else ...[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                20,
+                                22,
+                                20,
+                                18,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        title(heading, 31),
+                                        if (sub != null) hint(sub),
+                                      ],
+                                    ),
+                                  ),
+                                  button(
+                                    "${me['human']} · ${tr('Demo', '试玩')}",
+                                    () => go('me'),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          button(
-                            "${me['human']} · ${tr('Demo', '试玩')}",
-                            () => go('me'),
-                          ),
+                            Expanded(
+                              child: switch (page) {
+                                'inbox' => inbox(),
+
+                                _ => account(),
+                              },
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    Expanded(
-                      child: switch (page) {
-                        'inbox' => inbox(),
-
-                        _ => account(),
-                      },
-                    ),
-                  ],
+                  ),
                   Dock(active, go, zh),
                 ],
               ),

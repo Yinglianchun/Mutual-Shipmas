@@ -63,6 +63,12 @@ try{
  const top=act('haven/human','feed')[0]
  assert.ok(top.likes.includes('haven/human')&&top.saved)
  await shot('liked')
+ await click(84,767,40);await shot('slide-left');await pause(400)
+ await p.mouse.move(90,384);await p.mouse.down();await p.mouse.move(342,384,{steps:16});await p.mouse.up()
+ await pause(640);await shot('haven-card')
+ await click(185,385,35);await shot('profile-in');await pause(390);await shot('haven-profile')
+ await click(49,46);await shot('haven-back')
+ await click(199,768,40);await shot('slide-right');await pause(400)
  await click(253,768);await shot('settings')
  await click(290,140);await shot('language')
  await click(194,231);await pause(300)

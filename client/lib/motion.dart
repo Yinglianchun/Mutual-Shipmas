@@ -206,3 +206,112 @@ class Dock extends StatelessWidget {
     );
   }
 }
+
+class PageMotion extends StatefulWidget {
+  final String page, tab;
+  final Widget child;
+  const PageMotion({
+    super.key,
+    required this.page,
+    required this.tab,
+    required this.child,
+  });
+  @override
+  State<PageMotion> createState() => _PageMotionState();
+}
+
+class _PageMotionState extends State<PageMotion>
+    with SingleTickerProviderStateMixin {
+  static const tabs = ['plaza', 'feed', 'me', 'inbox'];
+  late final controller = AnimationController(vsync: this, value: 1)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted)
+        setState(() => previous = null);
+    });
+  PageMotion? previous;
+  int direction = 0;
+  @override
+  void didUpdateWidget(PageMotion old) {
+    super.didUpdateWidget(old);
+    if (old.page == widget.page) return;
+    direction = (tabs.indexOf(widget.tab) - tabs.indexOf(old.tab)).sign;
+    final profile = widget.page == 'profile' || old.page == 'profile';
+    if (MediaQuery.disableAnimationsOf(context) ||
+        (direction == 0 && !profile)) {
+      previous = null;
+      controller.stop();
+      return;
+    }
+    previous = old;
+    controller.duration = Duration(milliseconds: direction == 0 ? 245 : 255);
+    controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Widget layer(
+    PageMotion view, {
+    double offset = 0,
+    double scale = 1,
+    double opacity = 1,
+    bool inert = false,
+  }) {
+    return IgnorePointer(
+      key: ValueKey(view.page),
+      ignoring: inert,
+      child: ExcludeSemantics(
+        excluding: inert,
+        child: FractionalTranslation(
+          translation: Offset(offset, 0),
+          child: Transform.scale(
+            scale: scale,
+            child: Opacity(
+              opacity: opacity,
+              child: ColoredBox(color: paper, child: view.child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: controller,
+    builder: (context, _) {
+      final old = previous;
+      final t = controller.value;
+      final progress = Curves.easeOutCubic.transform(t);
+      final layers = <Widget>[];
+      if (old == null) {
+        layers.add(layer(widget));
+      } else if (direction != 0) {
+        layers.add(
+          layer(old, offset: -direction * .33 * progress, inert: true),
+        );
+        layers.add(layer(widget, offset: direction * (1 - progress)));
+      } else {
+        final entering = widget.page == 'profile';
+        final z = entering ? t : 1 - t;
+        final scale = 1 + .14 * (1 - Curves.easeOutCubic.transform(z));
+        final alpha = Curves.easeOut.transform((z / .68).clamp(0.0, 1.0));
+        layers.add(layer(entering ? old : widget, inert: entering));
+        layers.add(
+          layer(
+            entering ? widget : old,
+            scale: scale,
+            opacity: alpha,
+            inert: !entering,
+          ),
+        );
+      }
+      return ClipRect(
+        child: Stack(fit: StackFit.expand, children: layers),
+      );
+    },
+  );
+}

@@ -45,3 +45,8 @@ Feedback on the first prototype led to a sliding profile tab bar, a confirmation
 Messages use an inline timestamp, grouped corners and a centered conversation title. Moments lists friends’ posts newest first, with replies, likes and private bookmarks.
 
 [Requested](requested.png) · [Shared chat](grouped-chat.png) · [Timeline](timeline.png)
+### Profile and navigation motion
+
+The dock stays fixed while pages slide in from the selected side. The outgoing page moves a third as far. Opening a profile from Plaza settles from a slight zoom, reversed on return. The pinned work uses three offset, opaque prints.
+
+[Haven profile](album.png)
