@@ -16,6 +16,10 @@
 !client/build/web/canvaskit/
 !client/build/web/canvaskit/**
 !client/build/web/index.html
+!client/build/web/favicon.ico
+!client/build/web/manifest.json
+!client/build/web/icons/
+!client/build/web/icons/**
 !client/build/web/main.dart.js
 !client/build/web/flutter*.js
 !client/build/web/version.json

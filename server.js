@@ -17,7 +17,7 @@ if(demo)s.seed()
 const port=Number(demo?process.env.DEMO_PORT||4176:process.env.MUTUAL_PORT||4190)
 const origin=publicOrigin||'http://127.0.0.1:'+port,host=new URL(origin).host
 const login=demo?null:accounts(s,{origin,localMail})
-const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',bin:'application/octet-stream'}
+const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',ico:'image/x-icon',bin:'application/octet-stream'}
 createServer(async(req,res)=>{
  function json(value,status=200){
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'})
@@ -36,10 +36,9 @@ createServer(async(req,res)=>{
   if(!demo&&req.url==='/sign-in'&&req.method==='GET'){
    res.setHeader('Content-Type','text/html; charset=utf-8')
    res.setHeader('Referrer-Policy','no-referrer')
-   res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+   res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; img-src 'self'; manifest-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
    return res.end(await readFile(new URL('./sign-in.html',import.meta.url)))
   }
-  if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.method==='GET'){
    const path=new URL(req.url,'http://'+host).pathname
    if(path.startsWith('/chat-files/')){

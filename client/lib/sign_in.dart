@@ -375,6 +375,16 @@ class _AuthFrame extends StatelessWidget {
                 children: [
                   Row(
                     children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          '/icons/apple-touch-icon.png',
+                          width: 34,
+                          height: 34,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       const Text(
                         'MUTUAL',
                         style: TextStyle(

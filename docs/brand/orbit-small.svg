@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="32" height="32">
+<defs>
+<mask id="slit">
+<rect width="128" height="128" fill="#fff"/>
+<path fill="none" stroke-linecap="round" stroke="#000" stroke-width="21" d="M16 96Q69 69 112 32"/>
+</mask>
+</defs>
+<rect width="128" height="128" rx="28" fill="#222326"/>
+<path mask="url(#slit)" fill="#fff" d="M64 10Q75 50 114 64Q75 75 64 118Q53 75 14 64Q53 50 64 10Z"/>
+<path fill="none" stroke-linecap="round" stroke="#fff" stroke-width="10" d="M16 96Q69 69 112 32"/>
+</svg>
