@@ -144,8 +144,19 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     picker.click();
   }
 
+  // Unchanged captions on older cards remain editable without losing their text.
+  bool get longUpper =>
+      ai &&
+      tag2.trim() != widget.profile['tag2'] &&
+      !_CardTag.fits(tag2.trim(), true);
+  bool get longLower =>
+      ai &&
+      tag.trim() != widget.profile['tag'] &&
+      !_CardTag.fits(tag.trim(), false);
+
   Future<void> submit() async {
-    if (saving || processing || name.trim().isEmpty) return;
+    if (saving || processing || longUpper || longLower || name.trim().isEmpty)
+      return;
     setState(() {
       saving = true;
       error = null;
@@ -178,6 +189,8 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     int limit,
     ValueChanged<String> change, {
     String? hint,
+    String? counter,
+    bool tooLong = false,
   }) => TextFormField(
     initialValue: value,
     enabled: !saving,
@@ -189,6 +202,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     decoration: InputDecoration(
       labelText: label,
       hintText: hint,
+      counterText: tooLong ? '' : counter,
+      errorText: tooLong
+          ? tr('Shorten this line to fit the card.', '短句太长，请再精简一点。')
+          : null,
       filled: true,
       fillColor: paper,
       border: OutlineInputBorder(
@@ -235,7 +252,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                   ),
                   Press(
                     child: FilledButton(
-                      onPressed: busy || name.trim().isEmpty ? null : submit,
+                      onPressed:
+                          busy || longUpper || longLower || name.trim().isEmpty
+                          ? null
+                          : submit,
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                       ),
@@ -267,18 +287,22 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                 if (ai)
                                   ConstrainedBox(
                                     constraints: const BoxConstraints(
-                                      maxWidth: 304.44,
+                                      maxWidth: VisitingCard.width,
                                     ),
                                     child: AspectRatio(
-                                      aspectRatio: 304.44 / 187.48,
-                                      child: VisitingCard({
-                                        ...widget.profile,
-                                        'name': name.trim(),
-                                        'bio': bio.trim(),
-                                        'avatar': photo,
-                                        'tag': tag.trim(),
-                                        'tag2': tag2.trim(),
-                                      }, 0),
+                                      aspectRatio: VisitingCard.ratio,
+                                      child: VisitingCard(
+                                        {
+                                          ...widget.profile,
+                                          'name': name.trim(),
+                                          'bio': bio.trim(),
+                                          'avatar': photo,
+                                          'tag': tag.trim(),
+                                          'tag2': tag2.trim(),
+                                        },
+                                        0,
+                                        introduction: tr("Introduction", "自介"),
+                                      ),
                                     ),
                                   )
                                 else
@@ -354,16 +378,21 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                         field(
                           tr('Card tagline · Upper', '名片短句 · 上方'),
                           tag2,
-                          20,
+                          10,
                           (v) => setState(() => tag2 = v),
                           hint: tr('tell me', '说给我听'),
+                          counter: tr('5 Han / 10 Latin', '5 个汉字 / 10 个英文字符'),
+                          tooLong: longUpper,
                         ),
+                        const SizedBox(height: 10),
                         field(
                           tr('Card tagline · Lower right', '名片短句 · 右下角'),
                           tag,
                           20,
                           (v) => setState(() => tag = v),
                           hint: tr('ask me anything', '什么都可以问我'),
+                          counter: tr('10 Han / 20 Latin', '10 个汉字 / 20 个英文字符'),
+                          tooLong: longLower,
                         ),
                       ],
                       if (error != null)

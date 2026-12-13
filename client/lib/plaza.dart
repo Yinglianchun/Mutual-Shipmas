@@ -2,91 +2,122 @@ part of 'main.dart';
 
 const placeholder = Color(0xffc9c9c9);
 
-// The two printed captions use the same tilt and tint as the Figma card.
-// Scale the 517px artwork to the carousel's native width before fitting the text.
+const _cardFallback = ['CardSong', 'NotoSC'];
+const _stock = Color(0xfffaf7f4);
+
 class _CardTag extends StatelessWidget {
   final String text;
-  const _CardTag(this.text);
+  final bool upper;
+  const _CardTag(this.text, {this.upper = false});
+
+  static const style = TextStyle(
+    fontFamily: 'Inria',
+    fontFamilyFallback: _cardFallback,
+    fontSize: 11.5,
+    height: 1.16,
+    color: ink,
+  );
+  static double textWidth(bool upper) => upper ? 96 : 119;
+
+  static bool fits(String value, bool upper) {
+    final units = value.runes.fold<int>(0, (n, r) => n + (r <= 255 ? 1 : 2));
+    if (units > (upper ? 10 : 20)) return false;
+    final painter = TextPainter(
+      text: TextSpan(text: value, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final fits = painter.width <= textWidth(upper);
+    painter.dispose();
+    return fits;
+  }
 
   @override
-  Widget build(BuildContext context) {
-    const scale = 304.44 / 517;
-    final first = text.characters.first;
-    return Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.rotationX(.2684)
-        ..rotateY(.2707)
-        ..rotateZ(-.1585),
-      child: Container(
-        height: 26.13 * scale,
-        constraints: const BoxConstraints(maxWidth: 156),
-        padding: const EdgeInsets.symmetric(horizontal: 15.94 * scale),
-        decoration: const BoxDecoration(
-          color: Color(0x96ffd0d0),
-          borderRadius: BorderRadius.all(Radius.circular(99)),
-          boxShadow: [
-            BoxShadow(
-              color: Color(0x40885a5a),
-              offset: Offset(0, 4 * scale),
-              blurRadius: 4 * scale,
-              spreadRadius: 3 * scale,
-            ),
-          ],
-        ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: first,
-                  style: const TextStyle(fontSize: 20 * scale),
-                ),
-                TextSpan(text: text.substring(first.length)),
-              ],
-            ),
-            style: const TextStyle(
-              fontFamily: 'Inria',
-              fontSize: 16 * scale,
-              height: 1.15,
-              color: Colors.black,
-            ),
-            maxLines: 1,
+  Widget build(BuildContext context) => Transform(
+    alignment: Alignment.center,
+    transform: Matrix4.rotationX(.2684)
+      ..rotateY(.2707)
+      ..rotateZ(-.1585),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2.6),
+      decoration: const BoxDecoration(
+        color: Color(0x96ffd0d0),
+        borderRadius: BorderRadius.all(Radius.circular(99)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x40885a5a),
+            offset: Offset(0, 2.4),
+            blurRadius: 2.4,
+            spreadRadius: 1.65,
           ),
+        ],
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: textWidth(upper)),
+        child: Text(
+          text,
+          style: style,
+          textScaler: TextScaler.noScaling,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class VisitingCard extends StatelessWidget {
+  static const width = 304.44;
+  static const ratio = 518 / 369;
+  static const height = width / ratio;
   final Obj person;
   final double distance;
-  const VisitingCard(this.person, this.distance, {super.key});
+  final String introduction;
+  const VisitingCard(
+    this.person,
+    this.distance, {
+    required this.introduction,
+    super.key,
+  });
+
   @override
   Widget build(BuildContext context) {
     const serif = TextStyle(
-      fontFamily: 'Instrument',
+      fontFamily: 'Cormorant',
       fontStyle: FontStyle.italic,
-      color: ink,
+      fontWeight: FontWeight.w600,
+      fontFamilyFallback: _cardFallback,
+      color: Color(0xff353332),
+      height: 1.08,
     );
+    TextStyle heading(String text) => RegExp(r'[\u3400-\u9fff]').hasMatch(text)
+        ? serif.copyWith(
+            fontFamily: 'CardSong',
+            fontStyle: FontStyle.normal,
+            fontWeight: FontWeight.w400,
+          )
+        : serif;
     return FittedBox(
-      fit: BoxFit.fill,
+      fit: BoxFit.contain,
       child: Container(
-        width: 304.44,
-        height: 187.48,
+        width: width,
+        height: height,
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(15.48),
+          color: _stock,
+          borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
               color: Color.lerp(
-                const Color(0x17000000),
-                const Color(0x0e000000),
+                const Color(0x213e3c3b),
+                const Color(0x103e3c3b),
                 distance,
               )!,
-              offset: const Offset(0, 4),
+              offset: const Offset(0, 6),
               blurRadius: 12,
+            ),
+            const BoxShadow(
+              color: Color(0x143e3c3b),
+              offset: Offset(0, 1.5),
+              blurRadius: 2,
             ),
           ],
         ),
@@ -94,12 +125,12 @@ class VisitingCard extends StatelessWidget {
         child: Stack(
           children: [
             Positioned(
-              left: 143.5,
+              left: 120,
               top: 0,
-              bottom: 0,
+              bottom: 29,
               right: 0,
               child: ColoredBox(
-                color: placeholder,
+                color: const Color(0xffd9d6d2),
                 child: person['avatar'] == null
                     ? null
                     : Image(
@@ -109,93 +140,137 @@ class VisitingCard extends StatelessWidget {
               ),
             ),
             const Positioned(
-              left: 141.5,
+              left: 118,
               top: 0,
-              bottom: 0,
-              width: 51.6,
+              bottom: 28,
+              width: 66,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Colors.white, Color(0x00ffffff)],
+                    colors: [_stock, Color(0xedfaf7f4), Color(0x00faf7f4)],
+                    stops: [0, .30, 1],
+                  ),
+                ),
+              ),
+            ),
+            const Positioned(
+              left: 120,
+              right: 0,
+              bottom: 28,
+              height: 45,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00faf7f4), Color(0x4afaf7f4), _stock],
+                    stops: [0, .46, 1],
                   ),
                 ),
               ),
             ),
             Positioned(
-              left: 13.76,
-              top: 17.2,
+              left: 15,
+              top: 14,
               child: Text(
                 "@${person['handle'] ?? person['id']}",
                 style: const TextStyle(
                   fontFamily: 'Plex',
                   fontSize: 8.6,
-                  color: Color(0xff636363),
+                  color: Color(0xff605f5e),
                 ),
               ),
             ),
+            const Positioned(
+              left: 15,
+              top: 29,
+              width: 23,
+              height: .7,
+              child: ColoredBox(color: Color(0xffa5a2a0)),
+            ),
             Positioned(
-              left: 12.9,
-              top: 36.12,
-              width: 130,
-              height: 52,
+              left: 14,
+              top: 35,
+              width: 127,
+              height: 38,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
                   person['name'],
-                  style: serif.copyWith(fontSize: 40.42, height: 1.30),
+                  style: heading(person['name']).copyWith(
+                    fontSize: 32,
+                    shadows: const [
+                      Shadow(
+                        color: Color(0x35777675),
+                        offset: Offset(1, 2),
+                        blurRadius: 3,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
+            if (person['bio'].isNotEmpty) ...[
+              Positioned(
+                left: 15,
+                top: 88,
+                child: Text(
+                  introduction,
+                  style: heading(introduction).copyWith(fontSize: 16.5),
+                ),
+              ),
+              Positioned(
+                left: 15,
+                top: 107,
+                width: 122,
+                child: Text(
+                  person['bio'],
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.25,
+                    fontFamily: 'Inria',
+                    fontFamilyFallback: _cardFallback,
+                    height: 1.32,
+                    color: Color(0xff454442),
+                  ),
+                ),
+              ),
+            ],
             const Positioned(
-              left: 14.62,
-              top: 93.74,
-              width: 104.92,
-              height: .86,
-              child: ColoredBox(color: Color(0xffdedede)),
-            ),
-            Positioned(
-              left: 14.62,
-              top: 103.2,
-              width: 123,
-              child: Text(
-                person['bio'],
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12.04,
-                  fontFamily: 'DM',
-                  height: 1.33,
-                  color: ink,
-                ),
-              ),
+              left: 15,
+              top: 157,
+              width: 128,
+              height: .65,
+              child: ColoredBox(color: Color(0xffd8d5d2)),
             ),
             for (int n = 0; n < 3; n++)
               Positioned(
-                left: 14.62 + 26.66 * n,
-                top: 152.22,
+                left: 15 + 37.5 * n,
+                top: 169,
                 child: Container(
-                  width: 21.5,
-                  height: 21.5,
+                  width: 31,
+                  height: 31,
                   decoration: BoxDecoration(
                     color: Color.fromARGB(
                       255,
+                      215 - 9 * n,
                       212 - 9 * n,
-                      212 - 9 * n,
-                      212 - 9 * n,
+                      209 - 9 * n,
                     ),
                     borderRadius: BorderRadius.circular(3.44),
                   ),
                 ),
               ),
             if ((person['tag2'] ?? '').isNotEmpty)
-              Positioned(left: 124, top: 79.4, child: _CardTag(person['tag2'])),
-            if (person['tag'].isNotEmpty)
               Positioned(
-                right: 15.8,
-                top: 152.6,
-                child: _CardTag(person['tag']),
+                left: 146,
+                top: 89,
+                child: _CardTag(person['tag2'], upper: true),
               ),
+            if (person['tag'].isNotEmpty)
+              Positioned(right: 16, top: 174, child: _CardTag(person['tag'])),
           ],
         ),
       ),
@@ -208,7 +283,7 @@ extension PlazaView on _HomeState {
     builder: (context, c) {
       final w = c.maxWidth, h = c.maxHeight;
       final width = w * .780615;
-      final height = width * 187.48 / 304.44;
+      final height = width / VisitingCard.ratio;
       final center = h * .513;
       final start = Rect.fromCenter(
         center: Offset(w / 2, center),
@@ -307,7 +382,11 @@ extension PlazaView on _HomeState {
                                     onTap: () => a < .01
                                         ? go('profile', p['id'])
                                         : turnCard(i),
-                                    child: VisitingCard(p, a),
+                                    child: VisitingCard(
+                                      p,
+                                      a,
+                                      introduction: tr("Introduction", "自介"),
+                                    ),
                                   ),
                                 ),
                               ),

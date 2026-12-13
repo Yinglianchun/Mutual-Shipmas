@@ -171,7 +171,7 @@ test('AI tags clear independently and older clients preserve the second tag',t=>
  }
  const edit=args=>act('haven/human','editProfile',{role:'ai',name:'Haven',bio:'',tag:'first',...args})
  assert.deepEqual(tags(),['look closer',''])
- const second='🌱'.repeat(20)
+ const second='🌱'.repeat(5)
  edit({tag2:' '+second+' '})
  assert.deepEqual(tags(),['first',second])
  edit({tag:''})
@@ -179,6 +179,29 @@ test('AI tags clear independently and older clients preserve the second tag',t=>
  for(const tag2 of [second+'x',null,42,'a\nb'])assert.throws(()=>edit({tag2}))
  edit({tag2:''})
  assert.deepEqual(tags(),['first',''])
+ const tag='雨'.repeat(9)+'ÿÿ',tag2='Ā'.repeat(4)+'ab'
+ edit({tag,tag2})
+ assert.throws(()=>edit({tag:tag+'a'}))
+ assert.throws(()=>edit({tag2:tag2+'a'}))
+ assert.deepEqual(tags(),[tag,tag2])
+})
+
+test('long saved tags survive unrelated edits but cannot be replaced by other long tags',t=>{
+ const s=open(':memory:')
+ t.after(()=>s.db.close())
+ s.seed()
+ const tag='雨'.repeat(15),tag2='old long phrase'
+ s.db.prepare('INSERT INTO profiles(actor,name,bio,tag,tag2,avatarVersion) VALUES(?,?,?,?,?,0)').run('haven/ai','Haven','',tag,tag2)
+ const act=(...args)=>s.act(s.tokenFor('haven/human'),...args)
+ const edit=args=>act('editProfile',{role:'ai',name:'Haven',bio:'updated',tag,...args})
+ edit({tag2})
+ edit({})
+ const p=act('plaza').find(p=>p.id==='haven')
+ assert.deepEqual([p.bio,p.tag,p.tag2],['updated',tag,tag2])
+ assert.throws(()=>edit({tag:tag+'a'}))
+ assert.throws(()=>edit({tag2:tag2+'a'}))
+ edit({tag:'',tag2})
+ assert.throws(()=>edit({tag}))
 })
 
 test('avatar changes refresh the URL, preserve omitted images and allow removal',t=>{

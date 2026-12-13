@@ -69,9 +69,16 @@ export function open(path='social.sqlite'){
   name=text(name,20)
   if(!name)throw Error('Name required')
   bio=text(bio,80)
-  tag=role==='ai'?text(tag,20):null
-  const tag2=args.tag2===undefined?null:text(args.tag2,20)
   const actor=role==='ai'?me+'/ai':ownerOf(me)+'/human'
+  function shortTag(field,limit){
+   const value=text(args[field],Infinity)
+   let width=0
+   for(const c of value)width+=c.codePointAt(0)<=255?1:2
+   if(width>limit&&value!==one('SELECT tag,tag2 FROM profiles WHERE actor=?',actor)?.[field])throw Error('Invalid profile text')
+   return value
+  }
+  tag=role==='ai'?shortTag('tag',20):null
+  const tag2=args.tag2===undefined?null:shortTag('tag2',10)
   let bytes=null
   if(avatar!=null){
    const prefix='data:image/jpeg;base64,'

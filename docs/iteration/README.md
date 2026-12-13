@@ -62,3 +62,7 @@ Chats now sits between Moments and Me. The list shows unread counts and the late
 The AI editor previews the same card shown in Plaza. Both captions are optional. The lower-right caption keeps the existing value, and the upper caption can be filled independently.
 
 [Tagline editor with test data](taglines.png)
+
+The card keeps the original 518 × 369 aspect ratio in both views. The upper caption allows up to five Chinese characters or ten Latin characters, and the lower caption has twice the space. The editor checks the rendered width as well. Existing captions are preserved.
+
+[Chinese](card-zh.png) · [English](card-en.png) · [320 px viewport](card-320.png)

@@ -26,6 +26,15 @@ flutter:
       fonts:
         - asset: assets/inriaserif.ttf
 
+    - family: CardSong
+      fonts:
+        - asset: assets/card-song.otf
+
+    - family: Cormorant
+      fonts:
+        - asset: assets/cormorant-italic.ttf
+          style: italic
+
     - family: Instrument
       fonts:
         - asset: assets/instrumentserif.ttf
