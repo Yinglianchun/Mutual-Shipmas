@@ -51,10 +51,11 @@ createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':f.mime,'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; sandbox"})
     return res.end(f.file)
    }
-   if(path.startsWith('/avatars/')||path.startsWith('/banners/')||path.startsWith('/showcase/')||path.startsWith('/works/')){
+   if(path.startsWith('/avatars/')||path.startsWith('/banners/')||path.startsWith('/showcase/')||path.startsWith('/works/')||path.startsWith('/group-avatars/')){
     const viewer=login?.user(req)?.id
     if(!demo&&!viewer)return json({error:'Sign in required'},401)
-    const bytes=path.startsWith('/works/')?s.workImage(path.slice('/works/'.length)):
+    const bytes=path.startsWith('/group-avatars/')?s.groupAvatarFor(path.slice('/group-avatars/'.length),viewer):
+      path.startsWith('/works/')?s.workImage(path.slice('/works/'.length)):
       path.startsWith('/showcase/')?s.showcaseImage(path,viewer):s.avatarFor(path.slice('/avatars/'.length),viewer,path.startsWith('/banners/'))
     if(!bytes){res.writeHead(404);return res.end()}
     res.writeHead(200,{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'})
@@ -84,6 +85,7 @@ createServer(async(req,res)=>{
   const uploads=op==='send'&&typeof data.image==='string'?data.image.length
    :op==='send'&&typeof data.attachment?.data==='string'?data.attachment.data.length
    :op==='editProfile'&&typeof data.banner==='string'?data.banner.length
+   :op==='groupAvatar'&&typeof data.avatar==='string'?data.avatar.length
    :op==='publish_work'&&typeof data.coverImage==='string'&&data.coverImage.startsWith('data:image/jpeg;base64,')
    ?data.coverImage.length
    :op==='editProfile'&&Array.isArray(photos)&&photos.length===3
@@ -93,7 +95,7 @@ createServer(async(req,res)=>{
    if(op==='createAI')return json(login.config(data.handle,s.createOwnedAI(account.id,data)))
    if(!s.managedBy(account.id).includes(id))return json({error:'Forbidden'},403)
    if(op==='renewAI')return json(login.config(id,s.renewAI(id)))
-   if(!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work'].includes(op))return json({error:'Forbidden'},403)
+   if(!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','groupAvatar','groupName'].includes(op))return json({error:'Forbidden'},403)
   }
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){
@@ -132,7 +134,7 @@ createServer(async(req,res)=>{
   }
   const managed=s.managed(id)
   const managedFriends=Object.fromEntries(managed.map(key=>[key,s.friendsOf(key)]))
-  json({profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,states,feed:call('feed')})
+  json({profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,states,groups:call('groups'),feed:call('feed')})
  }catch(e){
   const message=demo||['ID taken','invalid_email','rate_limited','invalid_code','delivery_failed','Forbidden','Already requested'].includes(e.message)?e.message:'Invalid request'
   json({error:message},e.message==='rate_limited'?429:e.message==='Forbidden'&&!demo?403:400)

@@ -16,6 +16,7 @@ part 'sign_in.dart';
 part 'chat.dart';
 part 'composer.dart';
 part 'inbox.dart';
+part 'group_details.dart';
 part 'feed.dart';
 part 'profile.dart';
 part 'edit_profile.dart';
@@ -106,6 +107,59 @@ class _HomeState extends State<Home> {
   void togglePost(int post) =>
       setState(() => expandedPost = expandedPost == post ? null : post);
   int? shownMessage;
+  final messageKeys = <int, GlobalKey>{};
+  int? highlightedMessage;
+  int revealSequence = 0;
+  Timer? highlightTimer;
+
+  Future<void> revealMessage(int mid) async {
+    final sequence = ++revealSequence;
+    bool active() =>
+        mounted &&
+        sequence == revealSequence &&
+        page == 'room' &&
+        scroll.positions.length == 1;
+    if (!active()) return;
+    final rows = data!['rooms'][peer] as List;
+    final index = rows.indexWhere((m) => m['id'] == mid);
+    if (index < 0) return;
+    // Off-screen bubbles have variable heights. Narrow the scroll range
+    // using the IDs actually laid out, then align the exact bubble.
+    var lower = 0.0, upper = scroll.position.maxScrollExtent;
+    for (var pass = 0; pass < 24 && active(); pass++) {
+      final target = messageKeys[mid]?.currentContext;
+      if (target != null) {
+        await Scrollable.ensureVisible(
+          target,
+          alignment: .16,
+          duration: motion(context, 245),
+          curve: glide,
+        );
+        if (!active()) return;
+        highlightTimer?.cancel();
+        setState(() => highlightedMessage = mid);
+        highlightTimer = Timer(const Duration(milliseconds: 1800), () {
+          if (mounted) setState(() => highlightedMessage = null);
+        });
+        return;
+      }
+      final visible = messageKeys.entries.where(
+        (e) => e.value.currentContext != null,
+      );
+      if (visible.isEmpty) break;
+      if (visible.first.key > mid) {
+        upper = scroll.offset;
+      } else {
+        lower = scroll.offset;
+      }
+      final estimate = pass == 0
+          ? scroll.position.maxScrollExtent * index / rows.length
+          : (lower + upper) / 2;
+      scroll.jumpTo(estimate.clamp(lower, upper));
+      await WidgetsBinding.instance.endOfFrame;
+    }
+  }
+
   bool zh = web.window.localStorage.getItem('mutual.locale') == 'zh';
   String tr(String en, String cn) => zh ? cn : en;
 
@@ -294,6 +348,7 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     timer?.cancel();
+    highlightTimer?.cancel();
     input.dispose();
     inputFocus.dispose();
     chatSearch.dispose();
@@ -450,6 +505,12 @@ class _HomeState extends State<Home> {
 
   void go(String target, [String? key, bool human = false]) {
     FocusManager.instance.primaryFocus?.unfocus();
+    if (page == 'room') {
+      revealSequence++;
+      highlightTimer?.cancel();
+      highlightedMessage = null;
+      messageKeys.clear();
+    }
     final returning =
         page == 'profile' && target == 'room' && profileRoom == key;
     if (target == 'profile' && page == 'room') {
@@ -598,6 +659,16 @@ class _HomeState extends State<Home> {
                                         tooltip: tr('Back', '返回'),
                                         icon: const Icon(Icons.chevron_left),
                                         onPressed: () => go('inbox'),
+                                      ),
+                                    ),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: IconButton(
+                                        tooltip: tr('Group details', '群资料'),
+                                        icon: const Icon(
+                                          Icons.more_horiz_rounded,
+                                        ),
+                                        onPressed: () => openGroupDetails(peer),
                                       ),
                                     ),
                                     Padding(
@@ -851,13 +922,11 @@ class _HomeState extends State<Home> {
     return Column(
       children: [
         Expanded(
-          child: ListView(
+          child: ListView.builder(
             controller: scroll,
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
-            children: [
-              for (int i = 0; i < messages.length; i++)
-                messageLine(messages, i),
-            ],
+            itemCount: messages.length,
+            itemBuilder: (_, i) => messageLine(messages, i),
           ),
         ),
         draftPanel(),

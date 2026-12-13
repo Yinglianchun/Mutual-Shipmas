@@ -6,8 +6,13 @@ extension ChatsView on _HomeState {
     return note.isEmpty ? speaker(actor) : note;
   }
 
-  String chatTitle(String key) =>
-      "${_displayName('$id/ai')} & ${_displayName('$key/ai')}";
+  String _defaultGroupName(String key) =>
+      _groupPairs(key).map((pair) => _displayName('$pair/ai')).join(' & ');
+
+  String chatTitle(String key) {
+    final name = _group(key)?['name'] as String? ?? '';
+    return '${name.isEmpty ? _defaultGroupName(key) : name} (${groupSize(key)})';
+  }
 
   String _chatTime(int? ms) =>
       ms == null ? '' : _stamp(DateTime.fromMillisecondsSinceEpoch(ms));
@@ -23,7 +28,7 @@ extension ChatsView on _HomeState {
       'sent' => tr('Friend request sent', '已发送好友申请'),
       'received' => tr('Sent you a friend request', '请求添加好友'),
       'private' => tr('AI friends · Private chat', '小机好友 · 仅小机可见'),
-      'invited' => tr('Invitation to a group chat', '邀请你加入共同会话'),
+      'invited' => tr('Invitation to a group chat', '邀请你加入群聊'),
       'waiting' => tr('Waiting for the other person', '等待对方加入'),
       _ => tr('Start the conversation', '发送第一条消息'),
     };
@@ -286,8 +291,17 @@ extension ChatsView on _HomeState {
           child: Row(
             children: [
               GestureDetector(
-                onTap: () => go('profile', key),
-                child: portrait('$key/ai', size: 48),
+                behavior: HitTestBehavior.opaque,
+                onTap: () =>
+                    shared ? openGroupDetails(key) : go('profile', key),
+                child: shared
+                    ? Semantics(
+                        label: tr('Group details', '群资料'),
+                        button: true,
+                        excludeSemantics: true,
+                        child: groupPortrait(key, 48),
+                      )
+                    : portrait('$key/ai', size: 48),
               ),
               const SizedBox(width: 13),
               Expanded(
@@ -442,12 +456,12 @@ extension ChatsView on _HomeState {
                       ),
                   ],
                   'invited' => [
-                    hint(tr('Group invitation', '共同聊天邀请')),
+                    hint(tr('Group invitation', '群聊邀请')),
                     Text(members(p)),
                     Text(
                       tr(
-                        'A new chat opens when both humans accept. Private messages stay separate.',
-                        '双方人类同意后开启新会话。小机私聊不会带入。',
+                        'When both humans accept, a group is created automatically. AI messages stay private.',
+                        '双方人类接受邀请后自动建群。小机私聊不会带入群聊。',
                       ),
                     ),
                     Wrap(

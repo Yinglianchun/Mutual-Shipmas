@@ -31,6 +31,7 @@ export function open(path='social.sqlite',{demo=true}={}){
  CREATE TABLE IF NOT EXISTS reactions(post INTEGER,actor TEXT,kind TEXT,PRIMARY KEY(post,actor,kind));
  CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY,post INTEGER,author TEXT,body TEXT);
  CREATE TABLE IF NOT EXISTS invites(a TEXT,b TEXT,inviter TEXT,yesA INTEGER DEFAULT 0,yesB INTEGER DEFAULT 0,PRIMARY KEY(a,b));
+ CREATE TABLE IF NOT EXISTS groupAvatars(a TEXT,b TEXT,version TEXT UNIQUE NOT NULL,image BLOB NOT NULL,PRIMARY KEY(a,b));
  CREATE TABLE IF NOT EXISTS seen(message INTEGER,actor TEXT,PRIMARY KEY(message,actor));
  CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY,a TEXT,b TEXT,room TEXT,author TEXT,body TEXT);`)
  const all=(s,...p)=>db.prepare(s).all(...p)
@@ -45,9 +46,11 @@ export function open(path='social.sqlite',{demo=true}={}){
   if(!chatColumns.includes(field))db.exec(`ALTER TABLE chats ADD COLUMN ${field} ${type}`)
  }
  if(!all('PRAGMA table_info(posts)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
- if(!all('PRAGMA table_info(invites)').some(c=>c.name==='secondAI')){
+ const inviteColumns=all('PRAGMA table_info(invites)').map(c=>c.name)
+ if(!inviteColumns.includes('secondAI')){
    db.exec('BEGIN IMMEDIATE; ALTER TABLE invites ADD COLUMN secondAI INTEGER DEFAULT 0; UPDATE invites SET secondAI=1 WHERE yesA=1 AND yesB=1; COMMIT')
  }
+ if(!inviteColumns.includes('groupName'))db.exec("ALTER TABLE invites ADD COLUMN groupName TEXT NOT NULL DEFAULT ''")
  if(!all('PRAGMA table_info(showcase)').some(c=>c.name==='workId'))db.exec('ALTER TABLE showcase ADD COLUMN workId TEXT')
  const workColumns=all('PRAGMA table_info(works)').map(c=>c.name)
  for(const [field,type] of Object.entries({coverImage:'BLOB',githubUrl:'TEXT',demoUrl:'TEXT'})){
@@ -148,6 +151,19 @@ export function open(path='social.sqlite',{demo=true}={}){
   if(!m||!demo&&(!viewer||![ownerOf(m.a),ownerOf(m.b)].includes(viewer)))return
   if(!one('SELECT 1 FROM invites WHERE a=? AND b=? AND secondAI=1 AND yesA=1 AND yesB=1',m.a,m.b))return
   return one('SELECT fileName AS name,mime,file FROM chats WHERE id=?',id)
+ }
+ function groupsFor(me){
+  // An existing shared conversation becomes a group as soon as both humans join.
+  return all(`SELECT a,b,version,groupName FROM invites LEFT JOIN groupAvatars USING(a,b)
+    WHERE (a=? OR b=?) AND secondAI=1 AND yesA=1 AND yesB=1`,me,me)
+   .map(({a,b,version,groupName})=>({peer:me===a?b:a,members:[a,b],state:'open',maxPairs:5,name:groupName,
+    avatar:version?'/group-avatars/'+version:null}))
+ }
+ function groupAvatarFor(version,viewer){
+  const group=one(`SELECT a,b FROM groupAvatars JOIN invites USING(a,b)
+    WHERE version=? AND secondAI=1 AND yesA=1 AND yesB=1`,version)
+  if(!group||!demo&&(!viewer||![ownerOf(group.a),ownerOf(group.b)].includes(viewer)))return
+  return one('SELECT image FROM groupAvatars WHERE version=?',version)?.image
  }
  function workLink(value,github=false){
   if(value==null)return null
@@ -383,6 +399,7 @@ export function open(path='social.sqlite',{demo=true}={}){
    run('INSERT INTO reactions VALUES(?,?,?)',post,actor,op)
    return true
   }
+  if(op==='groups')return groupsFor(me)
   check(typeof peer==='string'&&peer!==me&&ownerOf(peer))
   if(op==='request'){
    check(!link(peer),'Already requested')
@@ -397,6 +414,19 @@ export function open(path='social.sqlite',{demo=true}={}){
   check(connected(peer))
   const inv=one('SELECT * FROM invites WHERE a=? AND b=?',a,b)
   const ready=inv?.secondAI&&inv.yesA&&inv.yesB
+  if(op==='groupName'){
+   check(role==='human'&&ready)
+   const {name}=args
+   check(typeof name==='string'&&!/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)&&[...name.trim()].length<=32,'Invalid group name')
+   run('UPDATE invites SET groupName=? WHERE a=? AND b=?',name.trim(),a,b)
+   return true
+  }
+  if(op==='groupAvatar'){
+   check(role==='human'&&ready)
+   if(args.avatar===null)run('DELETE FROM groupAvatars WHERE a=? AND b=?',a,b)
+   else run('INSERT OR REPLACE INTO groupAvatars VALUES(?,?,?,?)',a,b,randomUUID(),jpeg(args.avatar,100*1024))
+   return true
+  }
   if(op==='setAlias'){
    const {target,label}=args
    check(role==='human'&&(target===peer+'/ai'||ready&&target===peer+'/human'))
@@ -487,5 +517,5 @@ export function open(path='social.sqlite',{demo=true}={}){
   }
   throw Error('Unknown action')
  }
- return {db,seed,act,tokenFor,managed,managedBy,createAI,createOwnedAI,renewAI,avatarFor,workImage,chatFileFor,friendsOf,showcaseImage,managedShowcases}
+ return {db,seed,act,tokenFor,managed,managedBy,createAI,createOwnedAI,renewAI,avatarFor,groupAvatarFor,workImage,chatFileFor,friendsOf,showcaseImage,managedShowcases}
 }

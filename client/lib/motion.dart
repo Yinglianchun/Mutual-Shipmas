@@ -206,70 +206,74 @@ class _DockTabState extends State<_DockTab> {
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => hovered = true),
         onExit: (_) => setState(() => hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => press(true),
-          onTapCancel: () => press(false),
-          onTapUp: (_) {
-            // Let a quick tap finish revealing the second bubble on touch.
+        child: Listener(
+          onPointerDown: (_) => press(true),
+          onPointerCancel: (_) => press(false),
+          onPointerUp: (_) {
             release = Timer(
-              const Duration(milliseconds: 105),
+              const Duration(milliseconds: 70),
               () => press(false),
             );
           },
-          onTap: widget.onTap,
-          child: AnimatedScale(
-            scale: pressed ? .91 : 1,
-            duration: motion(context, pressed ? 90 : 185),
-            curve: glide,
-            child: ClipRect(
-              child: OverflowBox(
-                minWidth: 0,
-                maxWidth: 125,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(
-                        end: pressed
-                            ? 1.0
-                            : hovered
-                            ? .9
-                            : 0.0,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: pressed
+                  ? .91
+                  : hovered
+                  ? 1.045
+                  : 1,
+              duration: motion(context, pressed ? 90 : 185),
+              curve: glide,
+              child: ClipRect(
+                child: OverflowBox(
+                  minWidth: 0,
+                  maxWidth: 125,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(
+                          end: widget.selected || pressed ? 1.0 : 0.0,
+                        ),
+                        duration: motion(
+                          context,
+                          widget.selected || pressed ? 260 : 190,
+                        ),
+                        curve: Curves.easeInOutCubic,
+                        child: compass
+                            ? SvgPicture.asset('assets/tab0.svg')
+                            : null,
+                        builder: (context, t, child) => compass
+                            ? Transform.rotate(angle: -.88 * t, child: child)
+                            : CustomPaint(
+                                size: const Size.square(22),
+                                painter: _DockGlyph(widget.tab, t),
+                              ),
                       ),
-                      duration: motion(context, pressed ? 145 : 235),
-                      curve: glide,
-                      child: compass
-                          ? SvgPicture.asset('assets/tab0.svg')
-                          : null,
-                      builder: (context, t, child) => compass
-                          ? Transform.rotate(angle: -.88 * t, child: child)
-                          : CustomPaint(
-                              size: const Size.square(22),
-                              painter: _DockGlyph(widget.tab, t),
-                            ),
-                    ),
-                    AnimatedSize(
-                      duration: motion(context, 230),
-                      curve: glide,
-                      alignment: Alignment.centerLeft,
-                      child: widget.selected
-                          ? Padding(
-                              padding: const EdgeInsets.only(left: 6),
-                              child: ExcludeSemantics(
-                                child: Text(
-                                  widget.label,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontFamily: 'DM',
-                                    color: ink,
+                      AnimatedSize(
+                        duration: motion(context, 230),
+                        curve: glide,
+                        alignment: Alignment.centerLeft,
+                        child: widget.selected
+                            ? Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    widget.label,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontFamily: 'DM',
+                                      color: ink,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -322,29 +326,32 @@ class _DockGlyph extends CustomPainter {
         }
         canvas.drawPath(front, line);
       case 'feed':
-        line.strokeWidth = 1.85;
-        for (final side in [-1, 1]) {
-          final x = 11 + side * 5.45;
-          final y = 5.55 - (side < 0 ? .9 : .3) * t;
-          canvas.drawCircle(Offset(x - side * 1.4 * t, y), 2.7, line);
-          canvas.drawPath(
-            Path()
-              ..moveTo(x - 4.15, 13.65)
-              ..cubicTo(x - 3.5, y + 4.45, x + 3.5, y + 4.45, x + 4.15, 13.65),
-            line,
-          );
-        }
+        // The people lift together to make room for the orbit.
+        final rest = 1 - t;
+        canvas.save();
+        canvas.translate(11, 9 + 1.85 * rest);
+        canvas.scale(1 + .095 * rest);
+        canvas.translate(-11, -9);
+        line.strokeWidth = 1.7;
+        canvas.drawCircle(const Offset(6.15, 9.35), 2.25, line);
+        canvas.drawCircle(const Offset(14.3, 5.3), 2.45, line);
         canvas.drawPath(
           Path()
-            ..moveTo(3.8 - .7 * t, 16.6 - .65 * t)
-            ..quadraticBezierTo(
-              11,
-              22 + 2.4 * t,
-              18.2 + .7 * t,
-              16.6 - .65 * t,
-            ),
+            ..moveTo(2.45, 15.15)
+            ..cubicTo(3.15, 11.7, 7.65, 10.65, 9.9, 14)
+            ..moveTo(10.7, 10.65)
+            ..cubicTo(12.25, 7, 17.1, 7.15, 18.15, 10.95),
           line,
         );
+        canvas.restore();
+        if (t > 0) {
+          final orbit = Path()
+            ..moveTo(1, 13.05)
+            ..cubicTo(-3.75, 17.6, -.6, 20.15, 7.95, 18.05)
+            ..cubicTo(18.1, 15.55, 27.65, 8.65, 19.5, 7.3);
+          final arc = orbit.computeMetrics().first;
+          canvas.drawPath(arc.extractPath(0, arc.length * t), line);
+        }
       case 'me':
         canvas.drawCircle(Offset(11 - 1.9 * t, 6.5 - .7 * t), 4, line);
         canvas.drawPath(

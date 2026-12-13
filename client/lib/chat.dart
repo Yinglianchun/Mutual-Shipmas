@@ -70,16 +70,16 @@ extension Conversation on _HomeState {
       : !DateUtils.isSameDay(left, right) ||
             right.difference(left).inMinutes.abs() >= 5;
 
-  Widget _chatPhoto(String url, {bool small = false}) => MouseRegion(
+  Widget _chatPhoto(String url) => MouseRegion(
     cursor: SystemMouseCursors.zoomIn,
     child: GestureDetector(
       onTap: () => showPhoto(url),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(small ? 6 : 13),
+        borderRadius: BorderRadius.circular(13),
         child: Image(
           image: _photoSource(url),
-          width: small ? 42 : 212,
-          height: small ? 42 : 155,
+          width: 212,
+          height: 155,
           fit: BoxFit.cover,
           semanticLabel: tr('View image', '查看图片'),
           errorBuilder: (_, _, _) => const Padding(
@@ -146,71 +146,46 @@ extension Conversation on _HomeState {
     );
   }
 
-  Widget _quotedMessage(Obj quote) {
-    final actor = quote['author'] as String;
-    final sent = _sent(quote);
-    final image = quote['image'] as String?;
-    final file = quote['attachment'] as Obj?;
-    final body = quote['body'] as String? ?? '';
-    final caption = [
-      if (file != null) file['name'],
-      if (body.isNotEmpty) body,
-    ].join(' · ');
-    return Container(
-      width: 228,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0x0e000000),
-        borderRadius: BorderRadius.circular(11),
-      ),
-      child: Row(
-        children: [
-          if (image != null) ...[
-            _chatPhoto(image, small: true),
-            const SizedBox(width: 8),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+  Widget quoteLink(Obj quote, {bool draft = false}) {
+    final name = _displayName(quote['author']);
+    final text = messagePreview(quote).replaceAll(RegExp(r'\s+'), ' ');
+    return Semantics(
+      button: true,
+      hint: tr('Jump to original message', '跳转到原消息'),
+      child: Padding(
+        padding: EdgeInsets.only(top: draft ? 0 : 3),
+        child: Material(
+          color: draft ? Colors.transparent : const Color(0xffe9e9ea),
+          borderRadius: BorderRadius.circular(6),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () => revealMessage(quote['id']),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              child: Text.rich(
+                TextSpan(
                   children: [
-                    Flexible(
-                      child: Text(
-                        _displayName(actor),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
+                    TextSpan(
+                      text: zh ? '$name：' : '$name: ',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xff585b60),
                       ),
                     ),
-                    if (sent != null)
-                      Text(
-                        '  ${_stamp(sent)}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.black54,
-                        ),
-                      ),
+                    TextSpan(text: text),
                   ],
                 ),
-                if (caption.isNotEmpty)
-                  Text(
-                    caption,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.35,
-                      color: Color(0xff54565a),
-                    ),
-                  ),
-              ],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: draft ? 13 : 12,
+                  height: 1.3,
+                  color: const Color(0xff686b70),
+                ),
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -235,16 +210,16 @@ extension Conversation on _HomeState {
       bottomEnd: const Radius.circular(20),
     ).resolve(mine ? TextDirection.rtl : TextDirection.ltr);
     final count = m['readers'] ?? 0;
+    final recipients = groupSize(peer) - 1;
     final receipt = count == 0
         ? tr('Sent', '已发送')
-        : tr('Read by $count of 3', '$count/3 已读');
+        : tr('Read by $count of $recipients', '$count/$recipients 已读');
     final expanded = shownMessage == mid;
     final body = m['body'] as String? ?? '';
     final quote = m['replyTo'] as Obj?;
     final image = m['image'] as String?;
     final file = m['attachment'] as Obj?;
     final parts = [
-      if (quote != null) _quotedMessage(quote),
       if (image != null) _chatPhoto(image),
       if (file != null) _chatFile(file),
       if (body.isNotEmpty)
@@ -253,7 +228,7 @@ extension Conversation on _HomeState {
           style: const TextStyle(fontSize: 15, height: 1.35, color: ink),
         ),
     ];
-    final inset = image != null || quote != null ? 7.0 : 14.0;
+    final inset = image != null ? 7.0 : 14.0;
     return Bubble(
       key: ValueKey(mid),
       mine: mine,
@@ -330,10 +305,22 @@ extension Conversation on _HomeState {
                                   ),
                                 ),
                               AnimatedContainer(
+                                key: messageKeys.putIfAbsent(
+                                  mid,
+                                  () => GlobalKey(),
+                                ),
                                 duration: motion(context, 155),
                                 decoration: BoxDecoration(
                                   color: color,
                                   borderRadius: corners,
+                                  boxShadow: [
+                                    if (highlightedMessage == mid)
+                                      const BoxShadow(
+                                        color: Color(0x706581a0),
+                                        spreadRadius: 2,
+                                        blurRadius: 3,
+                                      ),
+                                  ],
                                 ),
                                 padding: EdgeInsets.symmetric(
                                   horizontal: inset,
@@ -350,6 +337,7 @@ extension Conversation on _HomeState {
                           ),
                         ),
                       ),
+                      if (quote != null) quoteLink(quote),
                       AnimatedSize(
                         duration: motion(context, 180),
                         curve: glide,

@@ -71,39 +71,22 @@ extension MessageComposer on _HomeState {
     final quote = replying;
     final image = pendingImage;
     final file = pendingAttachment;
-    Widget row(
-      Widget icon,
-      String title,
-      String? caption,
-      VoidCallback cancel,
-    ) => Padding(
+    Widget row(Widget icon, String title, VoidCallback cancel) => Padding(
       padding: const EdgeInsets.fromLTRB(13, 6, 4, 6),
       child: Row(
         children: [
           icon,
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: ink,
-                  ),
-                ),
-                if (caption != null)
-                  Text(
-                    caption,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, color: Colors.black54),
-                  ),
-              ],
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: ink,
+              ),
             ),
           ),
           IconButton(
@@ -130,21 +113,28 @@ extension MessageComposer on _HomeState {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (quote != null)
-                    row(
-                      const Icon(
-                        Icons.reply_rounded,
-                        color: Color(0xff60738a),
-                        size: 21,
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12, right: 4),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.reply_rounded,
+                            color: Color(0xff60738a),
+                            size: 18,
+                          ),
+                          Expanded(child: quoteLink(quote, draft: true)),
+                          IconButton(
+                            tooltip: tr('Cancel reply', '取消回复'),
+                            onPressed: busy
+                                ? null
+                                : () {
+                                    replying = null;
+                                    refreshComposer();
+                                  },
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                        ],
                       ),
-                      tr(
-                        'Replying to ${_displayName(quote['author'])}',
-                        '回复 ${_displayName(quote['author'])}',
-                      ),
-                      messagePreview(quote),
-                      () {
-                        replying = null;
-                        refreshComposer();
-                      },
                     ),
                   if (processingFile)
                     const LinearProgressIndicator(minHeight: 2)
@@ -162,7 +152,6 @@ extension MessageComposer on _HomeState {
                               ),
                             ),
                       file?['name'] ?? tr('Image', '图片'),
-                      null,
                       () {
                         pendingImage = null;
                         pendingAttachment = null;
