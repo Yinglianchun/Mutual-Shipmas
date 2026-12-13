@@ -219,7 +219,9 @@ class _DockTabState extends State<_DockTab> {
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             child: AnimatedScale(
-              scale: pressed
+              scale: widget.tab == 'feed'
+                  ? 1
+                  : pressed
                   ? .91
                   : hovered
                   ? 1.045
@@ -326,12 +328,10 @@ class _DockGlyph extends CustomPainter {
         }
         canvas.drawPath(front, line);
       case 'feed':
-        // Lift the star as the orbit draws underneath it.
-        final scale = 1 - .25 * t;
+        if (t > 0) canvas.saveLayer((Offset.zero & size).inflate(3), Paint());
         canvas.save();
-        canvas.translate(11 - 1.55 * t, 11 - 2.35 * t);
-        canvas.scale(scale);
-        line.strokeWidth = (1.95 - .15 * t) / scale;
+        canvas.translate(11, 11);
+        line.strokeWidth = 1.9;
         canvas.drawPath(
           Path()
             ..moveTo(0, -9.3)
@@ -344,13 +344,24 @@ class _DockGlyph extends CustomPainter {
         );
         canvas.restore();
         if (t > 0) {
-          line.strokeWidth = 1.75;
+          line.strokeWidth = 1.55;
           final orbit = Path()
-            ..moveTo(2.45, 12.55)
-            ..cubicTo(-3.9, 17.55, -.65, 20.6, 8.1, 18.65)
-            ..cubicTo(18.25, 16.12, 27.6, 8.2, 18.9, 6.95);
+            ..moveTo(2.45, 13.7)
+            ..cubicTo(-3.4, 18.65, -.25, 19.1, 5.8, 15.45)
+            ..cubicTo(11.9, 11.8, 17.1, 8.5, 21.05, 4.95)
+            ..cubicTo(24.85, 1.5, 21.15, 1.85, 17.35, 3.9);
           final arc = orbit.computeMetrics().first;
-          canvas.drawPath(arc.extractPath(0, arc.length * t), line);
+          final sweep = arc.extractPath(0, arc.length * t);
+          // Give the thread a sliver of clearance where it crosses the outline.
+          canvas.drawPath(
+            sweep,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3.15
+              ..blendMode = BlendMode.clear,
+          );
+          canvas.drawPath(sweep, line);
+          canvas.restore();
         }
       case 'me':
         canvas.drawCircle(Offset(11 - 1.9 * t, 6.5 - .7 * t), 4, line);

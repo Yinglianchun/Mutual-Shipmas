@@ -71,7 +71,13 @@ try{
  await click(77,767)
  await click(199,767,90);await shot('dock')
  await pause(450);await shot('moments')
- await click(143,185);await click(212,185)
+ // Fixed icon centers, independent of reaction counts.
+ const neighbors=()=>p.screenshot({clip:{x:277,y:163,width:96,height:40}})
+ const idle=await neighbors()
+ await click(237,184,155);await shot('like-pulse');await pause(350)
+ assert.ok(idle.equals(await neighbors()),'Like count must not displace the other actions')
+ await click(295,184);await shot('replies');await click(295,184)
+ await click(353,184)
  const top=act('haven/human','feed')[0]
  assert.ok(top.likes.includes('haven/human')&&top.saved)
  await shot('liked')
