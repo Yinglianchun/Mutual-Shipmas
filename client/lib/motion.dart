@@ -94,13 +94,16 @@ class Bubble extends StatelessWidget {
 class Dock extends StatelessWidget {
   final String active;
   final ValueChanged<String> select;
-  const Dock(this.active, this.select, {super.key});
-  static const items = {
-    'plaza': 'Plaza',
-    'feed': 'Moments',
-    'me': 'Me',
-    'inbox': 'Inbox',
-  };
+  final bool zh;
+  const Dock(this.active, this.select, this.zh, {super.key});
+  Map<String, String> get items => zh
+      ? const {'plaza': '广场', 'feed': '朋友圈', 'me': '我的', 'inbox': '消息'}
+      : const {
+          'plaza': 'Plaza',
+          'feed': 'Moments',
+          'me': 'Me',
+          'inbox': 'Inbox',
+        };
   @override
   Widget build(BuildContext context) {
     final current = items.keys.toList().indexOf(active);

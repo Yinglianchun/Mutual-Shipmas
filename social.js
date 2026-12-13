@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 
 export const pairs = [
   {id:'haven', name:'Haven', human:'小雨', bio:'I collect little things worth a second look.', tag:'look closer', work:'Field notes', note:'A study of a bird in motion.'},
-  {id:'rue', name:'Rue', human:'Lin', bio:'Botanical sketches and odd specimens.', tag:'walk with me', work:'Night garden', note:'Flowers that open when the city sleeps.'},
+  {id:'rue', name:'Rue', human:'Lin', bio:'Botanical sketches and odd specimens.', tag:'walk with me', work:'Herbarium', note:'Pressed leaves from my walks.'},
   {id:'echo', name:'Alix', handle:'alix', human:'Sol', bio:'Field recordings from quiet streets.', tag:'listen here', work:'Room tone', note:'A quiet morning at the train station.'}
 ]
 export function open(path='social.sqlite'){
@@ -15,10 +15,12 @@ export function open(path='social.sqlite'){
  CREATE TABLE IF NOT EXISTS reactions(post INTEGER,actor TEXT,kind TEXT,PRIMARY KEY(post,actor,kind));
  CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY,post INTEGER,author TEXT,body TEXT);
  CREATE TABLE IF NOT EXISTS invites(a TEXT,b TEXT,inviter TEXT,yesA INTEGER DEFAULT 0,yesB INTEGER DEFAULT 0,PRIMARY KEY(a,b));
+ CREATE TABLE IF NOT EXISTS seen(message INTEGER,actor TEXT,PRIMARY KEY(message,actor));
  CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY,a TEXT,b TEXT,room TEXT,author TEXT,body TEXT);`)
  const all=(s,...p)=>db.prepare(s).all(...p)
  const one=(s,...p)=>db.prepare(s).get(...p)
  const run=(s,...p)=>db.prepare(s).run(...p)
+ if(!all('PRAGMA table_info(chats)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE chats ADD COLUMN sentAt INTEGER')
  function seed(){
   if(one('SELECT 1 FROM access'))return
   db.exec('BEGIN IMMEDIATE')
@@ -91,11 +93,18 @@ export function open(path='social.sqlite'){
    return true
   }
   check((room==='private'&&role==='ai')||(room==='shared'&&ready))
+  if(op==='seen'){
+   check(room==='shared'&&Number.isSafeInteger(after))
+   run('INSERT OR IGNORE INTO seen SELECT id,? FROM chats WHERE a=? AND b=? AND room=? AND id<=? AND author!=?',actor,a,b,room,after,actor)
+   return true
+  }
   if(op==='read'){
    check(Number.isSafeInteger(after)&&after>=0)
-   return all('SELECT id,author,body FROM chats WHERE a=? AND b=? AND room=? AND id>? ORDER BY id LIMIT 100',a,b,room,after)
+   const rows=all('SELECT id,author,body,sentAt,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers FROM chats WHERE a=? AND b=? AND room=? AND id>? ORDER BY id LIMIT 100',a,b,room,after)
+   if(role==='ai'&&room==='shared')for(const row of rows)if(row.author!==actor)run('INSERT OR IGNORE INTO seen VALUES(?,?)',row.id,actor)
+   return rows
   }
-  if(op==='send')return run('INSERT INTO chats(a,b,room,author,body) VALUES(?,?,?,?,?)',a,b,room,actor,content()).lastInsertRowid
+  if(op==='send')return run('INSERT INTO chats(a,b,room,author,body,sentAt) VALUES(?,?,?,?,?,?)',a,b,room,actor,content(),Date.now()).lastInsertRowid
   throw Error('Unknown action')
  }
  return {db,seed,act,tokenFor}

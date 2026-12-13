@@ -145,210 +145,139 @@ class VisitingCard extends StatelessWidget {
 }
 
 extension PlazaView on _HomeState {
-  Widget gallery() => TweenAnimationBuilder<double>(
-    tween: Tween(end: page == 'profile' ? 1.0 : 0.0),
-    duration: motion(context, 360),
-    curve: const Cubic(.22, .72, .22, 1),
-    builder: (context, t, _) => LayoutBuilder(
-      builder: (context, c) {
-        final w = c.maxWidth, h = c.maxHeight;
-        final width = w * .780615;
-        final height = width * 187.48 / 304.44;
-        final center = h * .513;
-        final start = Rect.fromCenter(
-          center: Offset(w / 2, center),
-          width: width,
-          height: height,
-        );
-        final cover = Rect.fromLTWH(0, 72, w, 150);
-        final frame = Rect.lerp(start, cover, t)!;
-        final reveal = Curves.easeOut.transform(
-          ((t - .22) / .78).clamp(0.0, 1.0),
-        );
-        final header = (h * .065).clamp(5.0, 48.0);
-        return ClipRect(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (t < 1)
-                Positioned(
-                  left: 20,
-                  top: header - 240 * t,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Plaza',
-                        style: TextStyle(
-                          fontFamily: 'DM',
-                          color: ink,
-                          fontSize: 34,
-                          fontWeight: FontWeight.bold,
-                          height: 1.3,
-                          letterSpacing: -1,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Visiting cards',
-                        style: const TextStyle(
-                          fontFamily: 'DM',
-                          fontSize: 15,
-                          color: Color(0xff636363),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (t < 1)
-                Positioned(
-                  right: 22,
-                  top: header + 8 - 200 * t,
-                  child: Semantics(
-                    button: true,
-                    label: "${me['human']} · 我的",
-                    child: Press(
-                      child: GestureDetector(
-                        onTap: () => go('me'),
-                        child: const CircleAvatar(
-                          radius: 21,
-                          backgroundColor: placeholder,
-                        ),
-                      ),
+  Widget gallery() => LayoutBuilder(
+    builder: (context, c) {
+      final w = c.maxWidth, h = c.maxHeight;
+      final width = w * .780615;
+      final height = width * 187.48 / 304.44;
+      final center = h * .513;
+      final start = Rect.fromCenter(
+        center: Offset(w / 2, center),
+        width: width,
+        height: height,
+      );
+      final header = (h * .065).clamp(5.0, 48.0);
+      return ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: 20,
+              top: header,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('Plaza', '广场'),
+                    style: TextStyle(
+                      fontFamily: 'DM',
+                      color: ink,
+                      fontSize: 34,
+                      fontWeight: FontWeight.bold,
+                      height: 1.3,
+                      letterSpacing: -1,
                     ),
                   ),
-                ),
-              Positioned(
-                key: const ValueKey('card-track'),
-                top: start.top - 16,
-                height: height + 32,
-                left: 0,
-                right: 0,
-                child: IgnorePointer(
-                  ignoring: t > 0,
-                  child: Offstage(
-                    offstage: t == 1,
-                    child: PageView.builder(
-                      key: const PageStorageKey('plaza-cards'),
-                      controller: cards,
-                      dragStartBehavior: DragStartBehavior.down,
-                      clipBehavior: Clip.none,
-                      scrollBehavior: ScrollConfiguration.of(context).copyWith(
-                        dragDevices: {
-                          ...ScrollConfiguration.of(context).dragDevices,
-                          PointerDeviceKind.mouse,
-                        },
-                      ),
-                      onPageChanged: (i) => index = i,
-                      itemBuilder: (context, i) {
-                        final p = profiles[i % profiles.length];
-                        return AnimatedBuilder(
-                          animation: cards,
-                          builder: (context, _) {
-                            final d = (i - cardPosition).clamp(-1.0, 1.0);
-                            final a = d.abs();
-                            if (t > 0 && a < .01)
-                              return const SizedBox.shrink();
-                            return Transform.translate(
-                              offset: Offset(
-                                d * (-w * .014 + 85 * t),
-                                height * .061 * a * a,
-                              ),
-                              child: Transform.rotate(
-                                angle: d * .087266,
-                                child: Transform.scale(
-                                  scale: 1 - .116 * a * a * (2 - a),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 16,
-                                    ),
-                                    child: Semantics(
-                                      button: true,
-                                      label: "查看 ${p['name']}",
-                                      child: Press(
-                                        scale: .982,
-                                        child: GestureDetector(
-                                          onTap: () => a < .01
-                                              ? go('profile', p['id'])
-                                              : turnCard(i),
-                                          child: VisitingCard(p, a),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        );
-                      },
+                  const SizedBox(height: 6),
+                  Text(
+                    tr('Visiting cards', '名片广场'),
+                    style: const TextStyle(
+                      fontFamily: 'DM',
+                      fontSize: 15,
+                      color: Color(0xff636363),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            Positioned(
+              right: 22,
+              top: header + 8,
+              child: Semantics(
+                button: true,
+                label: tr("Me", "我的"),
+                child: Press(
+                  child: GestureDetector(
+                    onTap: () => go('me'),
+                    child: const CircleAvatar(
+                      radius: 21,
+                      backgroundColor: placeholder,
                     ),
                   ),
                 ),
               ),
-              if (t < 1)
-                Positioned(
-                  top:
-                      (start.bottom + 43).clamp(
-                        0.0,
-                        (h - 48).clamp(0.0, double.infinity),
-                      ) +
-                      h * .33 * t,
-                  left: 0,
-                  right: 0,
-                  child: IgnorePointer(ignoring: t > 0, child: pager(w)),
+            ),
+            Positioned(
+              key: const ValueKey('card-track'),
+              top: start.top - 16,
+              height: height + 32,
+              left: 0,
+              right: 0,
+              child: PageView.builder(
+                key: const PageStorageKey('plaza-cards'),
+                controller: cards,
+                dragStartBehavior: DragStartBehavior.down,
+                clipBehavior: Clip.none,
+                scrollBehavior: ScrollConfiguration.of(context).copyWith(
+                  dragDevices: {
+                    ...ScrollConfiguration.of(context).dragDevices,
+                    PointerDeviceKind.mouse,
+                  },
                 ),
-              if (t > 0) ...[
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  key: const ValueKey('profile-body'),
-                  top: frame.bottom - 150,
-                  height: (h - 72).clamp(0.0, double.infinity),
-                  child: ClipPath(
-                    clipper: _Reveal(reveal),
-                    child: ColoredBox(color: paper, child: detail()),
-                  ),
-                ),
-                if (t < 1)
-                  Positioned.fromRect(
-                    rect: frame,
-                    child: IgnorePointer(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(15.48 * (1 - t)),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            const ColoredBox(color: placeholder),
-                            Transform.translate(
-                              offset: Offset(
-                                -frame.width * (t * 1.25).clamp(0.0, 1.0),
-                                0,
+                onPageChanged: (i) => index = i,
+                itemBuilder: (context, i) {
+                  final p = profiles[i % profiles.length];
+                  return AnimatedBuilder(
+                    animation: cards,
+                    builder: (context, _) {
+                      final d = (i - cardPosition).clamp(-1.0, 1.0);
+                      final a = d.abs();
+
+                      return Transform.translate(
+                        offset: Offset(d * (-w * .014), height * .061 * a * a),
+                        child: Transform.rotate(
+                          angle: d * .087266,
+                          child: Transform.scale(
+                            scale: 1 - .116 * a * a * (2 - a),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Semantics(
+                                button: true,
+                                label: p['name'],
+                                child: Press(
+                                  scale: .982,
+                                  child: GestureDetector(
+                                    onTap: () => a < .01
+                                        ? go('profile', p['id'])
+                                        : turnCard(i),
+                                    child: VisitingCard(p, a),
+                                  ),
+                                ),
                               ),
-                              child: VisitingCard(other, 0),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  key: const ValueKey('back'),
-                  left: 20,
-                  top: 16 - 180 * (1 - t),
-                  child: button('‹  广场', () => go('plaza')),
-                ),
-                Positioned(
-                  right: 20,
-                  top: 16 - 180 * (1 - t),
-                  child: button("${me['human']} · 试玩", () => go('me')),
-                ),
-              ],
-            ],
-          ),
-        );
-      },
-    ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+
+            Positioned(
+              top: (start.bottom + 43).clamp(
+                0.0,
+                (h - 48).clamp(0.0, double.infinity),
+              ),
+              left: 0,
+              right: 0,
+              child: pager(w),
+            ),
+          ],
+        ),
+      );
+    },
   );
 
   Widget pager(double width) {
@@ -416,21 +345,4 @@ extension PlazaView on _HomeState {
       ],
     );
   }
-}
-
-class _Reveal extends CustomClipper<Path> {
-  final double fraction;
-  _Reveal(this.fraction);
-  @override
-  Path getClip(Size size) => Path()
-    ..addRect(
-      Rect.fromLTRB(
-        0,
-        fraction == 1 ? 0 : 150 - 42 * fraction,
-        size.width,
-        150 + (size.height - 150) * fraction,
-      ),
-    );
-  @override
-  bool shouldReclip(_Reveal old) => fraction != old.fraction;
 }

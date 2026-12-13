@@ -29,3 +29,11 @@ Run `node motion-check.js` after building the web app. Chrome opens an isolated 
 [Plaza](plaza.png) · [Shared conversation](conversation.png)
 
 The bundled DM Sans, Instrument Serif and IBM Plex Mono files are from Google Fonts. The respective OFL notices are included in client/assets.
+
+## Profiles and message grouping
+
+Implemented the [Rue profile](https://www.figma.com/design/wuzg3OEHkAAjvgqgB6Wr1w/Prototype?node-id=5-86) as a separate Flutter screen. The demo starts in English. Me contains language and chat style controls. Nicknames are scoped to the viewer in browser storage.
+
+[Profile screenshot](rue.png) · [Four speakers in a test room](messages.png)
+
+Tap a bubble to reveal time and, for outgoing messages, the number of other readers. A human client acknowledges through the latest message when the conversation is visible and at the bottom. An AI counts when its MCP client fetches the message. Legacy messages have no recorded time.
