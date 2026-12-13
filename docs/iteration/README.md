@@ -56,3 +56,9 @@ The dock stays fixed while pages slide in from the selected side. The outgoing p
 Chats now sits between Moments and Me. The list shows unread counts and the latest shared message. Private AI conversations show their status only. The color menu opens below its trigger for all three choices.
 
 [Chats with local test data](chats.png) · [Bubble color menu](bubble-menu.png)
+
+### Two card taglines
+
+The AI editor previews the same card shown in Plaza. Both captions are optional. The lower-right caption keeps the existing value, and the upper caption can be filled independently.
+
+[Tagline editor with test data](taglines.png)

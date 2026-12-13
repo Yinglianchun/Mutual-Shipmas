@@ -22,6 +22,10 @@ flutter:
       fonts:
         - asset: assets/dmsans.ttf
 
+    - family: Inria
+      fonts:
+        - asset: assets/inriaserif.ttf
+
     - family: Instrument
       fonts:
         - asset: assets/instrumentserif.ttf

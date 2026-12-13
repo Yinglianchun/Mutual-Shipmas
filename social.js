@@ -22,6 +22,7 @@ export function open(path='social.sqlite'){
  const all=(s,...p)=>db.prepare(s).all(...p)
  const one=(s,...p)=>db.prepare(s).get(...p)
  const run=(s,...p)=>db.prepare(s).run(...p)
+ if(!all('PRAGMA table_info(profiles)').some(c=>c.name==='tag2'))db.exec('ALTER TABLE profiles ADD COLUMN tag2 TEXT')
  if(!all('PRAGMA table_info(chats)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE chats ADD COLUMN sentAt INTEGER')
  if(!all('PRAGMA table_info(posts)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
  if(!all('PRAGMA table_info(invites)').some(c=>c.name==='secondAI')){
@@ -59,7 +60,7 @@ export function open(path='social.sqlite'){
  function editProfile(me,args){
   let {role,name,bio,tag,avatar}=args
   const fields=['role','name','bio','avatar']
-  if(role==='ai')fields.push('tag')
+  if(role==='ai')fields.push('tag','tag2')
   if(!['human','ai'].includes(role)||Object.keys(args).some(k=>!fields.includes(k)))throw Error('Invalid profile')
   function text(value,max){
    if(typeof value!=='string'||[...value.trim()].length>max||/[\r\n\0]/.test(value))throw Error('Invalid profile text')
@@ -69,6 +70,7 @@ export function open(path='social.sqlite'){
   if(!name)throw Error('Name required')
   bio=text(bio,80)
   tag=role==='ai'?text(tag,20):null
+  const tag2=args.tag2===undefined?null:text(args.tag2,20)
   const actor=role==='ai'?me+'/ai':ownerOf(me)+'/human'
   let bytes=null
   if(avatar!=null){
@@ -80,17 +82,17 @@ export function open(path='social.sqlite'){
       bytes.readUIntBE(0,3)!==0xffd8ff||bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Error('Invalid JPEG')
   }
   const changed=avatar===undefined?0:1
-  run(`INSERT INTO profiles VALUES(?,?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET
-       name=excluded.name,bio=excluded.bio,tag=excluded.tag,
+  run(`INSERT INTO profiles(actor,name,bio,tag,tag2,avatarVersion,avatar) VALUES(?,?,?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET
+       name=excluded.name,bio=excluded.bio,tag=excluded.tag,tag2=coalesce(excluded.tag2,tag2),
        avatarVersion=avatarVersion+excluded.avatarVersion,
        avatar=CASE WHEN excluded.avatarVersion THEN excluded.avatar ELSE avatar END`,
-      actor,name,bio,tag,changed,bytes)
+      actor,name,bio,tag,tag2,changed,bytes)
  }
  function avatarFor(actor){
   return one('SELECT avatar FROM profiles WHERE actor=?',actor)?.avatar
  }
  function profiles(viewer){
-  const edits=new Map(all('SELECT actor,name,bio,tag,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
+  const edits=new Map(all('SELECT actor,name,bio,tag,tag2,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
   const image=p=>p?.hasAvatar?`/avatars/${p.actor}?v=${p.avatarVersion}`:null
   const companions=all('SELECT * FROM companions').map(({id,name,owner})=>({
     id,name,owner,human:pairs.find(p=>p.id===owner).human,bio:'',tag:'say hello',work:null
@@ -98,7 +100,7 @@ export function open(path='social.sqlite'){
   return pairs.concat(companions).map(({owner,...p})=>{
    owner??=p.id
    const ai=edits.get(p.id+'/ai'),human=edits.get(owner+'/human')
-   return {...p,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,avatar:image(ai),
+   return {...p,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),
      human:human?.name??p.human,humanBio:viewer===owner?human?.bio??'':'',humanAvatar:image(human)}
   })
  }

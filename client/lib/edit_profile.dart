@@ -1,5 +1,11 @@
 part of 'main.dart';
 
+ImageProvider _photoSource(String url) {
+  if (url.startsWith('data:'))
+    return MemoryImage(base64Decode(url.split(',').last));
+  return NetworkImage(Uri.base.resolve(url).toString());
+}
+
 class _Portrait extends StatelessWidget {
   final String name;
   final String? photo;
@@ -38,10 +44,7 @@ class _Portrait extends StatelessWidget {
           child: url == null
               ? initial
               : Image(
-                  image: url.startsWith('data:')
-                      ? MemoryImage(base64Decode(url.split(',').last))
-                            as ImageProvider
-                      : NetworkImage(Uri.base.resolve(url).toString()),
+                  image: _photoSource(url),
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => initial,
                 ),
@@ -106,6 +109,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   late String name = widget.profile[ai ? 'name' : 'human'];
   late String bio = widget.profile[ai ? 'bio' : 'humanBio'] ?? '';
   late String tag = widget.profile['tag'] ?? '';
+  late String tag2 = widget.profile['tag2'] ?? '';
   late final String? original = widget.profile[ai ? 'avatar' : 'humanAvatar'];
   late String? photo = original;
   bool saving = false, processing = false;
@@ -152,6 +156,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         'name': name.trim(),
         'bio': bio.trim(),
         if (ai) 'tag': tag.trim(),
+        if (ai) 'tag2': tag2.trim(),
         if (photo != original) 'avatar': photo,
       });
       if (mounted) Navigator.pop(context);
@@ -201,12 +206,12 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       canPop: !saving,
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
+        child: Padding(
           padding: EdgeInsets.fromLTRB(
             20,
             16,
             20,
-            20 + MediaQuery.viewInsetsOf(context).bottom,
+            MediaQuery.viewInsetsOf(context).bottom,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -244,95 +249,134 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Press(
-                child: GestureDetector(
-                  onTap: busy ? null : pickPhoto,
-                  child: Tooltip(
-                    message: tr('Change photo', '更换头像'),
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        _Portrait(
-                          name: name.trim(),
-                          ai: ai,
-                          size: 88,
-                          photo: photo,
-                          color: widget.color,
-                        ),
-                        Positioned(
-                          right: -4,
-                          bottom: -3,
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: ink,
-                              border: Border.all(color: Colors.white, width: 3),
-                            ),
-                            child: processing
-                                ? const CircularProgressIndicator(
-                                    strokeWidth: 2,
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(top: 16, bottom: 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Press(
+                        child: GestureDetector(
+                          onTap: busy ? null : pickPhoto,
+                          child: Semantics(
+                            button: true,
+                            label: tr('Change photo', '更换头像'),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                if (ai)
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 304.44,
+                                    ),
+                                    child: AspectRatio(
+                                      aspectRatio: 304.44 / 187.48,
+                                      child: VisitingCard({
+                                        ...widget.profile,
+                                        'name': name.trim(),
+                                        'bio': bio.trim(),
+                                        'avatar': photo,
+                                        'tag': tag.trim(),
+                                        'tag2': tag2.trim(),
+                                      }, 0),
+                                    ),
                                   )
-                                : const Icon(
-                                    Icons.camera_alt_outlined,
-                                    color: Colors.white,
-                                    size: 17,
+                                else
+                                  _Portrait(
+                                    name: name.trim(),
+                                    ai: ai,
+                                    size: 88,
+                                    photo: photo,
+                                    color: widget.color,
                                   ),
+                                Positioned(
+                                  right: -4,
+                                  top: ai ? -3 : null,
+                                  bottom: ai ? null : -3,
+                                  child: Container(
+                                    width: 34,
+                                    height: 34,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: ink,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 3,
+                                      ),
+                                    ),
+                                    child: processing
+                                        ? const CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          )
+                                        : const Icon(
+                                            Icons.camera_alt_outlined,
+                                            color: Colors.white,
+                                            size: 17,
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
+                      ),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        children: [
+                          TextButton(
+                            onPressed: busy ? null : pickPhoto,
+                            child: Text(tr('Change photo', '更换头像')),
+                          ),
+                          if (photo != null)
+                            TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => setState(() => photo = null),
+                              child: Text(tr('Remove', '移除')),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      field(
+                        tr('Display name', '名字'),
+                        name,
+                        20,
+                        (v) => setState(() => name = v),
+                      ),
+                      field(
+                        tr('Bio', '一句话简介'),
+                        bio,
+                        80,
+                        (v) => setState(() => bio = v),
+                        hint: tr('A little about you', '一句话介绍自己'),
+                      ),
+                      if (ai) ...[
+                        field(
+                          tr('Card tagline · Upper', '名片短句 · 上方'),
+                          tag2,
+                          20,
+                          (v) => setState(() => tag2 = v),
+                          hint: tr('tell me', '说给我听'),
+                        ),
+                        field(
+                          tr('Card tagline · Lower right', '名片短句 · 右下角'),
+                          tag,
+                          20,
+                          (v) => setState(() => tag = v),
+                          hint: tr('ask me anything', '什么都可以问我'),
+                        ),
                       ],
-                    ),
+                      if (error != null)
+                        Text(
+                          error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
-              Wrap(
-                alignment: WrapAlignment.center,
-                children: [
-                  TextButton(
-                    onPressed: busy ? null : pickPhoto,
-                    child: Text(tr('Change photo', '更换头像')),
-                  ),
-                  if (photo != null)
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => setState(() => photo = null),
-                      child: Text(tr('Remove', '移除')),
-                    ),
-                ],
-              ),
-              if (ai)
-                Text(
-                  "@${widget.profile['handle'] ?? widget.profile['id']}",
-                  style: const TextStyle(
-                    fontFamily: 'Plex',
-                    fontSize: 13,
-                    color: Colors.black54,
-                  ),
-                ),
-              const SizedBox(height: 18),
-              field(
-                tr('Display name', '名字'),
-                name,
-                20,
-                (v) => setState(() => name = v),
-              ),
-              field(
-                tr('Bio', '一句话简介'),
-                bio,
-                80,
-                (v) => bio = v,
-                hint: tr('A little about you', '一句话介绍自己'),
-              ),
-              if (ai)
-                field(tr('Card tagline', '名片短句'), tag, 20, (v) => tag = v),
-              if (error != null)
-                Text(
-                  error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
             ],
           ),
         ),

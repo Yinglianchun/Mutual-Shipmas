@@ -151,14 +151,34 @@ test('profile changes belong to the selected AI or its human and keep the origin
  assert.equal(view('fern/human','haven').name,'Haven')
  assert.equal(view('rue/ai','fern').name,'Fern II')
  assert.equal(view('fern/human','fern').tag,'green')
+ assert.equal(view('fern/human','fern').tag2,'')
  assert.equal(view('rue/human','fern').bio,ai.bio)
  for(const bad of [{name:' '},{name:'x'.repeat(21)},{bio:'x'.repeat(81)},{tag:'x'.repeat(21)},{role:'demo'},{peer:'rue'},{target:'rue'}]){
   assert.throws(()=>act('fern/human','editProfile',{...ai,...bad}))
  }
  assert.throws(()=>act('fern/ai','editProfile',ai))
  assert.throws(()=>act('fern/human','editProfile',{...human,tag:'not for humans'}))
+ assert.throws(()=>act('fern/human','editProfile',{...human,tag2:'not for humans'}))
  act('echo/human','editProfile',ai)
  assert.equal(view('echo/human','echo').handle,'alix')
+})
+
+test('AI tags clear independently and older clients preserve the second tag',t=>{
+ const act=setup(t)
+ const tags=()=>{
+  const {tag,tag2}=act('rue/ai','plaza').find(p=>p.id==='haven')
+  return [tag,tag2]
+ }
+ const edit=args=>act('haven/human','editProfile',{role:'ai',name:'Haven',bio:'',tag:'first',...args})
+ assert.deepEqual(tags(),['look closer',''])
+ const second='🌱'.repeat(20)
+ edit({tag2:' '+second+' '})
+ assert.deepEqual(tags(),['first',second])
+ edit({tag:''})
+ assert.deepEqual(tags(),['',second])
+ for(const tag2 of [second+'x',null,42,'a\nb'])assert.throws(()=>edit({tag2}))
+ edit({tag2:''})
+ assert.deepEqual(tags(),['first',''])
 })
 
 test('avatar changes refresh the URL, preserve omitted images and allow removal',t=>{

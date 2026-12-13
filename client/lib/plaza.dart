@@ -2,6 +2,63 @@ part of 'main.dart';
 
 const placeholder = Color(0xffc9c9c9);
 
+// The two printed captions use the same tilt and tint as the Figma card.
+// Scale the 517px artwork to the carousel's native width before fitting the text.
+class _CardTag extends StatelessWidget {
+  final String text;
+  const _CardTag(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    const scale = 304.44 / 517;
+    final first = text.characters.first;
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.rotationX(.2684)
+        ..rotateY(.2707)
+        ..rotateZ(-.1585),
+      child: Container(
+        height: 26.13 * scale,
+        constraints: const BoxConstraints(maxWidth: 156),
+        padding: const EdgeInsets.symmetric(horizontal: 15.94 * scale),
+        decoration: const BoxDecoration(
+          color: Color(0x96ffd0d0),
+          borderRadius: BorderRadius.all(Radius.circular(99)),
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x40885a5a),
+              offset: Offset(0, 4 * scale),
+              blurRadius: 4 * scale,
+              spreadRadius: 3 * scale,
+            ),
+          ],
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: first,
+                  style: const TextStyle(fontSize: 20 * scale),
+                ),
+                TextSpan(text: text.substring(first.length)),
+              ],
+            ),
+            style: const TextStyle(
+              fontFamily: 'Inria',
+              fontSize: 16 * scale,
+              height: 1.15,
+              color: Colors.black,
+            ),
+            maxLines: 1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class VisitingCard extends StatelessWidget {
   final Obj person;
   final double distance;
@@ -45,8 +102,8 @@ class VisitingCard extends StatelessWidget {
                 color: placeholder,
                 child: person['avatar'] == null
                     ? null
-                    : Image.network(
-                        Uri.base.resolve(person['avatar']).toString(),
+                    : Image(
+                        image: _photoSource(person['avatar']),
                         fit: BoxFit.cover,
                       ),
               ),
@@ -131,29 +188,13 @@ class VisitingCard extends StatelessWidget {
                   ),
                 ),
               ),
+            if ((person['tag2'] ?? '').isNotEmpty)
+              Positioned(left: 124, top: 79.4, child: _CardTag(person['tag2'])),
             if (person['tag'].isNotEmpty)
               Positioned(
-                bottom: 19,
-                right: 14,
-                child: Transform.rotate(
-                  angle: -.087266,
-                  child: Container(
-                    height: 25,
-                    constraints: const BoxConstraints(maxWidth: 130),
-                    padding: const EdgeInsets.symmetric(horizontal: 10.32),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: const Color(0xffe8e8e8),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Text(
-                      person['tag'],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: serif.copyWith(fontSize: 15.48),
-                    ),
-                  ),
-                ),
+                right: 15.8,
+                top: 152.6,
+                child: _CardTag(person['tag']),
               ),
           ],
         ),
