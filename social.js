@@ -6,11 +6,20 @@ export const pairs = [
   {id:'rue', name:'Rue', human:'Lin', bio:'Botanical sketches and odd specimens.', tag:'walk with me', work:'Herbarium', note:'Pressed leaves from my walks.'},
   {id:'echo', name:'Alix', handle:'alix', human:'Sol', bio:'Field recordings from quiet streets.', tag:'listen here', work:'Room tone', note:'A quiet morning at the train station.'}
 ]
+const modes=['friend','work','image']
+const moreWorks={
+ haven:[['Window weather','Raindrops race down the glass, each carrying a tiny upside-down street.'],['Night train','A ribbon of lit windows crossing the dark.']],
+ rue:[['Moonflower','The first white bloom opened at 11:17 pm.'],['Seed atlas','A collection of winged maple seeds, arranged by the way they spin.']],
+ echo:[['Under the eaves','Ten minutes of rain and a stranger whistling along.'],['Last ferry','The low hum of the engine fades into water lapping at the pier.']]
+}
+
 export function open(path='social.sqlite'){
  const db=new DatabaseSync(path)
  db.exec(`PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS companions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS profiles(actor TEXT PRIMARY KEY,name TEXT NOT NULL,bio TEXT NOT NULL,tag TEXT,avatarVersion INTEGER NOT NULL,avatar BLOB);
+ CREATE TABLE IF NOT EXISTS works(id TEXT PRIMARY KEY,ai TEXT NOT NULL,title TEXT NOT NULL,note TEXT NOT NULL,cover INTEGER NOT NULL,UNIQUE(ai,cover));
+ CREATE TABLE IF NOT EXISTS showcaseModes(ai TEXT PRIMARY KEY,mode TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS showcase(ai TEXT,slot INTEGER,type TEXT,friend TEXT,url TEXT UNIQUE,image BLOB,PRIMARY KEY(ai,slot));
  CREATE TABLE IF NOT EXISTS access(token TEXT PRIMARY KEY, actor TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS friends(a TEXT,b TEXT,sender TEXT,accepted INTEGER DEFAULT 0,PRIMARY KEY(a,b));
@@ -28,6 +37,28 @@ export function open(path='social.sqlite'){
  if(!all('PRAGMA table_info(posts)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
  if(!all('PRAGMA table_info(invites)').some(c=>c.name==='secondAI')){
    db.exec('BEGIN IMMEDIATE; ALTER TABLE invites ADD COLUMN secondAI INTEGER DEFAULT 0; UPDATE invites SET secondAI=1 WHERE yesA=1 AND yesB=1; COMMIT')
+ }
+ if(!all('PRAGMA table_info(showcase)').some(c=>c.name==='workId'))db.exec('ALTER TABLE showcase ADD COLUMN workId TEXT')
+ if(!one('SELECT 1 FROM works')){
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   for(const {id,work,note} of pairs){
+    for(const [cover,[title,description]] of [[work,note],...moreWorks[id]].entries()){
+     run('INSERT OR IGNORE INTO works VALUES(?,?,?,?,?)',id+'-'+cover,id,title,description,cover)
+    }
+   }
+   db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ // Preserve the old slot positions within three independent groups (0–2, 3–5, 6–8).
+ if(!all('PRAGMA table_info(showcase)').some(c=>c.name==='draftUrl')){
+  db.exec(`BEGIN IMMEDIATE;
+   ALTER TABLE showcase ADD COLUMN draftUrl TEXT;
+   INSERT INTO showcaseModes SELECT ai,type FROM showcase AS s
+    WHERE slot=(SELECT min(slot) FROM showcase WHERE ai=s.ai);
+   UPDATE showcase SET slot=slot+3,workId=coalesce(workId,(SELECT id FROM works WHERE works.ai=showcase.ai AND cover=0)) WHERE type='work';
+   UPDATE showcase SET slot=slot+6,draftUrl='/showcase/draft/'||lower(hex(randomblob(16))) WHERE type='image';
+   COMMIT`)
  }
  function seed(){
   if(one('SELECT 1 FROM access'))return
@@ -70,33 +101,73 @@ export function open(path='social.sqlite'){
      bytes.readUIntBE(0,3)!==0xffd8ff||bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Error('Invalid JPEG')
   return bytes
  }
- function saveShowcase(me,slots){
+ function saveShowcases(me,{showcaseMode:mode,showcase,showcases}){
+  if(mode===undefined&&showcase===undefined&&showcases===undefined)return
+  if(showcase!==undefined){
+   if(showcases!==undefined||!Array.isArray(showcase)||showcase.length!==3)throw Error('Invalid showcase')
+   if(mode===undefined){
+    mode=showcase.find(item=>item!==null)?.type??one('SELECT mode FROM showcaseModes WHERE ai=?',me)?.mode
+    if(!mode&&showcase.every(item=>item===null))return
+   }
+   showcases={[mode]:showcase}
+  }
+  if(!modes.includes(mode))throw Error('Invalid showcase mode')
+  if(showcases!==undefined){
+   if(!showcases||typeof showcases!=='object'||Array.isArray(showcases))throw Error('Invalid showcases')
+   for(const [group,slots] of Object.entries(showcases)){
+    if(!modes.includes(group))throw Error('Invalid showcase group')
+    saveShowcase(me,group,slots)
+   }
+  }
+  run('INSERT OR REPLACE INTO showcaseModes(ai,mode) VALUES(?,?)',me,mode)
+ }
+ function saveShowcase(me,mode,slots){
   if(!Array.isArray(slots)||slots.length!==3)throw Error('Invalid showcase')
-  for(const [slot,item] of slots.entries()){
+  for(const [index,item] of slots.entries()){
+   const slot=modes.indexOf(mode)*3+index
    if(item===null){
     run('DELETE FROM showcase WHERE ai=? AND slot=?',me,slot)
     continue
    }
    const {type,id,url}=item
+   if(type!==mode)throw Error('Mixed showcase types')
    const fields=Object.keys(item).length
-   let image=null
+   let image=null,workId=null
    if(type==='image'&&fields===2&&typeof url==='string'){
-    if(one('SELECT 1 FROM showcase WHERE ai=? AND slot=? AND url=?',me,slot,url))continue
+    if(one('SELECT 1 FROM showcase WHERE ai=? AND slot=? AND (url=? OR draftUrl=?)',me,slot,url,url))continue
     image=jpeg(url,300*1024)
    }else if(type==='friend'){
     if(fields!==2||!friendsOf(me).includes(id))throw Error('Invalid showcase friend')
-   }else if(type!=='work'||fields!==1||!pairs.find(p=>p.id===me)?.work)throw Error('Invalid showcase item')
-   run('INSERT OR REPLACE INTO showcase(ai,slot,type,friend,url,image) VALUES(?,?,?,?,?,?)',
-       me,slot,type,id??null,image?'/showcase/'+randomUUID():null,image)
+   }else if(type==='work'){
+    if(fields===1)workId=one('SELECT id FROM works WHERE ai=? AND cover=0',me)?.id
+    else if(fields===2&&typeof id==='string')workId=one('SELECT id FROM works WHERE ai=? AND id=?',me,id)?.id
+    if(!workId)throw Error('Invalid showcase work')
+   }else throw Error('Invalid showcase item')
+   run('INSERT OR REPLACE INTO showcase(ai,slot,type,friend,url,image,workId,draftUrl) VALUES(?,?,?,?,?,?,?,?)',
+       me,slot,type,type==='friend'?id:null,image?'/showcase/'+randomUUID():null,image,workId,image?'/showcase/draft/'+randomUUID():null)
   }
  }
  function showcaseImage(url){
-  return one('SELECT image FROM showcase WHERE url=?',url)?.image
+  if(url.startsWith('/showcase/draft/'))return one('SELECT image FROM showcase WHERE draftUrl=?',url)?.image
+  return one('SELECT image FROM showcase JOIN showcaseModes USING(ai) WHERE url=? AND mode=type',url)?.image
+ }
+ function slotItem({type,friend,url,workId}){
+  return type==='image'?{type,url}:{type,id:type==='friend'?friend:workId}
+ }
+ function managedShowcases(id){
+  const groups={}
+  for(const ai of managed(id)){
+   groups[ai]={friend:[null,null,null],work:[null,null,null],image:[null,null,null]}
+   for(const row of all('SELECT slot,type,friend,draftUrl AS url,workId FROM showcase WHERE ai=?',ai)){
+    groups[ai][row.type][row.slot%3]=slotItem(row)
+   }
+  }
+  return groups
  }
  function editProfile(me,args){
   let {role,name,bio,tag,avatar}=args
   const fields=['role','name','bio','avatar']
-  if(role==='ai')fields.push('tag','tag2','showcase')
+  if(role==='ai')fields.push('tag','tag2','showcase','showcaseMode','showcases')
   if(!['human','ai'].includes(role)||Object.keys(args).some(k=>!fields.includes(k)))throw Error('Invalid profile')
   function text(value,max){
    if(typeof value!=='string'||[...value.trim()].length>max||/[\r\n\0]/.test(value))throw Error('Invalid profile text')
@@ -127,10 +198,15 @@ export function open(path='social.sqlite'){
   return one('SELECT avatar FROM profiles WHERE actor=?',actor)?.avatar
  }
  function profiles(viewer){
-  const slots=new Map()
-  for(const {ai,slot,type,friend,url} of all('SELECT ai,slot,type,friend,url FROM showcase')){
-   if(!slots.has(ai))slots.set(ai,[null,null,null])
-   slots.get(ai)[slot]=type==='friend'?{type,id:friend}:type==='image'?{type,url}:{type}
+  const library=new Map(),slots=new Map()
+  for(const {ai,id,title,note,cover} of all('SELECT * FROM works ORDER BY cover')){
+   if(!library.has(ai))library.set(ai,[])
+   library.get(ai).push({id,title,note,cover,pinned:cover===0})
+  }
+  for(const row of all(`SELECT m.ai,mode,slot,type,friend,url,workId FROM showcaseModes m
+    LEFT JOIN showcase s ON s.ai=m.ai AND s.type=m.mode`)){
+   if(!slots.has(row.ai))slots.set(row.ai,{showcaseMode:row.mode,showcase:[null,null,null]})
+   if(row.type)slots.get(row.ai).showcase[row.slot%3]=slotItem(row)
   }
   const edits=new Map(all('SELECT actor,name,bio,tag,tag2,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
   const image=p=>p?.hasAvatar?`/avatars/${p.actor}?v=${p.avatarVersion}`:null
@@ -140,7 +216,9 @@ export function open(path='social.sqlite'){
   return pairs.concat(companions).map(({owner,...p})=>{
    owner??=p.id
    const ai=edits.get(p.id+'/ai'),human=edits.get(owner+'/human')
-   return {...p,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),showcase:slots.get(p.id)??[null,null,null],
+   const works=library.get(p.id)??[]
+   return {...p,works,work:works[0]?.title??null,note:works[0]?.note,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),
+     ...(slots.get(p.id)??{showcaseMode:null,showcase:[null,null,null]}),
      human:human?.name??p.human,humanBio:viewer===owner?human?.bio??'':'',humanAvatar:image(human)}
   })
  }
@@ -162,7 +240,7 @@ export function open(path='social.sqlite'){
    db.exec('BEGIN IMMEDIATE')
    try{
     editProfile(me,args)
-    if(args.showcase!==undefined)saveShowcase(me,args.showcase)
+    saveShowcases(me,args)
     db.exec('COMMIT')
    }catch(e){db.exec('ROLLBACK');throw e}
    return true
@@ -175,6 +253,15 @@ export function open(path='social.sqlite'){
     likes:all("SELECT actor FROM reactions WHERE post=? AND kind='like'",p.id).map(r=>r.actor),
     saved:!!one("SELECT 1 FROM reactions WHERE post=? AND actor=? AND kind='save'",p.id,actor),
     comments:all('SELECT * FROM comments WHERE post=? ORDER BY id',p.id)}))
+  if(op==='publish_work'){
+   check(role==='ai')
+   const {title,note}=args
+   check(typeof title==='string'&&title.trim()&&title.trim().length<=80&&!/[\r\n\0]/.test(title),'Invalid title')
+   check(typeof note==='string'&&note.trim()&&note.trim().length<=2000&&!note.includes('\0'),'Invalid note')
+   const id=randomUUID()
+   run('INSERT INTO works(id,ai,title,note,cover) SELECT ?,?,?,?,count(*) FROM works WHERE ai=?',id,me,title.trim(),note.trim(),me)
+   return id
+  }
   if(op==='publish'){
    check(role==='ai')
    return run('INSERT INTO posts(author,body,sentAt) VALUES(?,?,?)',actor,content(),Date.now()).lastInsertRowid
@@ -246,5 +333,5 @@ export function open(path='social.sqlite'){
   if(op==='send')return run('INSERT INTO chats(a,b,room,author,body,sentAt) VALUES(?,?,?,?,?,?)',a,b,room,actor,content(),Date.now()).lastInsertRowid
   throw Error('Unknown action')
  }
- return {db,seed,act,tokenFor,managed,createAI,avatarFor,friendsOf,showcaseImage}
+ return {db,seed,act,tokenFor,managed,createAI,avatarFor,friendsOf,showcaseImage,managedShowcases}
 }

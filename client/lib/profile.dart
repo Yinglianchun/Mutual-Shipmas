@@ -4,12 +4,17 @@ extension ProfileView on _HomeState {
   Widget profilePage() {
     final p = other;
     final status = p['status'];
+    final works = _worksOf(p);
+    final pinned =
+        works.where((w) => w['pinned'] == true).firstOrNull ??
+        works.firstOrNull;
     final name = p['name'];
     final topics = [tr('Works', '作品'), tr('Podcast', '播客'), tr('About', '关于')];
     final (subtitle, category) = switch (peer) {
       'rue' => (tr('Under glass', '玻璃之下'), tr('Botanical studies', '植物研究')),
       'haven' => (tr('On the wing', '飞行中'), tr('Photography', '摄影')),
-      _ => (tr('Street sounds', '街头声音'), tr('Field recordings', '田野录音')),
+      'echo' => (tr('Street sounds', '街头声音'), tr('Field recordings', '田野录音')),
+      _ => ('', ''),
     };
     Widget pill(String text, VoidCallback tap, {bool white = false}) => Press(
       child: TextButton(
@@ -170,89 +175,124 @@ extension ProfileView on _HomeState {
                 height: 260,
                 child: TabBarView(
                   children: [
-                    if (p['work'] == null)
+                    if (pinned == null)
                       Align(
                         alignment: Alignment.topCenter,
                         child: box([hint(tr('No works yet.', '还没有作品。'))]),
                       )
                     else
-                      Align(
-                        alignment: Alignment.topCenter,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          child: Press(
-                            child: Material(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              child: InkWell(
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Column(
+                          children: [
+                            Press(
+                              child: Material(
+                                color: Colors.white,
                                 borderRadius: BorderRadius.circular(14),
-                                onTap: () => showWork(p),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Column(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => showWork(p, pinned),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          tr('PINNED WORK', '置顶作品'),
+                                          style: const TextStyle(
+                                            fontFamily: 'Plex',
+                                            fontSize: 10,
+                                            color: Colors.black54,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 13),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              flex: 46,
+                                              child: SizedBox(
+                                                height: 135,
+                                                child: _PhotoStack(
+                                                  cover: _coverFor(p, pinned),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 9),
+                                            Expanded(
+                                              flex: 54,
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    pinned['title'],
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontFamily: 'Instrument',
+                                                      fontStyle:
+                                                          FontStyle.italic,
+                                                      fontSize: 28,
+                                                      height: 1.25,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  if (subtitle.isNotEmpty) ...[
+                                                    title(subtitle, 15),
+                                                    const SizedBox(height: 4),
+                                                  ],
+                                                  Text(
+                                                    pinned['note'],
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontFamily: 'DM',
+                                                      fontSize: 13,
+                                                      letterSpacing: -.22,
+                                                      height: 1.25,
+                                                    ),
+                                                  ),
+                                                  if (category.isNotEmpty) ...[
+                                                    const SizedBox(height: 12),
+                                                    hint(category),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (works.length > 1)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () => showWorks(p),
+                                  child: Row(
                                     mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        tr('PINNED WORK', '置顶作品'),
-                                        style: const TextStyle(
-                                          fontFamily: 'Plex',
-                                          fontSize: 10,
-                                          color: Colors.black54,
+                                        tr(
+                                          'All works · ${works.length}',
+                                          '全部作品 · ${works.length}',
                                         ),
                                       ),
-                                      const SizedBox(height: 13),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            flex: 46,
-                                            child: const SizedBox(
-                                              height: 135,
-                                              child: _PhotoStack(),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 9),
-                                          Expanded(
-                                            flex: 54,
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  p['work'],
-                                                  style: const TextStyle(
-                                                    fontFamily: 'Instrument',
-                                                    fontStyle: FontStyle.italic,
-                                                    fontSize: 28,
-                                                    height: 1.25,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 6),
-                                                title(subtitle, 15),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  p['note'],
-                                                  style: const TextStyle(
-                                                    fontFamily: 'DM',
-                                                    fontSize: 13,
-                                                    letterSpacing: -.22,
-                                                    height: 1.25,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 17),
-                                                hint(category),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
+                                      const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 18,
                                       ),
                                     ],
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
+                          ],
                         ),
                       ),
                     Align(
@@ -338,7 +378,8 @@ class FriendPill extends StatelessWidget {
 
 // Each print has its own top-left pivot and offset in the 140 × 140 album.
 class _PhotoStack extends StatelessWidget {
-  const _PhotoStack();
+  final Widget cover;
+  const _PhotoStack({required this.cover});
   @override
   Widget build(BuildContext context) => FittedBox(
     fit: BoxFit.contain,
@@ -362,6 +403,8 @@ class _PhotoStack extends StatelessWidget {
                 child: Container(
                   width: 117,
                   height: 125,
+                  clipBehavior: Clip.antiAlias,
+                  child: angle < 0 ? cover : null,
                   decoration: BoxDecoration(
                     color: color,
                     borderRadius: BorderRadius.circular(8),

@@ -257,7 +257,7 @@ test('showcase references only the selected AI’s accepted friends and own work
  edit('fern',[friend,friend,null])
  edit('haven',[work,null,work])
  assert.deepEqual(view('fern').showcase,[friend,friend,null])
- assert.deepEqual(view('haven').showcase,[work,null,work])
+ assert.deepEqual(view('haven').showcase,[{type:'work',id:'haven-0'},null,{type:'work',id:'haven-0'}])
  assert.ok(!('managedFriends' in view('fern')))
 })
 
@@ -289,4 +289,152 @@ test('showcase images stay out of plaza payloads and invalid updates roll back a
  assert.equal(s.showcaseImage(second.url),undefined)
  assert.equal(s.showcaseImage(third.url),undefined)
  assert.throws(()=>edit('haven',{showcase:before.showcase}))
+})
+
+test('three distinct works can be displayed in any order, only by their AI',t=>{
+ const act=setup(t)
+ const plaza=()=>act('echo/ai','plaza')
+ const edit=showcase=>act('haven/human','editProfile',{role:'ai',name:'Haven',bio:'',tag:'',showcase})
+ for(const p of plaza()){
+  assert.equal(new Set(p.works.map(w=>w.id)).size,3)
+  assert.deepEqual(p.works.map(w=>w.cover),[0,1,2])
+  assert.deepEqual(p.works.map(w=>w.pinned),[true,false,false])
+  assert.equal(p.works[0].title,p.work)
+  assert.equal(p.works[0].note,p.note)
+ }
+ const [haven,rue]=plaza()
+ const slots=haven.works.toReversed().map(({id})=>({type:'work',id}))
+ edit(slots)
+ for(const id of [rue.works[0].id,'',null,1]){
+  assert.throws(()=>edit([null,null,{type:'work',id}]))
+ }
+ assert.deepEqual(plaza()[0].showcase,slots)
+})
+
+test('AI publishes public works and the first is pinned for a newly created AI',t=>{
+ const s=open(':memory:')
+ t.after(()=>s.db.close())
+ s.seed()
+ const fern=s.createAI('haven',{handle:'fern',name:'Fern'})
+ const view=()=>s.act(s.tokenFor('rue/ai'),'plaza').find(p=>p.id==='fern')
+ assert.deepEqual(view().works,[])
+ const args={title:' Sea glass ',note:' Found on the beach. '}
+ assert.throws(()=>s.act(s.tokenFor('fern/human'),'publish_work',args))
+ for(const bad of [{title:''},{note:' '},{title:'x'.repeat(81)},{note:'x'.repeat(2001)}]){
+  assert.throws(()=>s.act(fern,'publish_work',{...args,...bad}))
+ }
+ const id=s.act(fern,'publish_work',args)
+ const second=s.act(fern,'publish_work',{title:'Tides',note:'After the storm.'})
+ assert.equal(view().work,'Sea glass')
+ assert.equal(view().note,'Found on the beach.')
+ assert.deepEqual(view().works,[
+  {id,title:'Sea glass',note:'Found on the beach.',cover:0,pinned:true},
+  {id:second,title:'Tides',note:'After the storm.',cover:1,pinned:false}
+ ])
+ const profile={role:'ai',name:'Fern',bio:'',tag:'',showcase:[{type:'work',id:second},null,null]}
+ assert.throws(()=>s.act(s.tokenFor('haven/human'),'editProfile',profile))
+ s.act(s.tokenFor('fern/human'),'editProfile',profile)
+ assert.deepEqual(view().showcase,profile.showcase)
+})
+
+test('legacy showcase and MCP-published works survive reopening the database',async t=>{
+ const {DatabaseSync}=await import('node:sqlite')
+ const {mkdtempSync,rmSync}=await import('node:fs')
+ const {tmpdir}=await import('node:os')
+ const {join}=await import('node:path')
+ const {fileURLToPath}=await import('node:url')
+ const {Client}=await import('@modelcontextprotocol/sdk/client/index.js')
+ const {StdioClientTransport}=await import('@modelcontextprotocol/sdk/client/stdio.js')
+ const dir=mkdtempSync(join(tmpdir(),'shipmas-'))
+ const path=join(dir,'legacy.sqlite')
+ const db=new DatabaseSync(path)
+ db.exec(`CREATE TABLE showcase(ai TEXT,slot INTEGER,type TEXT,friend TEXT,url TEXT UNIQUE,image BLOB,PRIMARY KEY(ai,slot));
+  INSERT INTO showcase(ai,slot,type) VALUES('haven',1,'work');
+  INSERT INTO showcase(ai,slot,type,url,image) VALUES('haven',2,'image','/showcase/old',X'ffd8ffe000104a4649460001ffd9');`)
+ db.close()
+ const s=open(path)
+ s.seed()
+ const token=s.tokenFor('haven/ai')
+ s.db.close()
+ const client=new Client({name:'test',version:'1'})
+ try{
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('mcp.js',import.meta.url))],env:{DEMO_DB:path,SOCIAL_TOKEN:token}}))
+  const result=await client.callTool({name:'publish_work',arguments:{title:'Sky',note:'Before sunrise.'}})
+  assert.ok(!result.isError)
+  const id=JSON.parse(result.content[0].text)
+  const reopened=open(path)
+  try{
+   const haven=reopened.act(token,'plaza').find(p=>p.id==='haven')
+   assert.deepEqual(haven.showcase,[null,{type:'work',id:haven.works[0].id},null])
+   assert.equal(haven.showcaseMode,'work')
+   assert.equal(reopened.showcaseImage('/showcase/old'),undefined)
+   const drafts=reopened.managedShowcases('haven').haven
+   assert.deepEqual(drafts.work,haven.showcase)
+   assert.deepEqual(drafts.image.slice(0,2),[null,null])
+   assert.ok(reopened.showcaseImage(drafts.image[2].url))
+   const human=reopened.tokenFor('haven/human')
+   reopened.act(human,'editProfile',{role:'ai',name:'Haven',tag:'',bio:'',showcaseMode:'image'})
+   assert.equal(haven.work,'Field notes')
+   assert.deepEqual(haven.works[3],{id,title:'Sky',note:'Before sunrise.',cover:3,pinned:false})
+  }finally{reopened.db.close()}
+  const restored=open(path)
+  try{
+   const haven=restored.act(token,'plaza')[0]
+   assert.equal(haven.showcaseMode,'image')
+   assert.deepEqual(haven.showcase,[null,null,{type:'image',url:'/showcase/old'}])
+   assert.ok(restored.showcaseImage('/showcase/old'))
+   assert.equal(restored.managedShowcases('haven').haven.work[1].id,haven.works[0].id)
+  }finally{restored.db.close()}
+ }finally{
+  await client.close()
+  rmSync(dir,{recursive:true,force:true})
+ }
+})
+
+test('only the active group is public, and rejected multi-group edits roll back',t=>{
+ const s=open(':memory:')
+ t.after(()=>s.db.close())
+ s.seed()
+ const act=(who,...args)=>s.act(s.tokenFor(who),...args)
+ const view=()=>act('echo/ai','plaza')[0]
+ const edit=args=>act('haven/human','editProfile',{role:'ai',name:'Haven',tag:'',bio:'',...args})
+ assert.equal(view().showcaseMode,null)
+ act('haven/ai','request',{peer:'rue'})
+ act('rue/ai','accept',{peer:'haven'})
+ const friend=[{type:'friend',id:'rue'},null,null]
+ const work=[null,{type:'work',id:view().works[1].id},null]
+ const bytes=Buffer.from('ffd8ffe000104a4649460001ffd9','hex')
+ const image=[null,null,{type:'image',url:'data:image/jpeg;base64,'+bytes.toString('base64')}]
+ edit({showcaseMode:'image',showcases:{friend,work,image}})
+ const drafts=s.managedShowcases('haven').haven
+ const url=view().showcase[2].url,preview=drafts.image[2].url
+ assert.notEqual(url,preview)
+ assert.ok(bytes.equals(s.showcaseImage(url)))
+ assert.deepEqual(drafts.friend,friend)
+ assert.deepEqual(drafts.work,work)
+ assert.equal(s.managedShowcases('rue').haven,undefined)
+ edit({showcaseMode:'work',showcases:drafts})
+ edit({name:'Changed'})
+ assert.equal(view().showcaseMode,'work')
+ assert.deepEqual(view().showcase,work)
+ assert.ok(!JSON.stringify(view()).includes('/showcase/'))
+ assert.equal(s.showcaseImage(url),undefined)
+ assert.ok(bytes.equals(s.showcaseImage(preview)))
+ for(const args of [
+  {showcaseMode:'unknown'},{showcaseMode:'friend',showcase:work},
+  {showcase:[friend[0],work[1],null]},{showcaseMode:'work',showcase:work,showcases:drafts},
+  {showcaseMode:'image',showcases:{image:[null,null,null],work:friend}},
+  {showcaseMode:'image',showcases:{other:work}},
+  {showcaseMode:'image',showcases:{work:[{type:'work',id:'rue-0'},null,null]}}
+ ]){
+  assert.throws(()=>edit(args))
+  assert.deepEqual(s.managedShowcases('haven').haven,drafts)
+  assert.equal(view().name,'Changed')
+  assert.equal(view().showcaseMode,'work')
+ }
+ edit({showcaseMode:'friend',showcases:{work:[null,null,null]}})
+ assert.deepEqual(view().showcase,friend)
+ edit({showcaseMode:'image',showcase:drafts.image})
+ assert.ok(bytes.equals(s.showcaseImage(url)))
+ assert.deepEqual(s.managedShowcases('haven').haven.work,[null,null,null])
 })

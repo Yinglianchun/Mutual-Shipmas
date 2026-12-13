@@ -72,12 +72,14 @@ class VisitingCard extends StatelessWidget {
   final Obj person;
   final double distance;
   final String introduction;
+  final String? showcaseLabel;
   final Widget Function(int index) slot;
 
   const VisitingCard(
     this.person,
     this.distance, {
     required this.introduction,
+    required this.showcaseLabel,
     required this.slot,
     super.key,
   });
@@ -246,7 +248,7 @@ class VisitingCard extends StatelessWidget {
                 ),
               Positioned(
                 left: 23,
-                top: 108,
+                top: 105,
                 width: 118,
                 child: Text(
                   person['bio'],
@@ -264,17 +266,33 @@ class VisitingCard extends StatelessWidget {
             ],
             const Positioned(
               left: 15,
-              top: 157,
+              top: 152,
               width: 128,
               height: .65,
               child: ColoredBox(color: Color(0xffdddddd)),
             ),
+            if (showcaseLabel != null)
+              Positioned(
+                top: 154.5,
+                left: 15,
+                child: Text(
+                  showcaseLabel!,
+                  textScaler: TextScaler.noScaling,
+                  style: const TextStyle(
+                    fontFamily: 'Inria',
+                    fontFamilyFallback: _cardFallback,
+                    fontSize: 9,
+                    height: 1.05,
+                    color: Color(0xff403e3c),
+                  ),
+                ),
+              ),
             for (int n = 0; n < 3; n++)
               Positioned(
-                left: 11.5 + 38 * n,
-                top: 165,
-                width: 38,
-                height: 40,
+                left: 10 + 41.5 * n,
+                top: 164,
+                width: 41,
+                height: 45,
                 child: slot(n),
               ),
             if ((person['tag2'] ?? '').isNotEmpty)
@@ -400,6 +418,12 @@ extension PlazaView on _HomeState {
                                       p,
                                       a,
                                       introduction: tr("Introduction", "自介"),
+                                      showcaseLabel: p['showcaseMode'] == null
+                                          ? null
+                                          : _showcaseLabel(
+                                              p['showcaseMode'],
+                                              tr,
+                                            ),
                                       slot: (n) =>
                                           showcaseSlot(p, n, active: a < .01),
                                     ),

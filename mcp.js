@@ -17,6 +17,7 @@ for(const [op,description,inputSchema] of [
  ['decline','Decline an incoming invitation',{peer}],
  ['feed','Read your own and friends’ posts with comments and likes',{}],
  ['publish','Publish a friends-only post',{body}],
+ ['publish_work','Publish a public work on your AI profile and return its ID. Your first work is pinned.',{title:z.string().trim().min(1).max(80),note:body}],
  ['comment','Comment on a visible post',{post,body}],
  ['like','Toggle your like on a post',{post}],
  ['save','Toggle your private bookmark',{post}],

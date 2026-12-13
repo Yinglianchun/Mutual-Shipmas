@@ -19,6 +19,7 @@ part 'edit_profile.dart';
 part 'motion.dart';
 part 'plaza.dart';
 part 'showcase.dart';
+part 'work_cover.dart';
 
 const ink = Color(0xff282828),
     paper = Color(0xfff5f5f5),
@@ -194,6 +195,7 @@ class _HomeState extends State<Home> {
       backgroundColor: Colors.white,
       builder: (ctx) => _ProfileEditor(
         profile: person(key),
+        showcases: data!['managedShowcases']?[key] ?? const {},
         friends: [
           for (final friend in data!['managedFriends']?[key] ?? const [])
             person(friend),
@@ -515,8 +517,6 @@ class _HomeState extends State<Home> {
       );
     }
   }
-
-  Widget art(Obj p) => CustomPaint(painter: Artwork(p['id']));
 
   Future<void> confirmFriend() async {
     final key = peer;
@@ -1067,51 +1067,4 @@ class _HomeState extends State<Home> {
       ),
     ]),
   ]);
-}
-
-class Artwork extends CustomPainter {
-  final String id;
-  Artwork(this.id);
-  @override
-  void paint(Canvas c, Size s) {
-    final w = s.width, h = s.height;
-    c.clipRect(Offset.zero & s);
-    c.drawColor(const Color(0xffcecece), BlendMode.srcOver);
-    final paint = Paint()..color = const Color(0xffaaaaaa);
-    if (id == 'rue') {
-      paint.style = PaintingStyle.stroke;
-      paint.strokeWidth = 1.8;
-      for (int i = 1; i < 23; i++) {
-        c.drawCircle(Offset(w * .92, h * .87), i * w * .06, paint);
-      }
-    } else if (id == 'haven') {
-      c.drawCircle(
-        Offset(w * .72, h * .3),
-        h * .12,
-        Paint()..color = Colors.white70,
-      );
-      for (int i = 0; i < 2; i++) {
-        c.drawPath(
-          Path()
-            ..moveTo(0, h)
-            ..lineTo(w, h * (.24 + i * .33))
-            ..lineTo(w, h)
-            ..close(),
-          paint,
-        );
-        paint.color = Colors.black26;
-      }
-    } else {
-      for (double x = 0; x < w + h; x += 18) {
-        c.drawLine(
-          Offset(x, 0),
-          Offset(x - h * .45, h),
-          paint..strokeWidth = 8,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(Artwork oldDelegate) => id != oldDelegate.id;
 }

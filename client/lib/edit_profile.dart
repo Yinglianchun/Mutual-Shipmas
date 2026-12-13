@@ -92,6 +92,7 @@ Future<String> _preparePhoto(web.File file, {required bool showcase}) async {
 
 class _ProfileEditor extends StatefulWidget {
   final Obj profile;
+  final Obj showcases;
   final List<Obj> friends;
   final Widget Function(String) friendPortrait;
   final Color color;
@@ -100,6 +101,7 @@ class _ProfileEditor extends StatefulWidget {
   final Future<void> Function(Obj) save;
   const _ProfileEditor({
     required this.profile,
+    required this.showcases,
     required this.friends,
     required this.friendPortrait,
     required this.color,
@@ -120,27 +122,40 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   late String tag2 = widget.profile['tag2'] ?? '';
   late final String? original = widget.profile[ai ? 'avatar' : 'humanAvatar'];
   late String? photo = original;
-  late final slots = List<Obj?>.from(
-    widget.profile['showcase'] ?? [null, null, null],
-  );
+  late String? mode = widget.profile['showcaseMode'];
+  late final rows = <String, List<Obj?>>{
+    for (final key in _showcaseModes)
+      key: List<Obj?>.from(
+        widget.showcases[key] ??
+            (key == mode ? widget.profile['showcase'] : null) ??
+            [null, null, null],
+      ),
+  };
+  List<Obj?> get slots => rows[mode] ?? const [null, null, null];
   bool saving = false, processing = false;
   String? error;
 
-  Future<void> editSlot(int index) async {
+  Future<void> editSlot([int? index]) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final choice = await _chooseShowcaseSlot(
-      context,
-      widget,
-      index,
-      slots[index],
-    );
+    if (index != null && mode == 'image' && slots[index] == null) {
+      pickPhoto(index);
+      return;
+    }
+    final choice = await _chooseShowcase(context, widget, rows, mode, index);
     if (!mounted || choice == null) return;
-    if (choice['type'] == 'image') {
+    if (index != null && choice['type'] == 'image') {
       pickPhoto(index);
       return;
     }
     setState(() {
-      slots[index] = choice['type'] == 'remove' ? null : choice;
+      if (index == null) {
+        mode = choice['mode'];
+      } else if (choice['type'] == 'remove') {
+        slots[index] = null;
+      } else {
+        mode = choice['type'];
+        slots[index] = choice;
+      }
       error = null;
     });
   }
@@ -163,6 +178,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
           if (index == null) {
             photo = result;
           } else {
+            mode = 'image';
             slots[index] = {'type': 'image', 'url': result};
           }
         });
@@ -205,7 +221,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         'bio': bio.trim(),
         if (ai) 'tag': tag.trim(),
         if (ai) 'tag2': tag2.trim(),
-        if (ai) 'showcase': slots,
+        if (ai && mode != null) ...{'showcaseMode': mode, 'showcases': rows},
         if (photo != original) 'avatar': photo,
       });
       if (mounted) Navigator.pop(context);
@@ -340,8 +356,19 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                         },
                                         0,
                                         introduction: tr("Introduction", "自介"),
+                                        showcaseLabel: _showcaseLabel(mode, tr),
                                         slot: (index) => _ShowcaseSlot(
                                           entry: slots[index],
+                                          friend:
+                                              slots[index]?['type'] == 'friend'
+                                              ? widget.friends
+                                                    .where(
+                                                      (f) =>
+                                                          f['id'] ==
+                                                          slots[index]?['id'],
+                                                    )
+                                                    .firstOrNull
+                                              : null,
                                           owner: widget.profile,
                                           friendPortrait: widget.friendPortrait,
                                           editing: true,
@@ -401,16 +428,34 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                       Wrap(
                         alignment: WrapAlignment.center,
                         children: [
+                          if (ai)
+                            TextButton(
+                              onPressed: busy ? null : () => editSlot(),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.grid_view_rounded, size: 16),
+                                  const SizedBox(width: 5),
+                                  Text(_showcaseLabel(mode, tr)),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 17,
+                                  ),
+                                ],
+                              ),
+                            ),
                           TextButton(
                             onPressed: busy ? null : pickPhoto,
-                            child: Text(tr('Change photo', '更换头像')),
+                            child: Text(
+                              tr(ai ? 'Change avatar' : 'Change photo', '更换头像'),
+                            ),
                           ),
                           if (photo != null)
                             TextButton(
                               onPressed: busy
                                   ? null
                                   : () => setState(() => photo = null),
-                              child: Text(tr('Remove', '移除')),
+                              child: Text(tr('Remove avatar', '移除头像')),
                             ),
                         ],
                       ),

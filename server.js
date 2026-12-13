@@ -30,8 +30,9 @@ createServer(async(req,res)=>{
   req.setEncoding('utf8')
   for await(const chunk of req){raw+=chunk;if(raw.length>140000+3*409600)throw Error('Too long')}
   const {id,op,...data}=JSON.parse(raw)
-  const uploads=op==='editProfile'&&Array.isArray(data.showcase)&&data.showcase.length===3
-   ?data.showcase.reduce((n,item)=>n+(item?.type==='image'&&typeof item.url==='string'&&item.url.startsWith('data:')?item.url.length:0),0):0
+  const photos=data.showcases?.image??data.showcase
+  const uploads=op==='editProfile'&&Array.isArray(photos)&&photos.length===3
+   ?photos.reduce((n,item)=>n+(item?.type==='image'&&typeof item.url==='string'&&item.url.startsWith('data:')?item.url.length:0),0):0
   if(raw.length-uploads>(op==='editProfile'?140000:12000))throw Error('Too long')
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){
@@ -71,7 +72,7 @@ createServer(async(req,res)=>{
   res.setHeader('Content-Type','application/json')
   const managed=s.managed(id)
   const managedFriends=Object.fromEntries(managed.map(key=>[key,s.friendsOf(key)]))
-  res.end(JSON.stringify({profiles,accounts:pairs.map(p=>p.id),managed,managedFriends,rooms,states,feed:call('feed')}))
+  res.end(JSON.stringify({profiles,accounts:pairs.map(p=>p.id),managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,states,feed:call('feed')}))
  }catch(e){res.writeHead(400);res.end(JSON.stringify({error:e.message}))}
 }).listen(port,'127.0.0.1',()=>console.log('http://'+host))
 
