@@ -1,0 +1,8 @@
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-fund --no-audit && npm cache clean --force
+COPY accounts.js auth.js server.js social.js mcp-tools.js mcp-http.js ./
+COPY client/build/web/ ./client/build/web/
+USER 10001:10001
+CMD ["node", "--env-file=/run/secrets/mutual.env", "server.js", "--accounts"]

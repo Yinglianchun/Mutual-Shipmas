@@ -4,13 +4,13 @@ import {createAuth,smtpDelivery} from './auth.js'
 function cookie(req,key){
  return (req.headers.cookie??'').split(';').map(v=>v.trim()).find(v=>v.startsWith(key+'='))?.slice(key.length+1)
 }
-function setCookie(res,key,value,seconds){
- res.appendHeader('Set-Cookie',key+'='+value+'; Path=/; Max-Age='+seconds+'; HttpOnly; SameSite=Strict')
-}
-
 export function accounts(s,{origin,localMail,env=process.env}){
  const inbox=new Map()
- const sessionKey='mutual_'+new URL(origin).port
+ const secure=origin.startsWith('https://')
+ const sessionKey=secure?'__Host-mutual':'mutual_'+new URL(origin).port
+ function setCookie(res,key,value,seconds){
+  res.appendHeader('Set-Cookie',key+'='+value+'; Path=/; Max-Age='+seconds+'; HttpOnly; SameSite=Strict'+(secure?'; Secure':''))
+ }
  const mailKey=sessionKey+'_mail'
  const deliver=localMail?async ({email,code})=>{
    for(const [key,item] of inbox)if(item.expires<Date.now()||item.email===email)inbox.delete(key)
@@ -43,7 +43,7 @@ export function accounts(s,{origin,localMail,env=process.env}){
   email=email.trim().toLowerCase()
   if(localMail&&!/^[a-z0-9._+-]+@example\.test$/.test(email))throw Error('invalid_email')
   if(path==='/auth/code'){
-   const receipt=await auth.request(email,req.socket.remoteAddress)
+   const receipt=await auth.request(email,secure?req.headers['x-real-ip']||req.socket.remoteAddress:req.socket.remoteAddress)
    if(localMail)setCookie(res,mailKey,receipt,600)
   }else if(path==='/auth/verify'){
    const result=auth.verify(email,code)

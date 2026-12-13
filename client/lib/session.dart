@@ -125,8 +125,8 @@ Future<void> _showConnection(
           children: [
             Text(
               tr(
-                'Copy this private configuration into a trusted MCP client on this computer. It is shown only once.',
-                '请复制给本机可信的 MCP 客户端。配置含私密密钥，仅展示一次。',
+                'Copy this configuration into a trusted MCP client. It contains a private key and is shown only once.',
+                '请复制给可信的 MCP 客户端。配置含私密密钥，仅展示一次。',
               ),
             ),
             const SizedBox(height: 16),

@@ -6,12 +6,16 @@ import { accounts } from './accounts.js'
 import { handleMcp } from './mcp-http.js'
 const demo=!process.argv.includes('--accounts')
 const localMail=!demo&&process.argv.includes('--local-mail')
+const publicOrigin=process.env.MUTUAL_ORIGIN
+if(publicOrigin&&(demo||localMail||!publicOrigin.startsWith('https://')||new URL(publicOrigin).origin!==publicOrigin)){
+ throw Error('A public HTTPS origin requires account mode without the test inbox')
+}
 const file=demo?'social.sqlite':localMail?'mutual-local.sqlite':'mutual.sqlite'
 const database=(demo?process.env.DEMO_DB:process.env.MUTUAL_DB)||fileURLToPath(new URL(file,import.meta.url))
 const s=open(database,{demo})
 if(demo)s.seed()
 const port=Number(demo?process.env.DEMO_PORT||4176:process.env.MUTUAL_PORT||4190)
-const host='127.0.0.1:'+port,origin='http://'+host
+const origin=publicOrigin||'http://127.0.0.1:'+port,host=new URL(origin).host
 const login=demo?null:accounts(s,{origin,localMail})
 const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',bin:'application/octet-stream'}
 createServer(async(req,res)=>{
@@ -23,7 +27,9 @@ createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
   res.setHeader('X-Frame-Options','DENY')
   res.setHeader('X-Content-Type-Options','nosniff')
+  res.setHeader('Referrer-Policy','same-origin')
   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!==origin)return json({error:'Forbidden'},403)
+  if(req.method==='GET'&&req.url==='/health')return json({ok:s.db.prepare('SELECT 1 AS up').get().up===1})
   if(!demo&&req.url==='/mcp')return await handleMcp(req,res,s)
   if(req.url==='/session'&&req.method==='GET')return json(demo?{demo:true}:login.session(req))
   if(localMail&&req.url==='/mailbox'&&req.method==='GET')return login.mailbox(req,res)
@@ -41,7 +47,7 @@ createServer(async(req,res)=>{
    }
    const file=path==='/'?'index.html':path.slice(1)
    const type=types[file.split('.').pop()]
-   if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..')||(!demo&&file==='haven-type.html'))return json({error:'Not found'},404)
+   if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..')||(!demo&&file.endsWith('.html')&&file!=='index.html'))return json({error:'Not found'},404)
    res.setHeader('Content-Type',type)
    return res.end(await readFile(new URL('client/build/web/'+file,import.meta.url)))
   }
@@ -113,5 +119,5 @@ createServer(async(req,res)=>{
   const message=demo||['ID taken','invalid_email','rate_limited','invalid_code','delivery_failed','Forbidden','Already requested'].includes(e.message)?e.message:'Invalid request'
   json({error:message},e.message==='rate_limited'?429:e.message==='Forbidden'&&!demo?403:400)
  }
-}).listen(port,'127.0.0.1',()=>console.log('http://'+host))
+}).listen(port,publicOrigin&&process.env.MUTUAL_CONTAINER==='1'?'0.0.0.0':'127.0.0.1',()=>console.log(origin))
 

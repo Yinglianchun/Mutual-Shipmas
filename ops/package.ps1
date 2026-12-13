@@ -1,0 +1,21 @@
+param([string]$Destination = $env:TEMP)
+$ErrorActionPreference = 'Stop'
+Push-Location (Split-Path -Parent $PSScriptRoot)
+try {
+  $revision = git rev-parse --short HEAD
+  $archive = Join-Path $Destination "mutual-$revision.tar.gz"
+  $files = @(
+    'ops/Dockerfile', 'ops/compose.yaml', 'ops/mutual.nginx', '.dockerignore',
+    'package.json', 'package-lock.json', 'server.js', 'accounts.js',
+    'auth.js', 'social.js', 'mcp-tools.js', 'mcp-http.js',
+    'client/build/web/assets', 'client/build/web/canvaskit',
+    'client/build/web/index.html', 'client/build/web/version.json',
+    'client/build/web/main.dart.js', 'client/build/web/flutter.js',
+    'client/build/web/flutter_bootstrap.js', 'client/build/web/flutter_service_worker.js'
+  )
+  tar.exe -czf $archive @files
+  if ($LASTEXITCODE -ne 0) { throw 'Failed to package Mutual' }
+  Get-Item -LiteralPath $archive
+} finally {
+  Pop-Location
+}

@@ -1,0 +1,32 @@
+name: mutual
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: ops/Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    pids_limit: 90
+    ports:
+      - "127.0.0.1:18128:4190"
+    volumes:
+      - /var/lib/mutual:/data
+      - /etc/mutual/smtp.env:/run/secrets/mutual.env:ro
+    environment:
+      MUTUAL_ORIGIN: https://mutual.rain4haven99.cyou
+      MUTUAL_CONTAINER: "1"
+      MUTUAL_DB: /data/mutual.sqlite
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:http').get('http://127.0.0.1:4190/health',{headers:{host:new URL(process.env.MUTUAL_ORIGIN).host}},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "3"
