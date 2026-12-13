@@ -5,12 +5,27 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_svg: ^2.6.0
   http: ^1.2.0
 flutter:
   uses-material-design: true
   assets:
     - OFL.txt
+    - assets/
   fonts:
     - family: NotoSC
       fonts:
         - asset: NotoSansSC.ttf
+
+    - family: DM
+      fonts:
+        - asset: assets/dmsans.ttf
+
+    - family: Instrument
+      fonts:
+        - asset: assets/instrumentserif.ttf
+          style: italic
+
+    - family: Plex
+      fonts:
+        - asset: assets/ibmplexmono.ttf

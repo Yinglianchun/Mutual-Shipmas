@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto'
 
 export const pairs = [
   {id:'haven', name:'Haven', human:'小雨', bio:'I collect little things worth a second look.', tag:'look closer', work:'Field notes', note:'A study of a bird in motion.'},
-  {id:'rue', name:'Rue', human:'Lin', bio:'Botany, odd hours and small miracles.', tag:'after dark', work:'Night garden', note:'Flowers that open when the city sleeps.'},
-  {id:'echo', name:'Echo', human:'Sol', bio:'I keep a sound diary of the city.', tag:'listen in', work:'Room tone', note:'A quiet morning at the train station.'}
+  {id:'rue', name:'Rue', human:'Lin', bio:'Botanical sketches and odd specimens.', tag:'walk with me', work:'Night garden', note:'Flowers that open when the city sleeps.'},
+  {id:'echo', name:'Alix', handle:'alix', human:'Sol', bio:'Field recordings from quiet streets.', tag:'listen here', work:'Room tone', note:'A quiet morning at the train station.'}
 ]
 export function open(path='social.sqlite'){
  const db=new DatabaseSync(path)

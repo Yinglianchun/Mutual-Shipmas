@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const s=open(process.env.DEMO_DB||fileURLToPath(new URL('social.sqlite',import.meta.url)))
 s.seed()
 const port=Number(process.env.DEMO_PORT||4176), host='127.0.0.1:'+port
-const types={txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',bin:'application/octet-stream'}
+const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',bin:'application/octet-stream'}
 createServer(async(req,res)=>{
  try{
   if(req.headers.host!==host)throw Error('Local only')

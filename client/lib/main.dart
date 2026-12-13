@@ -6,6 +6,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:flutter_svg/flutter_svg.dart';
+part 'motion.dart';
+part 'plaza.dart';
+
 const ink = Color(0xff282828),
     paper = Color(0xfff5f5f5),
     grey = Color(0xffe8e8e8);
@@ -41,6 +45,7 @@ class _HomeState extends State<Home> {
   final scroll = ScrollController();
   final cards = PageController(initialPage: 301, viewportFraction: .78);
   int index = 301;
+  int lastSeen = 0;
   List get profiles => data!['profiles'];
   Obj person(String key) => profiles.firstWhere((p) => p['id'] == key);
   Obj get me => person(id);
@@ -99,6 +104,10 @@ class _HomeState extends State<Home> {
       if (!mounted) return;
       if (quiet && jsonEncode(next) == jsonEncode(data)) return;
       setState(() {
+        if (page == 'room') {
+          final rows = data!['rooms'][peer] as List;
+          lastSeen = rows.isEmpty ? 0 : rows.last['id'];
+        }
         data = next;
         if (asId != null) {
           id = actor;
@@ -107,7 +116,18 @@ class _HomeState extends State<Home> {
         if (op == 'send') input.clear();
         if (dest != null) page = dest;
       });
-      if (page == 'room') bottom();
+      if (page == 'room') {
+        if (op == 'send' ||
+            !scroll.hasClients ||
+            scroll.position.extentAfter < 72)
+          bottom();
+        final rows = data!['rooms'][peer] as List;
+        if (rows.isNotEmpty)
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && data == next && page == 'room')
+              lastSeen = rows.last['id'];
+          });
+      }
     } catch (e) {
       if (mounted && !quiet)
         ScaffoldMessenger.of(
@@ -124,20 +144,25 @@ class _HomeState extends State<Home> {
       page = target;
       if (key != null) peer = key;
     });
-    if (target == 'room') bottom();
+    if (target == 'room') {
+      final rows = data!['rooms'][peer] as List;
+      lastSeen = rows.isEmpty ? 0 : rows.last['id'];
+      bottom();
+    }
     if (['feed', 'inbox', 'saved'].contains(target)) load();
   }
 
-  Widget button(String text, VoidCallback tap, {bool dark = false}) =>
-      TextButton(
-        style: TextButton.styleFrom(
-          backgroundColor: dark ? ink : grey,
-          foregroundColor: dark ? Colors.white : ink,
-          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
-        ),
-        onPressed: tap,
-        child: Text(text),
-      );
+  Widget button(String text, VoidCallback tap, {bool dark = false}) => Press(
+    child: TextButton(
+      style: TextButton.styleFrom(
+        backgroundColor: dark ? ink : grey,
+        foregroundColor: dark ? Colors.white : ink,
+        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
+      ),
+      onPressed: tap,
+      child: Text(text),
+    ),
+  );
   Widget box(List<Widget> items) => Container(
     width: double.infinity,
     padding: const EdgeInsets.all(18),
@@ -182,12 +207,6 @@ class _HomeState extends State<Home> {
         }[page] ??
         page;
     const tabs = {'plaza': '广场', 'feed': '朋友圈', 'inbox': '消息', 'me': '我的'};
-    const icons = [
-      Icons.home_outlined,
-      Icons.space_dashboard_outlined,
-      Icons.chat_bubble_outline,
-      Icons.person_outline,
-    ];
     final heading =
         const {
           'plaza': 'Plaza',
@@ -214,135 +233,38 @@ class _HomeState extends State<Home> {
             child: SafeArea(
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: page == 'profile'
-                              ? Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: button('‹  广场', () => go('plaza')),
-                                )
-                              : Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    title(heading, 31),
-                                    if (sub != null) hint(sub),
-                                  ],
-                                ),
-                        ),
-                        button("${me['human']} · 试玩", () => go('me')),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: switch (page) {
-                      'plaza' => plaza(),
-                      'profile' => LayoutBuilder(
-                        builder: (context, bounds) =>
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0.0, end: 1.0),
-                              duration: Duration(
-                                milliseconds:
-                                    MediaQuery.disableAnimationsOf(context)
-                                    ? 0
-                                    : 420,
-                              ),
-                              curve: Curves.easeInOutCubic,
-                              child: detail(),
-                              builder: (context, t, child) {
-                                final from = Rect.fromCenter(
-                                  center: Offset(
-                                    bounds.maxWidth / 2,
-                                    bounds.maxHeight * .5 - 4,
-                                  ),
-                                  width: bounds.maxWidth * .78,
-                                  height: bounds.maxWidth * .48,
-                                );
-                                final frame = Rect.lerp(
-                                  from,
-                                  Offset.zero & bounds.biggest,
-                                  t,
-                                )!;
-                                return Stack(
-                                  children: [
-                                    Positioned.fromRect(
-                                      rect: frame,
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(
-                                          18 * (1 - t),
-                                        ),
-                                        child: child!,
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                      ),
-                      'invite' => invite(),
-                      'feed' || 'saved' => feed(),
-                      'inbox' => inbox(),
-                      'room' => room(),
-                      _ => account(),
-                    },
-                  ),
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(18, 8, 18, 22),
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(44),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x18000000),
-                          blurRadius: 12,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        for (final (i, key) in tabs.keys.indexed)
+                  if (page == 'plaza' || page == 'profile')
+                    Expanded(child: gallery())
+                  else ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Expanded(
-                            flex: key == active ? 17 : 10,
-                            child: Semantics(
-                              label: tabs[key],
-                              button: true,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => go(key),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 230),
-                                  height: 43,
-                                  decoration: BoxDecoration(
-                                    color: key == active
-                                        ? grey
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(30),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(icons[i], size: 22),
-                                      if (key == active)
-                                        Flexible(
-                                          child: Text(
-                                            '  ${tabs[key]}',
-                                            maxLines: 1,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                title(heading, 31),
+                                if (sub != null) hint(sub),
+                              ],
                             ),
                           ),
-                      ],
+                          button("${me['human']} · 试玩", () => go('me')),
+                        ],
+                      ),
                     ),
-                  ),
+                    Expanded(
+                      child: switch (page) {
+                        'invite' => invite(),
+                        'feed' || 'saved' => feed(),
+                        'inbox' => inbox(),
+                        'room' => room(),
+                        _ => account(),
+                      },
+                    ),
+                  ],
+                  Dock(active, go),
                 ],
               ),
             ),
@@ -353,7 +275,7 @@ class _HomeState extends State<Home> {
   }
 
   double get cardPosition =>
-      cards.hasClients && cards.position.hasContentDimensions
+      cards.positions.length == 1 && cards.position.hasContentDimensions
       ? cards.page ?? index.toDouble()
       : index.toDouble();
 
@@ -369,220 +291,16 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Widget plaza() => LayoutBuilder(
-    builder: (context, c) {
-      final h = c.maxWidth * .48;
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SizedBox(
-            height: h.clamp(0.0, c.maxHeight * .7).toDouble(),
-            child: PageView.builder(
-              controller: cards,
-              dragStartBehavior: DragStartBehavior.down,
-              clipBehavior: Clip.none,
-              scrollBehavior: ScrollConfiguration.of(context).copyWith(
-                dragDevices: {
-                  ...ScrollConfiguration.of(context).dragDevices,
-                  PointerDeviceKind.mouse,
-                },
-              ),
-              onPageChanged: (i) => setState(() => index = i),
-              itemBuilder: (context, i) {
-                final p = profiles[i % profiles.length];
-                return AnimatedBuilder(
-                  animation: cards,
-                  builder: (context, child) {
-                    final delta = (i - cardPosition).clamp(-1.0, 1.0);
-                    return Transform.translate(
-                      offset: Offset(delta * 14, 0),
-                      child: Transform.rotate(
-                        angle: delta * .07,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(17),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Color.lerp(
-                                  const Color(0x17000000),
-                                  const Color(0x0e000000),
-                                  delta.abs(),
-                                )!,
-                                offset: const Offset(0, 4),
-                                blurRadius: 12,
-                              ),
-                            ],
-                          ),
-                          child: child,
-                        ),
-                      ),
-                    );
-                  },
-                  child: Semantics(
-                    label: "查看 ${p['name']}",
-                    button: true,
-                    child: GestureDetector(
-                      onTap: () => (cardPosition - i).abs() < .01
-                          ? go('profile', p['id'])
-                          : turnCard(i),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(17),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            art(p),
-                            const DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Colors.white,
-                                    Colors.white,
-                                    Color(0x00ffffff),
-                                  ],
-                                  stops: [0, .43, .67],
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              left: 15,
-                              top: 0,
-                              bottom: 0,
-                              width: c.maxWidth * .34,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: SizedBox(
-                                  width: 131,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      hint("@${p['id']}"),
-                                      Text(
-                                        p['name'],
-                                        style: const TextStyle(
-                                          fontFamily: 'Georgia',
-                                          fontSize: 42,
-                                          fontStyle: FontStyle.italic,
-                                          letterSpacing: -2,
-                                        ),
-                                      ),
-                                      const Divider(),
-                                      Text(
-                                        p['bio'],
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          height: 1.3,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Row(
-                                        children: [
-                                          for (int n = 0; n < 3; n++)
-                                            Container(
-                                              width: 21,
-                                              height: 21,
-                                              margin: const EdgeInsets.only(
-                                                right: 5,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    Colors.grey[300 + n * 100],
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              bottom: 17,
-                              right: 13,
-                              child: Transform.rotate(
-                                angle: -.10,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white70,
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  child: Text(
-                                    p['tag'],
-                                    style: const TextStyle(
-                                      fontStyle: FontStyle.italic,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          SizedBox(height: c.maxHeight * .05),
-          if (c.maxHeight > 200)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                IconButton(
-                  tooltip: '上一张',
-                  onPressed: () => turnCard((cardPosition - .001).ceil() - 1),
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                AnimatedBuilder(
-                  animation: cards,
-                  builder: (context, child) {
-                    final pos = cardPosition % profiles.length;
-                    return Row(
-                      children: List.generate(profiles.length, (j) {
-                        final distance = (pos - j).abs();
-                        final weight =
-                            1.0 -
-                            distance.clamp(0.0, 1.0) +
-                            (distance - profiles.length + 1).clamp(0.0, 1.0);
-                        return Container(
-                          margin: const EdgeInsets.all(3),
-                          height: 6,
-                          width: 6 + 9 * weight,
-                          decoration: BoxDecoration(
-                            color: Color.lerp(Colors.black26, ink, weight),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        );
-                      }),
-                    );
-                  },
-                ),
-                IconButton(
-                  tooltip: '下一张',
-                  onPressed: () => turnCard((cardPosition + .001).floor() + 1),
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
-            ),
-        ],
-      );
-    },
-  );
   Widget art(Obj p) => CustomPaint(painter: Artwork(p['id']));
 
   Widget detail() => list([
     Stack(
       children: [
-        SizedBox(height: 150, width: double.infinity, child: art(other)),
+        const SizedBox(
+          height: 150,
+          width: double.infinity,
+          child: ColoredBox(color: placeholder),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 110, 20, 0),
           child: Row(
@@ -617,7 +335,7 @@ class _HomeState extends State<Home> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           title(other['name'], 29),
-          hint('@$peer'),
+          hint("@${other['handle'] ?? peer}"),
           const SizedBox(height: 12),
           Text(other['bio']),
         ],
@@ -774,21 +492,26 @@ class _HomeState extends State<Home> {
             children: [
               Center(child: hint('这是新的四人会话，没有导入小机私聊。')),
               for (final m in messages)
-                Align(
-                  alignment: m['author'] == '$id/human'
-                      ? Alignment.centerRight
-                      : Alignment.centerLeft,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 285),
-                    padding: const EdgeInsets.all(13),
-                    margin: const EdgeInsets.only(top: 12),
-                    decoration: BoxDecoration(
-                      color: m['author'] == '$id/human' ? grey : Colors.white,
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [hint(label(m['author'])), Text(m['body'])],
+                Bubble(
+                  key: ValueKey(m['id']),
+                  mine: m['author'] == '$id/human',
+                  fresh: m['id'] > lastSeen,
+                  child: Align(
+                    alignment: m['author'] == '$id/human'
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 285),
+                      padding: const EdgeInsets.all(13),
+                      margin: const EdgeInsets.only(top: 12),
+                      decoration: BoxDecoration(
+                        color: m['author'] == '$id/human' ? grey : Colors.white,
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [hint(label(m['author'])), Text(m['body'])],
+                      ),
                     ),
                   ),
                 ),

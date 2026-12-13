@@ -17,3 +17,15 @@ The local Chrome test used a 390 × 844 viewport. It checked that reversing a dr
 ## Tools and assets
 
 Codex assisted with design iteration, implementation and testing. The editable design is in Figma. Flutter and Dart render the web app. Node.js, SQLite, the MCP TypeScript SDK and Zod support the local backend. Playwright Core drives Chrome for testing. [Noto Sans SC](../../client/OFL.txt) is bundled under the SIL Open Font License. Dependency versions are recorded in the lockfiles. No Shelled or Nebius integration is claimed for this build.
+
+## Figma plaza and motion pass
+
+The Flutter plaza follows the [Rue board](https://www.figma.com/design/wuzg3OEHkAAjvgqgB6Wr1w/Prototype?node-id=14-395) at 390 × 820. Browser chrome replaces the simulated status and home bars. The four original SVGs open Plaza, Moments, Me and Inbox respectively. Alix retains the existing internal demo key echo so local relationships and test data remain usable.
+
+The card geometry and image feathering come from the design. The local GlideSelect, TiltedCard and letterbox examples informed the moving selection, tilt and separation of drag from press. The [Flutter Hero examples](https://docs.flutter.dev/ui/animations/hero-animations) were a reference for keeping the same card visible on the way to the cover. The actual implementation uses a shared Flutter layout and a reversible tween.
+
+Run `node motion-check.js` after building the web app. Chrome opens an isolated demo, sends a request, accepts a shared invitation, sends a message and receives a reply from a test AI identity. Captures show sample content only.
+
+[Plaza](plaza.png) · [Shared conversation](conversation.png)
+
+The bundled DM Sans, Instrument Serif and IBM Plex Mono files are from Google Fonts. The respective OFL notices are included in client/assets.

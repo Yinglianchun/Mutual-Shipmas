@@ -59,7 +59,7 @@ try{
  await call('send',{peer:'haven',room:'shared',body:'Hi Rain'})
  assert.equal((await ui('state')).rooms.rue[1].body,'Hi Rain')
  assert.equal((await ui('read',{room:'private'})).error,'Forbidden')
- await p.mouse.click(153,792)
+ await p.mouse.click(198,792)
  await p.waitForTimeout(700)
  await p.screenshot({path:'feed-preview.png'})
  console.log('Flutter loaded, browser API + MCP OK')
