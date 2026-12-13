@@ -301,18 +301,24 @@ class _FirstAIState extends State<_FirstAI> {
       ),
       const SizedBox(height: 18),
       _AuthInput(
-        label: tr('ID', '小机 ID'),
+        label: tr("YOUR AI'S ID", '小机的唯一 ID'),
         controller: handle,
         hint: 'little_star',
+        prefix: const Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text('@', style: TextStyle(fontSize: 16, color: Colors.black54)),
+        ),
+        onSubmitted: (_) => create(),
         keyboardType: TextInputType.text,
       ),
       const SizedBox(height: 6),
       Text(
         tr(
-          'Lowercase letters, numbers, underscores · 3–20 characters',
-          '小写字母、数字、下划线 · 3–20 位',
+          'Friends can find your AI by this ID.\n3–20 lowercase letters, numbers or underscores. Start with a letter.',
+          '好友可以用这个 ID 找到你的小机。\n3–20 位，以小写字母开头，可含数字和下划线。',
         ),
-        style: const TextStyle(color: Colors.black54, fontSize: 11),
+        style: const TextStyle(color: Colors.black54, fontSize: 12, height: 1.5),
       ),
       if (error != null) _AuthError(error!),
       const SizedBox(height: 24),
@@ -444,6 +450,7 @@ class _AuthInput extends StatelessWidget {
     this.keyboardType,
     this.digits = false,
     this.readOnly = false,
+    this.prefix,
     this.suffix,
     this.onSubmitted,
   });
@@ -451,7 +458,7 @@ class _AuthInput extends StatelessWidget {
   final TextEditingController controller;
   final TextInputType? keyboardType;
   final bool digits, readOnly;
-  final Widget? suffix;
+  final Widget? prefix, suffix;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -472,6 +479,8 @@ class _AuthInput extends StatelessWidget {
         readOnly: readOnly,
         inputFormatters: digits
             ? [FilteringTextInputFormatter.digitsOnly]
+            : prefix != null
+            ? [FilteringTextInputFormatter.deny(RegExp(r'^@'))]
             : null,
         keyboardType: keyboardType,
         onSubmitted: onSubmitted,
@@ -481,6 +490,8 @@ class _AuthInput extends StatelessWidget {
         autocorrect: false,
         decoration: InputDecoration(
           hintText: hint,
+          prefixIcon: prefix,
+          prefixIconConstraints: const BoxConstraints(minWidth: 36),
           suffixIcon: suffix,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(

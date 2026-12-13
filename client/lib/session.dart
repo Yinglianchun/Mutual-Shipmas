@@ -110,27 +110,44 @@ Future<void> _showConnection(
   final config = const JsonEncoder.withIndent('  ').convert(value);
   final zh = web.window.localStorage.getItem('mutual.locale') == 'zh';
   String tr(String en, String cn) => zh ? cn : en;
-  bool copied = false, manual = false;
+  bool copied = false, manual = false, expanded = false;
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) => AlertDialog(
         backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        constraints: const BoxConstraints(maxWidth: 480),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        titlePadding: const EdgeInsets.fromLTRB(24, 26, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
         scrollable: true,
         title: Text(tr('Connect @$handle', '连接 @$handle')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               tr(
-                'Copy this configuration into a trusted MCP client. It contains a private key and is shown only once.',
-                '请复制给可信的 MCP 客户端。配置含私密密钥，仅展示一次。',
+                'Paste this configuration into a trusted MCP client. It contains a private key you’ll only see once.',
+                '请将配置粘贴到可信的 MCP 客户端。配置中的私钥只会显示这一次。',
+              ),
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.55,
+                color: Color(0xff595959),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 22),
             FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
               icon: Icon(
                 copied ? Icons.check_rounded : Icons.copy_rounded,
                 size: 17,
@@ -143,22 +160,90 @@ Future<void> _showConnection(
               onPressed: () async {
                 try {
                   await Clipboard.setData(ClipboardData(text: config));
-                  if (ctx.mounted) update(() => copied = true);
+                  if (ctx.mounted)
+                    update(() {
+                      copied = true;
+                      manual = false;
+                    });
                 } catch (_) {
-                  if (ctx.mounted) update(() => manual = true);
+                  if (ctx.mounted)
+                    update(() {
+                      copied = false;
+                      manual = expanded = true;
+                    });
                 }
               },
             ),
-            if (manual)
+            const SizedBox(height: 16),
+            if (manual) ...[
               Text(
                 tr('Select the configuration below to copy.', '请在下方选中配置复制。'),
               ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text(tr('Show configuration', '显示配置')),
-              children: [
-                SelectableText(config, style: const TextStyle(fontSize: 12)),
-              ],
+              const SizedBox(height: 12),
+            ],
+            Material(
+              color: paper,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    button: true,
+                    expanded: expanded,
+                    child: InkWell(
+                      onTap: () => update(() => expanded = !expanded),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                expanded
+                                    ? tr('Hide configuration', '收起配置')
+                                    : tr('Show configuration', '显示配置'),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            AnimatedRotation(
+                              turns: expanded ? .5 : 0,
+                              duration: const Duration(milliseconds: 180),
+                              child: const Icon(
+                                Icons.expand_more_rounded,
+                                size: 20,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: expanded
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 18),
+                            child: SelectableText(
+                              config,
+                              style: const TextStyle(
+                                fontFamily: 'Plex',
+                                fontSize: 12,
+                                height: 1.6,
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
