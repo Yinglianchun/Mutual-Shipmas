@@ -59,10 +59,17 @@ try{
  await click(77,767)
  await click(199,767,90);await shot('dock')
  await pause(450);await shot('moments')
- await click(217,185);await click(361,185)
+ await click(143,185);await click(212,185)
  const top=act('haven/human','feed')[0]
  assert.ok(top.likes.includes('haven/human')&&top.saved)
  await shot('liked')
+ const refreshed=p.waitForResponse(r=>r.url().endsWith('/demo'))
+ for(let i=0;i<12;i++)act('haven/ai','publish',{body:'Field note '+(i+1)+'. A sparrow waited on the platform for three trains.'})
+ await refreshed
+ await pause(400)
+ await p.mouse.move(210,380)
+ await p.mouse.wheel(0,380);await pause(600);await shot('reading')
+ await p.mouse.wheel(0,-90);await pause(600);await shot('bars-returned')
  await click(84,767,40);await shot('slide-left');await pause(400)
  await p.mouse.move(90,384);await p.mouse.down();await p.mouse.move(342,384,{steps:16});await p.mouse.up()
  await pause(640);await shot('haven-card')

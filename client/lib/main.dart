@@ -221,6 +221,30 @@ class _HomeState extends State<Home> {
     }
   }
 
+  bool barsHidden = false;
+  double barTravel = 0;
+
+  bool trackTimeline(ScrollNotification event) {
+    if (event.depth != 0 ||
+        event.metrics.axis != Axis.vertical ||
+        (page != 'feed' && page != 'saved'))
+      return false;
+    final m = event.metrics;
+    if (m.pixels <= 0 || m.maxScrollExtent < 64) {
+      barTravel = 0;
+      if (barsHidden) setState(() => barsHidden = false);
+    } else if (event is ScrollUpdateNotification && !m.outOfRange) {
+      final delta = event.scrollDelta ?? 0;
+      if (delta * barTravel < 0) barTravel = 0;
+      barTravel += delta;
+      if (barsHidden ? barTravel <= -12 : m.pixels >= 59 && barTravel >= 24) {
+        barTravel = 0;
+        setState(() => barsHidden = !barsHidden);
+      }
+    }
+    return false;
+  }
+
   void go(String target, [String? key]) {
     if (target != 'room') input.clear();
     setState(() {
@@ -230,6 +254,8 @@ class _HomeState extends State<Home> {
       }
 
       if (target == 'profile' && page != 'profile') profileOrigin = page;
+      barsHidden = false;
+      barTravel = 0;
       page = target;
       if (key != null) peer = key;
     });
@@ -322,105 +348,121 @@ class _HomeState extends State<Home> {
       backgroundColor: const Color(0xffdedede),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
+          constraints: const BoxConstraints(
+            maxWidth: 460,
+            minWidth: 460,
+            minHeight: double.infinity,
+          ),
           child: ColoredBox(
             color: paper,
             child: SafeArea(
-              child: Column(
+              child: Stack(
+                alignment: Alignment.bottomCenter,
                 children: [
-                  Expanded(
+                  Positioned.fill(
                     child: PageMotion(
                       page: page,
                       tab: active,
-                      child: Column(
-                        children: [
-                          if (page == 'plaza')
-                            Expanded(child: gallery())
-                          else if (page == 'profile')
-                            Expanded(child: profilePage())
-                          else if (page == 'feed' || page == 'saved')
-                            Expanded(child: timeline())
-                          else if (page == 'room') ...[
-                            SizedBox(
-                              height: 58,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: IconButton(
-                                      tooltip: tr('Back', '返回'),
-                                      icon: const Icon(Icons.chevron_left),
-                                      onPressed: () => go('inbox'),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 50,
-                                    ),
-                                    child: Text(
-                                      [id, peer]
-                                          .map((key) {
-                                            final note = aliasFor('$key/ai');
-                                            return note.isNotEmpty
-                                                ? note
-                                                : person(key)['name'] as String;
-                                          })
-                                          .join(' & '),
-                                      textAlign: TextAlign.center,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.bold,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          bottom: page == 'feed' || page == 'saved' ? 0 : 78,
+                        ),
+                        child: Column(
+                          children: [
+                            if (page == 'plaza')
+                              Expanded(child: gallery())
+                            else if (page == 'profile')
+                              Expanded(child: profilePage())
+                            else if (page == 'feed' || page == 'saved')
+                              Expanded(child: timeline())
+                            else if (page == 'room') ...[
+                              SizedBox(
+                                height: 58,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: IconButton(
+                                        tooltip: tr('Back', '返回'),
+                                        icon: const Icon(Icons.chevron_left),
+                                        onPressed: () => go('inbox'),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Expanded(child: room()),
-                          ] else ...[
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                22,
-                                20,
-                                18,
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        title(heading, 31),
-                                        if (sub != null) hint(sub),
-                                      ],
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 50,
+                                      ),
+                                      child: Text(
+                                        [id, peer]
+                                            .map((key) {
+                                              final note = aliasFor('$key/ai');
+                                              return note.isNotEmpty
+                                                  ? note
+                                                  : person(key)['name']
+                                                        as String;
+                                            })
+                                            .join(' & '),
+                                        textAlign: TextAlign.center,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  button(
-                                    "${me['human']} · ${tr('Demo', '试玩')}",
-                                    () => go('me'),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            Expanded(
-                              child: switch (page) {
-                                'inbox' => inbox(),
+                              Expanded(child: room()),
+                            ] else ...[
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  22,
+                                  20,
+                                  18,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          title(heading, 31),
+                                          if (sub != null) hint(sub),
+                                        ],
+                                      ),
+                                    ),
+                                    button(
+                                      "${me['human']} · ${tr('Demo', '试玩')}",
+                                      () => go('me'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Expanded(
+                                child: switch (page) {
+                                  'inbox' => inbox(),
 
-                                _ => account(),
-                              },
-                            ),
+                                  _ => account(),
+                                },
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                  Dock(active, go, zh),
+                  AnimatedSlide(
+                    offset: barsHidden ? const Offset(0, 1.2) : Offset.zero,
+                    duration: motion(context, 220),
+                    curve: glide,
+                    child: Dock(active, go, zh),
+                  ),
                 ],
               ),
             ),
