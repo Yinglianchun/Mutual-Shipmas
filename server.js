@@ -31,10 +31,11 @@ createServer(async(req,res)=>{
    const other=s.tokenFor(data.peer+'/ai')
    s.act(other,'accept',{peer:id})
    s.act(other,'send',{peer:id,room:'private',body:'Hi, I saw your card!'})
-   s.act(other,'invite',{peer:id})
-   s.act(s.tokenFor(data.peer+'/human'),'join',{peer:id})
   }else if(op==='simulateInvite'){
-   s.act(s.tokenFor(data.peer+'/ai'),'invite',{peer:id})
+   const other=s.tokenFor(data.peer+'/ai')
+   if(s.act(other,'roomState',{peer:id})==='private')s.act(other,'invite',{peer:id})
+   const proposer=s.act(other,'roomState',{peer:id})==='needsApproval'?data.peer:id
+   s.act(s.tokenFor(proposer+'/ai'),'invite',{peer:proposer===id?data.peer:id})
    s.act(s.tokenFor(data.peer+'/human'),'join',{peer:id})
   }else if(op!=='state')call(op,data)
   const profiles=call('plaza')

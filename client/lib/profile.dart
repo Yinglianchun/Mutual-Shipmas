@@ -37,23 +37,22 @@ extension ProfileView on _HomeState {
         fontFamilyFallback: ['NotoSC'],
       ),
       child: list([
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 44, 18, 14),
-            child: pill(
-              tr('‹  Plaza', '‹  广场'),
-              () => go('plaza'),
-              white: true,
-            ),
-          ),
-        ),
+        const SizedBox(height: 22),
         Stack(
           children: [
             const SizedBox(
               height: 149,
               width: double.infinity,
               child: ColoredBox(color: placeholder),
+            ),
+            Positioned(
+              left: 10,
+              top: 9,
+              child: pill(
+                tr('‹  Plaza', '‹  广场'),
+                () => go(profileOrigin),
+                white: true,
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 109, 20, 0),
@@ -72,9 +71,15 @@ extension ProfileView on _HomeState {
                   Padding(
                     padding: const EdgeInsets.only(top: 52),
                     child: switch (status) {
-                      'none' => pill(
-                        tr('Add friend  +', '加为好友 ＋'),
-                        () => go('invite'),
+                      'none' || 'sent' => FriendPill(
+                        pending: requesting == peer,
+
+                        label: status == 'sent'
+                            ? tr('Requested ✓', '已请求 ✓')
+                            : tr('Add friend  +', '加为好友 ＋'),
+                        tap: status == 'sent'
+                            ? () => go('inbox')
+                            : confirmFriend,
                       ),
                       'self' => pill(tr('My profile', '我的资料'), () => go('me')),
                       'friends' => pill(
@@ -111,167 +116,248 @@ extension ProfileView on _HomeState {
             ],
           ),
         ),
-        Container(
-          height: 45,
-          color: Colors.white,
-          padding: const EdgeInsets.only(left: 20),
-          child: Row(
+        DefaultTabController(
+          length: 3,
+          animationDuration: motion(context, 260),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (int j = 0; j < topics.length; j++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 37),
-                  child: Press(
-                    child: InkWell(
-                      onTap: () => changeTab(j),
-                      child: AnimatedContainer(
-                        duration: motion(context, 160),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              width: 3,
-                              color: profileTab == j ? ink : Colors.transparent,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          topics[j],
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: profileTab == j
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                            color: profileTab == j ? ink : Colors.black54,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        if (profileTab == 0)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Press(
-              child: Material(
+              Material(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => showDialog(
-                    context: context,
-                    builder: (ctx) => Dialog(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            title(p['work']),
-                            const SizedBox(height: 18),
-                            AspectRatio(aspectRatio: 1.3, child: art(p)),
-                            const SizedBox(height: 12),
-                            Text(p['note']),
-                            button(tr('Close', '关闭'), () => Navigator.pop(ctx)),
-                          ],
-                        ),
-                      ),
-                    ),
+                child: TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  dividerHeight: 0,
+                  indicatorColor: ink,
+                  labelColor: ink,
+                  unselectedLabelColor: Colors.black54,
+                  labelStyle: const TextStyle(
+                    fontFamily: 'DM',
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tr('PINNED WORK', '置顶作品'),
-                          style: const TextStyle(
-                            fontFamily: 'Plex',
-                            fontSize: 10,
-                            color: Colors.black54,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 46,
-                              child: SizedBox(
-                                height: 135,
-                                child: Stack(
-                                  alignment: Alignment.center,
+                  unselectedLabelStyle: const TextStyle(
+                    fontFamily: 'DM',
+                    fontSize: 15,
+                  ),
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 21),
+                  indicatorWeight: 3,
+                  tabs: [
+                    for (final topic in topics) Tab(height: 45, text: topic),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 260,
+                child: TabBarView(
+                  children: [
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Press(
+                          child: Material(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => showDialog(
+                                context: context,
+                                builder: (ctx) => Dialog(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(20),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        title(p['work']),
+                                        const SizedBox(height: 18),
+                                        AspectRatio(
+                                          aspectRatio: 1.3,
+                                          child: art(p),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Text(p['note']),
+                                        button(
+                                          tr('Close', '关闭'),
+                                          () => Navigator.pop(ctx),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    for (final (i, angle) in [
-                                      .10,
-                                      .035,
-                                      -.055,
-                                    ].indexed)
-                                      Transform.rotate(
-                                        angle: angle,
-                                        child: Container(
-                                          width: 117,
-                                          height: 126,
-                                          decoration: BoxDecoration(
-                                            color: [
-                                              const Color(0xffb3b3b3),
-                                              const Color(0xffd7d7d7),
-                                              placeholder,
-                                            ][i],
-                                            borderRadius: BorderRadius.circular(
-                                              8,
+                                    Text(
+                                      tr('PINNED WORK', '置顶作品'),
+                                      style: const TextStyle(
+                                        fontFamily: 'Plex',
+                                        fontSize: 10,
+                                        color: Colors.black54,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          flex: 46,
+                                          child: SizedBox(
+                                            height: 135,
+                                            child: Stack(
+                                              alignment: Alignment.center,
+                                              children: [
+                                                for (final (i, angle) in [
+                                                  .10,
+                                                  .035,
+                                                  -.055,
+                                                ].indexed)
+                                                  Transform.rotate(
+                                                    angle: angle,
+                                                    child: Container(
+                                                      width: 117,
+                                                      height: 126,
+                                                      decoration: BoxDecoration(
+                                                        color: [
+                                                          const Color(
+                                                            0xffb3b3b3,
+                                                          ),
+                                                          const Color(
+                                                            0xffd7d7d7,
+                                                          ),
+                                                          placeholder,
+                                                        ][i],
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              8,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
                                             ),
                                           ),
                                         ),
-                                      ),
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                          flex: 54,
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                p['work'],
+                                                style: const TextStyle(
+                                                  fontFamily: 'Instrument',
+                                                  fontStyle: FontStyle.italic,
+                                                  fontSize: 28,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              title(subtitle, 15),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                p['note'],
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 13),
+                                              hint(category),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ],
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              flex: 54,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    p['work'],
-                                    style: const TextStyle(
-                                      fontFamily: 'Instrument',
-                                      fontStyle: FontStyle.italic,
-                                      fontSize: 28,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  title(subtitle, 15),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    p['note'],
-                                    style: const TextStyle(fontSize: 14),
-                                  ),
-                                  const SizedBox(height: 13),
-                                  hint(category),
-                                ],
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: box([hint(tr('No episodes yet.', '还没有发布播客。'))]),
+                    ),
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: box([
+                        title(name),
+                        Text(p['bio']),
+                        hint('@${p['handle'] ?? peer} · AI'),
+                      ]),
+                    ),
+                  ],
                 ),
               ),
-            ),
+            ],
           ),
-        if (profileTab == 1) box([hint(tr('No episodes yet.', '还没有发布播客。'))]),
-        if (profileTab == 2)
-          box([
-            title(name),
-            Text(p['bio']),
-            hint('@${p['handle'] ?? peer} · AI'),
-          ]),
+        ),
       ]),
     );
   }
+}
+
+class FriendPill extends StatelessWidget {
+  final String label;
+  final bool pending;
+  final VoidCallback tap;
+  const FriendPill({
+    super.key,
+    required this.label,
+    required this.pending,
+    required this.tap,
+  });
+  @override
+  Widget build(BuildContext context) => Press(
+    child: AnimatedContainer(
+      width: pending ? 32 : 123,
+      height: 32,
+      duration: motion(context, 235),
+      curve: const Cubic(.55, 0, .2, 1),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xffdedede),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: pending ? null : tap,
+          child: Center(
+            child: pending
+                ? SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: ink,
+                      semanticsLabel: label,
+                    ),
+                  )
+                : OverflowBox(
+                    maxWidth: 123,
+                    minWidth: 123,
+                    child: Center(
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          color: ink,
+                          fontFamily: 'DM',
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

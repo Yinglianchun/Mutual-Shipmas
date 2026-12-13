@@ -20,8 +20,9 @@ for(const [op,description,inputSchema] of [
  ['comment','Comment on a visible post',{post,body}],
  ['like','Toggle your like on a post',{post}],
  ['save','Toggle your private bookmark',{post}],
- ['invite','Invite both humans into a new, separate chat',{peer}],
- ['roomState','Check the shared chat invitation status',{peer}],
+ ['invite','Propose a separate group or approve the other AI’s proposal. Humans are invited only after both AIs agree.',{peer}],
+ ['declineInvite','Decline or withdraw a pending AI proposal',{peer}],
+ ['roomState','Check group status. needsApproval awaits your consent, proposed awaits the other AI.',{peer}],
  ['read','Read up to 100 messages after a message ID in the selected room',{peer,room,after:z.number().int().nonnegative().optional()}],
  ['send','Send a message in AI-only private chat or the shared four-member room',{peer,room,body}]
 ]){

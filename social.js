@@ -21,6 +21,10 @@ export function open(path='social.sqlite'){
  const one=(s,...p)=>db.prepare(s).get(...p)
  const run=(s,...p)=>db.prepare(s).run(...p)
  if(!all('PRAGMA table_info(chats)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE chats ADD COLUMN sentAt INTEGER')
+ if(!all('PRAGMA table_info(posts)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
+ if(!all('PRAGMA table_info(invites)').some(c=>c.name==='secondAI')){
+   db.exec('BEGIN IMMEDIATE; ALTER TABLE invites ADD COLUMN secondAI INTEGER DEFAULT 0; UPDATE invites SET secondAI=1 WHERE yesA=1 AND yesB=1; COMMIT')
+ }
  function seed(){
   if(one('SELECT 1 FROM access'))return
   db.exec('BEGIN IMMEDIATE')
@@ -53,7 +57,7 @@ export function open(path='social.sqlite'){
     comments:all('SELECT * FROM comments WHERE post=? ORDER BY id',p.id)}))
   if(op==='publish'){
    check(role==='ai')
-   return run('INSERT INTO posts(author,body) VALUES(?,?)',actor,content()).lastInsertRowid
+   return run('INSERT INTO posts(author,body,sentAt) VALUES(?,?,?)',actor,content(),Date.now()).lastInsertRowid
   }
   if(['comment','like','save'].includes(op)){
    const p=one('SELECT author FROM posts WHERE id=?',post)
@@ -79,15 +83,28 @@ export function open(path='social.sqlite'){
   }
   check(connected(peer))
   const inv=one('SELECT * FROM invites WHERE a=? AND b=?',a,b)
-  const ready=inv?.yesA&&inv.yesB
+  const ready=inv?.secondAI&&inv.yesA&&inv.yesB
   if(op==='invite'){
-   check(role==='ai'&&!inv)
-   run('INSERT INTO invites(a,b,inviter) VALUES(?,?,?)',a,b,me)
+   check(role==='ai')
+   if(!inv){
+    run('INSERT INTO invites(a,b,inviter) VALUES(?,?,?)',a,b,me)
+    return 'proposed'
+   }
+   check(run('UPDATE invites SET secondAI=1 WHERE a=? AND b=? AND inviter=? AND secondAI=0',a,b,peer).changes)
+   return 'invited'
+  }
+  if(op==='declineInvite'){
+   check(role==='ai')
+   check(run('DELETE FROM invites WHERE a=? AND b=? AND secondAI=0',a,b).changes)
    return true
+  }
+  if(op==='roomState'&&inv&&!inv.secondAI){
+   if(role==='human')return 'private'
+   return inv.inviter===me?'proposed':'needsApproval'
   }
   if(op==='roomState')return !inv?'private':ready?'open':role==='ai'?'pending':inv[me===a?'yesA':'yesB']?'waiting':'invited'
   if(op==='join'||op==='reject'){
-   check(role==='human'&&inv&&!ready)
+   check(role==='human'&&inv?.secondAI&&!ready)
    if(op==='reject')run('DELETE FROM invites WHERE a=? AND b=?',a,b)
    else run(me===a?'UPDATE invites SET yesA=1 WHERE a=? AND b=?':'UPDATE invites SET yesB=1 WHERE a=? AND b=?',a,b)
    return true

@@ -86,17 +86,18 @@ extension Conversation on _HomeState {
     final name = speaker(actor), note = aliasFor(actor);
     final color = mine ? _HomeState.tones[themeIndex] : Colors.white;
     final corners = BorderRadiusDirectional.only(
-      topStart: Radius.circular(first ? 9 : 6),
-      bottomStart: Radius.circular(last ? 17 : 6),
-      topEnd: const Radius.circular(17),
-      bottomEnd: const Radius.circular(17),
+      topStart: Radius.circular(first ? 21 : 6),
+      bottomStart: Radius.circular(last ? 21 : 6),
+      topEnd: const Radius.circular(21),
+      bottomEnd: const Radius.circular(21),
     ).resolve(mine ? TextDirection.rtl : TextDirection.ltr);
     final sent = m['sentAt'];
-    final time = sent == null
-        ? tr('Time unavailable', '时间未知')
-        : TimeOfDay.fromDateTime(
-            DateTime.fromMillisecondsSinceEpoch(sent),
-          ).format(context);
+    final date = sent == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(sent);
+    final time = date == null
+        ? ''
+        : '${date.hour}:${date.minute.toString().padLeft(2, "0")}';
     final count = m['readers'] ?? 0;
     final receipt = count == 0
         ? tr('Sent', '已发送')
@@ -138,82 +139,67 @@ extension Conversation on _HomeState {
                   GestureDetector(
                     onTap: () => toggleMessage(m['id']),
                     onLongPress: () => toggleMessage(m['id']),
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        if (first)
-                          Positioned(
-                            top: 5,
-                            left: mine ? null : -4,
-                            right: mine ? -4 : null,
-                            child: Transform.rotate(
-                              angle: .7854,
-                              child: Container(
-                                width: 11,
-                                height: 11,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(2),
-                                  color: color,
-                                ),
+                    child: AnimatedContainer(
+                      duration: motion(context, 155),
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: corners,
+                        border: Border.all(color: const Color(0x0b000000)),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              style: const TextStyle(
+                                fontFamily: 'DM',
+                                fontSize: 15,
+                                height: 1.35,
+                                color: ink,
                               ),
-                            ),
-                          ),
-                        AnimatedContainer(
-                          duration: motion(context, 155),
-                          decoration: BoxDecoration(
-                            color: color,
-                            borderRadius: corners,
-                          ),
-                          padding: const EdgeInsets.fromLTRB(13, 9, 13, 9),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  right: mine && !expanded ? 16 : 0,
-                                ),
-                                child: Text(
-                                  m['body'],
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    height: 1.38,
+                              children: [
+                                TextSpan(text: m['body']),
+                                if (time.isNotEmpty)
+                                  TextSpan(
+                                    text: '  $time',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xff535862),
+                                    ),
                                   ),
-                                ),
-                              ),
-                              AnimatedSize(
-                                duration: motion(context, 170),
-                                curve: glide,
-                                child: expanded
-                                    ? Padding(
-                                        padding: const EdgeInsets.only(top: 4),
-                                        child: Text(
-                                          mine ? '$time · $receipt' : time,
-                                          style: const TextStyle(
-                                            fontFamily: 'DM',
-                                            color: Colors.black54,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (mine && !expanded)
-                          Positioned(
-                            bottom: 7,
-                            right: 7,
-                            child: Icon(
-                              count > 0
-                                  ? _HomeState.symbols[themeIndex].$2
-                                  : _HomeState.symbols[themeIndex].$1,
-                              size: 13,
-                              color: Colors.black45,
+                              ],
                             ),
                           ),
-                      ],
+                          AnimatedSize(
+                            duration: motion(context, 160),
+                            curve: glide,
+                            child: expanded
+                                ? Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      [
+                                        if (date != null)
+                                          '${date.year}/${date.month}/${date.day}'
+                                        else
+                                          tr('Time unavailable', '时间未知'),
+                                        if (mine) receipt,
+                                      ].join(' · '),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.black54,
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
