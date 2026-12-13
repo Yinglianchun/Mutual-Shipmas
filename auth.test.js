@@ -114,3 +114,34 @@ test('sign-in email rejects codes that are not exactly six digits', () => {
     assert.throws(() => signInEmail(code))
   }
 })
+
+test('one click and code share expiry, resend and attempt limits', async t => {
+  const {auth, sent, db, advance} = setup(t)
+  const key = 'k'.repeat(43)
+  const email = 'sign-in@example.test'
+  const request = () => auth.request(email, 'ip', 'en', key)
+  const invalid = token => assert.throws(() => auth.verifyLink(token, key), {message:'invalid_code'})
+  await request()
+  const record = JSON.stringify(db.prepare('SELECT * FROM auth_codes').get())
+  assert.ok(!record.includes(key) && !record.includes(sent[0].token))
+  advance(60000)
+  await request()
+  invalid(sent[0].token)
+  advance(600000)
+  invalid(sent[1].token)
+  await request()
+  for (let i=0;i<5;i++) assert.throws(() => auth.verify(email, 'wrong'), {message:'invalid_code'})
+  invalid(sent[2].token)
+})
+
+test('the two email parts contain the same first-party link with no email or code in the URL', () => {
+  const origin = 'https://mutual.rain4haven99.cyou'
+  const token = 'a'.repeat(43)
+  for (const language of ['zh','en']) {
+    const {html, text} = signInEmail('004207', language, {origin, token})
+    const link = origin + '/sign-in#' + language + '.' + token
+    assert.ok(text.includes(link))
+    assert.ok(html.includes('href="' + link + '"'))
+    assert.doesNotMatch(html, /<script\b|\bon\w+\s*=|\bsrc\s*=/i)
+  }
+})

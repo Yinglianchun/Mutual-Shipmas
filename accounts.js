@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto'
+import {randomBytes,randomUUID} from 'node:crypto'
 import {createAuth,signInEmail,smtpDelivery} from './auth.js'
 
 function cookie(req,key){
@@ -12,12 +12,13 @@ export function accounts(s,{origin,localMail,env=process.env}){
   res.appendHeader('Set-Cookie',key+'='+value+'; Path=/; Max-Age='+seconds+'; HttpOnly; SameSite=Strict'+(secure?'; Secure':''))
  }
  const mailKey=sessionKey+'_mail'
- const deliver=localMail?async ({email,code,language})=>{
+ const pendingKey=sessionKey+'_pending'
+ const deliver=localMail?async ({email,code,language,token})=>{
    for(const [key,item] of inbox)if(item.expires<Date.now()||item.email===email)inbox.delete(key)
    const key=randomUUID()
-   inbox.set(email,{key,email,code,language,expires:Date.now()+600000})
+   inbox.set(email,{key,email,code,language,token,expires:Date.now()+600000})
    return key
- }:smtpDelivery(env)
+ }:smtpDelivery(env,origin)
  const auth=createAuth(s.db,{deliver})
  const user=req=>auth.account(cookie(req,sessionKey))
  function session(req){
@@ -28,29 +29,37 @@ export function accounts(s,{origin,localMail,env=process.env}){
   const mail=[...inbox.values()].find(item=>item.key===cookie(req,mailKey)&&item.expires>Date.now())
   res.setHeader('Content-Type','text/html; charset=utf-8')
   res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
-  if(mail)return res.end(signInEmail(mail.code,mail.language,true).html)
+  if(mail)return res.end(signInEmail(mail.code,mail.language,{origin,token:mail.token,localPreview:true}).html)
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mutual · Test inbox</title>
   <style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#f5f5f5;color:#282828;font:15px/1.55 system-ui}main{background:white;border-radius:20px;padding:32px;width:min(340px,75vw)}small{color:#666}</style>
   <main><small>MUTUAL &nbsp; / &nbsp; LOCAL TEST INBOX</small><p>这个浏览器里没有待使用的验证码。</p><small>Request a code in this browser, then refresh.</small></main></html>`)
  }
- async function signIn(path,req,res,{email,code,language}){
+ async function signIn(path,req,res,{email,code,language,token}){
+  function finish(result){
+   auth.logout(cookie(req,sessionKey))
+   setCookie(res,sessionKey,result.session,30*86400)
+   setCookie(res,pendingKey,'',0)
+   if(localMail){inbox.delete(result.account.email);setCookie(res,mailKey,'',0)}
+   return {ok:true}
+  }
   if(path==='/auth/logout'){
    auth.logout(cookie(req,sessionKey))
    setCookie(res,sessionKey,'',0)
+   setCookie(res,pendingKey,'',0)
    return {ok:true}
   }
+  if(path==='/auth/link')return finish(auth.verifyLink(token,cookie(req,pendingKey)))
   if(typeof email!=='string')throw Error('invalid_email')
   email=email.trim().toLowerCase()
   if(localMail&&!/^[a-z0-9._+-]+@example\.test$/.test(email))throw Error('invalid_email')
   if(path==='/auth/code'){
    const ip=secure?req.headers['x-real-ip']||req.socket.remoteAddress:req.socket.remoteAddress
-   const receipt=await auth.request(email,ip,language==='zh'?'zh':'en')
+   const browserKey=randomBytes(32).toString('base64url')
+   const receipt=await auth.request(email,ip,language==='zh'?'zh':'en',browserKey)
+   setCookie(res,pendingKey,browserKey,600)
    if(localMail)setCookie(res,mailKey,receipt,600)
   }else if(path==='/auth/verify'){
-   const result=auth.verify(email,code)
-   auth.logout(cookie(req,sessionKey))
-   setCookie(res,sessionKey,result.session,30*86400)
-   if(localMail){inbox.delete(email);setCookie(res,mailKey,'',0)}
+   return finish(auth.verify(email,code))
   }else throw Error('Unknown action')
   return {ok:true}
  }

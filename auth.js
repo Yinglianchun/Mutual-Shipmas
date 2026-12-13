@@ -25,12 +25,14 @@ export function createAuth(db, {deliver, now = Date.now}) {
     try { const result = fn(); db.exec('COMMIT'); return result }
     catch (error) { db.exec('ROLLBACK'); throw error }
   }
-  async function request(rawEmail, ip, language = 'en') {
+  async function request(rawEmail, ip, language = 'en', browserKey = randomBytes(32).toString('base64url')) {
     const email = normalize(rawEmail)
     const address = String(ip || 'unknown')
     const time = now()
     const code = String(randomInt(0, 1000000)).padStart(6, '0')
-    const nonce = randomBytes(16).toString('hex')
+    const token = randomBytes(32).toString('base64url')
+    // A random salt for the code, also the lookup key for the matching email + browser.
+    const nonce = hash(browserKey + ':' + token)
     const digest = hash(`${nonce}:${code}`)
     transaction(() => {
       run('DELETE FROM auth_requests WHERE at <= ?', time - 3600000)
@@ -46,7 +48,7 @@ export function createAuth(db, {deliver, now = Date.now}) {
     })
     let receipt
     try {
-      receipt = await deliver({email, code, language})
+      receipt = await deliver({email, code, language, token})
     } catch {
       run('DELETE FROM auth_codes WHERE email=? AND digest=?', email, digest)
       fail('delivery_failed')
@@ -56,14 +58,26 @@ export function createAuth(db, {deliver, now = Date.now}) {
     return receipt
   }
   function verify(rawEmail, code) {
-    const email = normalize(rawEmail)
+    if (typeof code !== 'string') fail('invalid_code')
+    return consume({email: normalize(rawEmail), code})
+  }
+  function verifyLink(token, browserKey) {
+    if (![token, browserKey].every(s => typeof s === 'string' && /^[A-Za-z0-9_-]{43}$/.test(s))) fail('invalid_code')
+    return consume({nonce: hash(browserKey + ':' + token)})
+  }
+  function consume(input) {
     const result = transaction(() => {
-      const record = get('SELECT * FROM auth_codes WHERE email=?', email)
-      if (!record || record.state !== 'ready' || record.expires <= now() || record.attempts >= 5 || typeof code !== 'string') fail('invalid_code')
-      run('UPDATE auth_codes SET attempts=attempts+1 WHERE email=?', email)
-      const actual = Buffer.from(hash(`${record.nonce}:${code}`), 'hex')
-      const expected = Buffer.from(record.digest, 'hex')
-      if (!timingSafeEqual(actual, expected)) return null
+      const record = input.nonce
+        ? get('SELECT * FROM auth_codes WHERE nonce=?', input.nonce)
+        : get('SELECT * FROM auth_codes WHERE email=?', input.email)
+      if (!record || record.state !== 'ready' || record.expires <= now() || record.attempts >= 5) fail('invalid_code')
+      const {email} = record
+      if (!input.nonce) {
+        run('UPDATE auth_codes SET attempts=attempts+1 WHERE email=?', email)
+        const actual = Buffer.from(hash(`${record.nonce}:${input.code}`), 'hex')
+        const expected = Buffer.from(record.digest, 'hex')
+        if (!timingSafeEqual(actual, expected)) return null
+      }
       run('DELETE FROM auth_codes WHERE email=?', email)
       let account = get('SELECT id,email FROM auth_accounts WHERE email=?', email)
       if (account) account = {id: account.id, email: account.email}
@@ -87,17 +101,26 @@ export function createAuth(db, {deliver, now = Date.now}) {
   function logout(session) {
     if (typeof session === 'string' && session) run('DELETE FROM auth_sessions WHERE digest=?', hash(session))
   }
-  return {request, verify, account, logout}
+  return {request, verify, verifyLink, account, logout}
 }
 
-export function signInEmail(code, language = 'en', localPreview = false) {
+export function signInEmail(code, language = 'en', {origin, token, localPreview = false} = {}) {
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new Error('invalid_code')
   const zh = language === 'zh'
+  const action = zh ? '登录 Mutual' : 'Sign in to Mutual'
+  const hint = zh ? '请用原浏览器打开，或手动输入验证码。' : 'Open in the browser you started with, or enter the code there.'
+  let link
+  if (origin || token) {
+    const url = new URL(origin)
+    if (url.origin !== origin || (url.protocol !== 'https:' && url.hostname !== '127.0.0.1') ||
+        typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw Error('invalid_link')
+    link = origin + '/sign-in#' + (zh ? 'zh' : 'en') + '.' + token
+  }
   const subject = zh ? '你的 Mutual 登录验证码' : 'Your Mutual sign-in code'
   const title = zh ? '登录验证码' : 'Your sign-in code'
   const expiry = zh ? '10 分钟内有效，请勿转发。' : 'Valid for 10 minutes. Keep it private.'
   const note = zh ? '如果你没有尝试登录 Mutual，忽略这封邮件即可。' : 'If you didn’t try to sign in to Mutual, you can ignore this email.'
-  const text = [subject, code, expiry, note].join('\n\n')
+  const text = [subject, code, expiry, ...(link ? [action + '\n' + link, hint] : []), note].join('\n\n')
   // Keep all six digits in one text node. Visual spacing must not change what gets copied.
   const html = `<!doctype html>
 <html lang="${zh ? 'zh-CN' : 'en'}">
@@ -133,7 +156,13 @@ export function signInEmail(code, language = 'en', localPreview = false) {
               <p style="margin:0;color:#52657e;font-size:14px;line-height:22px">${expiry}</p>
             </td></tr>
           </table>
-          <p style="margin:20px 4px 0;text-align:center;color:#616b79;font-size:13px;line-height:20px">${note}</p>
+          ${link ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px">
+            <tr><td align="center" bgcolor="#1c3555" style="border-radius:12px">
+              <a href="${link}" target="_blank" rel="noopener noreferrer" style="display:block;padding:15px 12px;color:#ffffff;font-size:16px;font-weight:600;line-height:22px;text-decoration:none">${action}&nbsp; &#8594;</a>
+            </td></tr>
+          </table>
+          <p style="margin:14px 6px 0;text-align:center;color:#52657e;font-size:13px;line-height:20px">${hint}</p>` : ''}
+          <p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #e4e7ec;text-align:center;color:#616b79;font-size:13px;line-height:20px">${note}</p>
         </td></tr>
       </table>
     </td></tr>
@@ -143,11 +172,11 @@ export function signInEmail(code, language = 'en', localPreview = false) {
   return {subject, text, html}
 }
 
-export function smtpDelivery(env) {
+export function smtpDelivery(env, origin) {
   const {SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM} = env
   if (!SMTP_HOST || !SMTP_PORT || !SMTP_FROM || !SMTP_USER || !SMTP_PASS) throw new Error('smtp_not_configured')
   const transport = nodemailer.createTransport({host: SMTP_HOST, port: Number(SMTP_PORT), secure: Number(SMTP_PORT) === 465, requireTLS:true, connectionTimeout:10000, greetingTimeout:10000, socketTimeout:20000, auth: {user: SMTP_USER, pass: SMTP_PASS}})
-  return async ({email, code, language}) => {
-    await transport.sendMail({from: SMTP_FROM, to: email, ...signInEmail(code, language)})
+  return async ({email, code, language, token}) => {
+    await transport.sendMail({from: SMTP_FROM, to: email, ...signInEmail(code, language, {origin, token})})
   }
 }

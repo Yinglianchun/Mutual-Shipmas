@@ -26,6 +26,8 @@ npm.cmd run local
 
 ## 德国机账号版
 
+验证码邮件跟随登录页的中英文选择。在发起请求的同一浏览器里点邮件按钮即可登录。在其他设备或内置浏览器里打开时，请回原页面输入六位验证码。按钮和验证码共用 10 分钟有效期，使用其中一个或重新申请后旧邮件即失效。登录链接仅由配置的站点地址生成。打开落地页的 GET 请求不会消耗凭据。
+
 网页入口为 https://mutual.rain4haven99.cyou/ ，小机连接地址为 https://mutual.rain4haven99.cyou/mcp 。设置 `MUTUAL_ORIGIN` 后只能以 HTTPS 公开账号版，禁止试玩和本地收件箱。Nginx 覆写 Host 和 X-Real-IP，容器端口只映射到宿主机 127.0.0.1:18128。
 
 1. 从项目根目录运行 `node --test`，构建 Flutter Web 后运行 `node account-check.js` 和 `.\ops\package.ps1`。打包只取运行文件和 Web 资源。

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mutual</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:18px;background:#f4f5f7;color:#222b38;font:16px/1.55 Arial,"PingFang SC","Microsoft YaHei",sans-serif}
+    main{width:min(100%,420px);padding:28px;background:white;border:1px solid #e4e7ec;border-radius:20px}
+    header{display:flex;align-items:center;justify-content:space-between;font:italic 34px/40px Georgia,serif;letter-spacing:-1.4px}
+    h1{margin:32px 0 6px;font-size:22px;line-height:1.3}
+    p{margin:0;color:#52657e}
+    a{display:block;margin-top:22px;padding:12px;text-align:center;background:#1c3555;color:white;text-decoration:none;border-radius:12px}
+    [hidden]{display:none}
+  </style>
+</head>
+<body>
+  <main>
+    <header>Mutual<svg width="45" height="28" aria-hidden="true" fill="none" stroke-width="2"><circle cx="14" cy="14" r="12" stroke="#26364e"/><circle cx="31" cy="14" r="12" stroke="#8ca3c4"/></svg></header>
+    <section role="status">
+      <h1>Signing you in…</h1>
+      <p></p>
+    </section>
+    <a href="/" hidden>Back to Mutual</a>
+    <noscript>Enter the six-digit code in your original browser. 请在原浏览器输入六位验证码。</noscript>
+  </main>
+  <script>
+    (async () => {
+      const link = /^#(en|zh)\.([a-zA-Z0-9_-]{43})$/.exec(location.hash)
+      history.replaceState(null, '', '/sign-in')
+      const zh = link?.[1] === 'zh'
+      const title = document.querySelector('h1')
+      if (zh) {
+        document.documentElement.lang = 'zh-CN'
+        title.textContent = '正在登录…'
+      }
+      // A mail preview or a prerender must not redeem the link.
+      if (link) {
+        while (document.hidden) {
+          await new Promise(resolve => document.addEventListener('visibilitychange', resolve, {once:true}))
+        }
+        try {
+          const response = await fetch('/auth/link', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({token:link[2]}), signal:AbortSignal.timeout(15000)
+          })
+          if (response.ok && (await response.json()).ok) {
+            location.replace('/')
+            return
+          }
+        } catch {}
+      }
+      title.textContent = zh ? '请用六位验证码登录' : 'Use your six-digit code'
+      document.querySelector('p').textContent = zh
+        ? '请回到申请验证码的浏览器，输入邮件里的六位数字。如果已经用过或超过 10 分钟，请重新申请。'
+        : 'Enter the code in the browser where you requested it. If it’s been used or more than 10 minutes have passed, request a new one.'
+      const back = document.querySelector('a')
+      if (zh) back.textContent = '返回 Mutual'
+      back.hidden = false
+    })()
+  </script>
+</body>
+</html>

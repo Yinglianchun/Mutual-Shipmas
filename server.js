@@ -33,6 +33,12 @@ createServer(async(req,res)=>{
   if(!demo&&req.url==='/mcp')return await handleMcp(req,res,s)
   if(req.url==='/session'&&req.method==='GET')return json(demo?{demo:true}:login.session(req))
   if(localMail&&req.url==='/mailbox'&&req.method==='GET')return login.mailbox(req,res)
+  if(!demo&&req.url==='/sign-in'&&req.method==='GET'){
+   res.setHeader('Content-Type','text/html; charset=utf-8')
+   res.setHeader('Referrer-Policy','no-referrer')
+   res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+   return res.end(await readFile(new URL('./sign-in.html',import.meta.url)))
+  }
   if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.method==='GET'){
    const path=new URL(req.url,'http://'+host).pathname
