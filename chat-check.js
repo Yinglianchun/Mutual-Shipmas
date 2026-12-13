@@ -108,7 +108,7 @@ try{
  await p.mouse.move(195,390);await pause(330)
  assert.ok((await dockIcon(116)).equals(selected),'Selection persists after hover ends')
  await click(81,793);await p.mouse.move(195,390);await pause(340)
- assert.ok((await dockIcon(183)).equals(idle),'Leaving Moments restores the two people')
+ assert.ok((await dockIcon(183)).equals(idle),'Leaving Moments restores the star without its orbit')
  await click(202,793)
  await click(29,86);await shot('feedprofile')
  await click(58,46);await shot('returned')

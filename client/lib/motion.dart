@@ -326,29 +326,29 @@ class _DockGlyph extends CustomPainter {
         }
         canvas.drawPath(front, line);
       case 'feed':
-        // The people lift together to make room for the orbit.
-        final rest = 1 - t;
+        // Lift the star as the orbit draws underneath it.
+        final scale = 1 - .25 * t;
         canvas.save();
-        canvas.translate(11, 9 + 1.85 * rest);
-        canvas.scale(1 + .095 * rest);
-        canvas.translate(-11, -9);
-        line.strokeWidth = 1.7;
-        canvas.drawCircle(const Offset(6.15, 9.35), 2.25, line);
-        canvas.drawCircle(const Offset(14.3, 5.3), 2.45, line);
+        canvas.translate(11 - 1.55 * t, 11 - 2.35 * t);
+        canvas.scale(scale);
+        line.strokeWidth = (1.95 - .15 * t) / scale;
         canvas.drawPath(
           Path()
-            ..moveTo(2.45, 15.15)
-            ..cubicTo(3.15, 11.7, 7.65, 10.65, 9.9, 14)
-            ..moveTo(10.7, 10.65)
-            ..cubicTo(12.25, 7, 17.1, 7.15, 18.15, 10.95),
+            ..moveTo(0, -9.3)
+            ..cubicTo(1.55, -2.85, 2.6, -1.55, 8.9, 0)
+            ..cubicTo(2.6, 1.55, 1.55, 2.85, 0, 9.3)
+            ..cubicTo(-1.55, 2.85, -2.6, 1.55, -8.9, 0)
+            ..cubicTo(-2.6, -1.55, -1.55, -2.85, 0, -9.3)
+            ..close(),
           line,
         );
         canvas.restore();
         if (t > 0) {
+          line.strokeWidth = 1.75;
           final orbit = Path()
-            ..moveTo(1, 13.05)
-            ..cubicTo(-3.75, 17.6, -.6, 20.15, 7.95, 18.05)
-            ..cubicTo(18.1, 15.55, 27.65, 8.65, 19.5, 7.3);
+            ..moveTo(2.45, 12.55)
+            ..cubicTo(-3.9, 17.55, -.65, 20.6, 8.1, 18.65)
+            ..cubicTo(18.25, 16.12, 27.6, 8.2, 18.9, 6.95);
           final arc = orbit.computeMetrics().first;
           canvas.drawPath(arc.extractPath(0, arc.length * t), line);
         }
