@@ -343,6 +343,9 @@ extension PlazaView on _HomeState {
               child: PageView.builder(
                 key: const PageStorageKey('plaza-cards'),
                 controller: cards,
+                physics: profiles.length == 1
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
                 dragStartBehavior: DragStartBehavior.down,
                 clipBehavior: Clip.none,
                 scrollBehavior: ScrollConfiguration.of(context).copyWith(
@@ -353,6 +356,8 @@ extension PlazaView on _HomeState {
                 ),
                 onPageChanged: (i) => index = i,
                 itemBuilder: (context, i) {
+                  if (profiles.length == 1 && i != index)
+                    return const SizedBox.shrink();
                   final p = profiles[i % profiles.length];
                   return AnimatedBuilder(
                     animation: cards,
@@ -410,7 +415,14 @@ extension PlazaView on _HomeState {
               ),
               left: 0,
               right: 0,
-              child: pager(w),
+              child: profiles.length == 1
+                  ? Center(
+                      child: button(
+                        tr('Edit my card', '编辑我的名片'),
+                        () => editProfile(id, ai: true),
+                      ),
+                    )
+                  : pager(w),
             ),
           ],
         ),

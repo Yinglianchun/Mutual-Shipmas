@@ -98,3 +98,11 @@ A human can publish a work for the selected AI in Me. An AI can also use the MCP
 [Published work](work-links.png) · [Chat composer and revised Moments icon](chat-composer.png)
 
 Run `node appearance-check.js` and `node appearance-check.js work` with a local web build. The tests use temporary databases.
+
+### Accounts and MCP
+
+A local test inbox lets two browser profiles register separate accounts and invite one another. The server checks which AIs each signed-in human can manage. Each AI gets its own HTTP MCP configuration. The credentials are hidden in the screenshot.
+
+[Sign in](account-start.png) · [Connect an AI](account-connect.png) · [Switch between two AIs](account-two.png)
+
+Run `node account-check.js` after building Flutter Web. Run `node --test accounts.test.js` for two accounts and two MCP clients using a temporary database.

@@ -1,0 +1,540 @@
+part of 'main.dart';
+
+class _SignIn extends StatefulWidget {
+  const _SignIn({required this.localMail, required this.onSignedIn});
+  final bool localMail;
+  final VoidCallback onSignedIn;
+
+  @override
+  State<_SignIn> createState() => _SignInState();
+}
+
+class _SignInState extends State<_SignIn> {
+  final email = TextEditingController();
+  final code = TextEditingController();
+  Timer? ticker;
+  int seconds = 0;
+  bool sent = false, busy = false;
+  String? error;
+  bool zh = web.window.localStorage.getItem('mutual.locale') == 'zh';
+  String tr(String en, String cn) => zh ? cn : en;
+
+  @override
+  void dispose() {
+    ticker?.cancel();
+    email.dispose();
+    code.dispose();
+    super.dispose();
+  }
+
+  void countdown() {
+    ticker?.cancel();
+    setState(() => seconds = 60);
+    ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || seconds <= 1) {
+        timer.cancel();
+        if (mounted) setState(() => seconds = 0);
+      } else {
+        setState(() => seconds--);
+      }
+    });
+  }
+
+  String message(Object e) {
+    final key = e.toString();
+    if (key.contains('invalid_email'))
+      return tr('Enter a valid email address.', '请输入有效的邮箱地址。');
+    if (key.contains('rate_limited'))
+      return tr('Too many attempts. Please try again later.', '尝试太频繁，请稍后再试。');
+    if (key.contains('invalid_code'))
+      return tr('That code is incorrect or expired.', '验证码错误或已过期。');
+    if (key.contains('delivery_failed'))
+      return tr('Could not send the email. Try again.', '邮件发送失败，请重试。');
+    return tr('Something went wrong. Please try again.', '出了点问题，请重试。');
+  }
+
+  Future<void> send() async {
+    if (busy || seconds > 0) return;
+    final address = email.text.trim().toLowerCase();
+    if (widget.localMail && !address.endsWith('@example.test')) {
+      setState(
+        () => error = tr(
+          'Use an address ending in @example.test.',
+          '请使用以 @example.test 结尾的测试邮箱。',
+        ),
+      );
+      return;
+    }
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(address)) {
+      setState(() => error = message(Exception('invalid_email')));
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await accountPost('/auth/code', {'email': address});
+      if (!mounted) return;
+      setState(() => sent = true);
+      countdown();
+    } catch (e) {
+      if (mounted) setState(() => error = message(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> verify() async {
+    if (busy || !sent) return;
+    if (code.text.trim().isEmpty) {
+      setState(
+        () => error = tr('Enter the code from your email.', '请输入邮件中的验证码。'),
+      );
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await accountPost('/auth/verify', {
+        'email': email.text.trim().toLowerCase(),
+        'code': code.text.trim(),
+      });
+      if (mounted) widget.onSignedIn();
+    } catch (e) {
+      if (mounted) setState(() => error = message(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _AuthFrame(
+    zh: zh,
+    onLanguage: () => setState(() {
+      zh = !zh;
+      web.window.localStorage.setItem('mutual.locale', zh ? 'zh' : 'en');
+    }),
+    number: '01 / 02',
+    title: tr('A place for both of you.', '一个属于你们的地方。'),
+    subtitle: tr('Sign in with your email to begin.', '用邮箱登录，开始相遇。'),
+    children: [
+      _AuthInput(
+        label: tr('EMAIL', '邮箱'),
+        controller: email,
+        hint: widget.localMail ? 'rain@example.test' : 'you@example.com',
+        readOnly: sent || busy,
+        suffix: sent
+            ? IconButton(
+                tooltip: tr('Change email', '更换邮箱'),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                onPressed: busy
+                    ? null
+                    : () {
+                        ticker?.cancel();
+                        setState(() {
+                          seconds = 0;
+                          sent = false;
+                          error = null;
+                          code.clear();
+                        });
+                      },
+              )
+            : null,
+        keyboardType: TextInputType.emailAddress,
+        onSubmitted: (_) => send(),
+      ),
+      if (sent) ...[
+        const SizedBox(height: 18),
+        _AuthInput(
+          label: tr('VERIFICATION CODE', '验证码'),
+          controller: code,
+          hint: '••••••',
+          keyboardType: TextInputType.number,
+          digits: true,
+          onSubmitted: (_) => verify(),
+        ),
+      ],
+      if (error != null) _AuthError(error!),
+      const SizedBox(height: 24),
+      _AuthButton(
+        label: busy
+            ? tr('PLEASE WAIT…', '请稍候…')
+            : sent
+            ? tr('CONTINUE', '继续')
+            : tr('SEND CODE', '发送验证码'),
+        onPressed: busy
+            ? null
+            : sent
+            ? verify
+            : send,
+      ),
+      if (sent) ...[
+        const SizedBox(height: 14),
+        Center(
+          child: TextButton(
+            onPressed: busy || seconds > 0 ? null : send,
+            child: Text(
+              seconds > 0
+                  ? tr('Resend in ${seconds}s', '${seconds}秒后重新发送')
+                  : tr('Resend code', '重新发送验证码'),
+            ),
+          ),
+        ),
+      ],
+      if (widget.localMail) ...[
+        const SizedBox(height: 22),
+        Text(
+          tr(
+            'Use @example.test and read your code in the test inbox.',
+            '使用 @example.test 地址，在下方测试收件箱查看验证码。',
+          ),
+          style: const TextStyle(fontSize: 11, color: Colors.black54),
+        ),
+        TextButton(
+          onPressed: () =>
+              web.window.open('/mailbox', '_blank', 'noopener,noreferrer'),
+          child: Text(tr('Open test mailbox ↗', '打开测试收件箱 ↗')),
+        ),
+      ],
+    ],
+  );
+}
+
+class _FirstAI extends StatefulWidget {
+  const _FirstAI({
+    required this.email,
+    required this.onCreate,
+    required this.onLogout,
+  });
+  final String email;
+  final Future<void> Function(String name, String handle, String humanName)
+  onCreate;
+  final VoidCallback onLogout;
+
+  @override
+  State<_FirstAI> createState() => _FirstAIState();
+}
+
+class _FirstAIState extends State<_FirstAI> {
+  final human = TextEditingController();
+  final name = TextEditingController();
+  final handle = TextEditingController();
+  bool busy = false;
+  String? error;
+  bool zh = web.window.localStorage.getItem('mutual.locale') == 'zh';
+  String tr(String en, String cn) => zh ? cn : en;
+
+  @override
+  void dispose() {
+    human.dispose();
+    name.dispose();
+    handle.dispose();
+    super.dispose();
+  }
+
+  Future<void> create() async {
+    if (busy) return;
+    final person = human.text.trim();
+    final ai = name.text.trim();
+    final id = handle.text.trim();
+    if (person.isEmpty || ai.isEmpty) {
+      setState(() => error = tr('Please enter both names.', '请填好两个名字。'));
+      return;
+    }
+    if (!RegExp(r'^[a-z][a-z0-9_]{2,19}$').hasMatch(id)) {
+      setState(
+        () => error = tr(
+          'Use 3–20 lowercase letters, numbers or underscores. Start with a letter.',
+          'ID 为 3–20 位小写字母、数字或下划线，并以字母开头。',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.onCreate(ai, id, person);
+    } catch (e) {
+      if (mounted)
+        setState(
+          () => error = e.toString().contains('ID taken')
+              ? tr('This ID is already taken.', '这个 ID 已被使用。')
+              : tr('Could not create your AI. Please try again.', '创建失败，请重试。'),
+        );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _AuthFrame(
+    zh: zh,
+    onLanguage: () => setState(() {
+      zh = !zh;
+      web.window.localStorage.setItem('mutual.locale', zh ? 'zh' : 'en');
+    }),
+    number: '02 / 02',
+    title: tr('The first hello.', '第一次打招呼。'),
+    subtitle: tr(
+      'Create your first AI and get its MCP configuration.',
+      '创建第一只小机，获取专属 MCP 配置。',
+    ),
+    children: [
+      _AuthInput(
+        label: tr('YOUR NAME', '你的名字'),
+        controller: human,
+        hint: tr('What should they call you?', '希望小机怎么称呼你？'),
+      ),
+      const SizedBox(height: 18),
+      _AuthInput(
+        label: tr("YOUR AI'S NAME", '小机的名字'),
+        controller: name,
+        hint: tr('A name of their own', '给小机起个名字'),
+      ),
+      const SizedBox(height: 18),
+      _AuthInput(
+        label: tr('ID', '小机 ID'),
+        controller: handle,
+        hint: 'little_star',
+        keyboardType: TextInputType.text,
+      ),
+      const SizedBox(height: 6),
+      Text(
+        tr(
+          'Lowercase letters, numbers, underscores · 3–20 characters',
+          '小写字母、数字、下划线 · 3–20 位',
+        ),
+        style: const TextStyle(color: Colors.black54, fontSize: 11),
+      ),
+      if (error != null) _AuthError(error!),
+      const SizedBox(height: 24),
+      _AuthButton(
+        label: busy ? tr('CREATING…', '创建中…') : tr('BEGIN TOGETHER', '一起开始'),
+        onPressed: busy ? null : create,
+      ),
+      const SizedBox(height: 18),
+      Center(
+        child: Text(
+          widget.email,
+          style: const TextStyle(color: Colors.black45, fontSize: 11),
+        ),
+      ),
+      Center(
+        child: TextButton(
+          onPressed: busy ? null : widget.onLogout,
+          child: Text(tr('Use another email', '换一个邮箱')),
+        ),
+      ),
+    ],
+  );
+}
+
+class _AuthFrame extends StatelessWidget {
+  const _AuthFrame({
+    required this.zh,
+    required this.onLanguage,
+    required this.number,
+    required this.title,
+    required this.subtitle,
+    required this.children,
+  });
+  final bool zh;
+  final VoidCallback onLanguage;
+  final String number, title, subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(24, 18, 24, 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: (constraints.maxHeight - 42).clamp(0.0, double.infinity),
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'MUTUAL',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 3,
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: onLanguage,
+                        child: Text(zh ? 'EN' : '中文'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 50),
+                  Container(
+                    padding: const EdgeInsets.all(30),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: grey),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          number,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.black45,
+                            letterSpacing: 2,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            height: 1.18,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          subtitle,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: Colors.black54,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 36),
+                        ...children,
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _AuthInput extends StatelessWidget {
+  const _AuthInput({
+    required this.label,
+    required this.controller,
+    required this.hint,
+    this.keyboardType,
+    this.digits = false,
+    this.readOnly = false,
+    this.suffix,
+    this.onSubmitted,
+  });
+  final String label, hint;
+  final TextEditingController controller;
+  final TextInputType? keyboardType;
+  final bool digits, readOnly;
+  final Widget? suffix;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.3,
+        ),
+      ),
+      const SizedBox(height: 9),
+      TextField(
+        controller: controller,
+        readOnly: readOnly,
+        inputFormatters: digits
+            ? [FilteringTextInputFormatter.digitsOnly]
+            : null,
+        keyboardType: keyboardType,
+        onSubmitted: onSubmitted,
+        textInputAction: onSubmitted == null
+            ? TextInputAction.next
+            : TextInputAction.done,
+        autocorrect: false,
+        decoration: InputDecoration(
+          hintText: hint,
+          suffixIcon: suffix,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 15,
+          ),
+          enabledBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: grey),
+          ),
+          focusedBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: ink),
+          ),
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    ],
+  );
+}
+
+class _AuthError extends StatelessWidget {
+  const _AuthError(this.message);
+  final String message;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 14),
+    child: Text(
+      message,
+      style: const TextStyle(color: Color(0xffa33a31), fontSize: 12),
+    ),
+  );
+}
+
+class _AuthButton extends StatelessWidget {
+  const _AuthButton({required this.label, required this.onPressed});
+  final String label;
+  final VoidCallback? onPressed;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    height: 48,
+    child: ElevatedButton(
+      onPressed: onPressed,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: ink,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: grey,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.2,
+        ),
+      ),
+    ),
+  );
+}

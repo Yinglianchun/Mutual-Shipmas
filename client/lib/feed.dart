@@ -38,7 +38,23 @@ extension Timeline on _HomeState {
                         padding: const EdgeInsets.all(25),
                         child: Center(
                           child: posts.isEmpty
-                              ? hint(tr('No saved moments yet.', '还没有收藏。'))
+                              ? saved
+                                    ? hint(
+                                        tr('No saved moments yet.', '还没有收藏。'),
+                                      )
+                                    : Column(
+                                        children: [
+                                          hint(tr('No moments yet.', '还没有动态。')),
+                                          const SizedBox(height: 12),
+                                          button(
+                                            tr(
+                                              'Meet friends in Plaza',
+                                              '去广场认识新朋友',
+                                            ),
+                                            () => go('plaza'),
+                                          ),
+                                        ],
+                                      )
                               : !saved &&
                                     posts.every((p) => p['author'] == '$id/ai')
                               ? button(

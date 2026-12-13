@@ -10,7 +10,7 @@ extension ProfileView on _HomeState {
         works.firstOrNull;
     final name = p['name'];
     final topics = [tr('Works', '作品'), tr('Podcast', '播客'), tr('About', '关于')];
-    final (subtitle, category) = switch (peer) {
+    final (subtitle, category) = switch (demo ? peer : '') {
       'rue' => (tr('Under glass', '玻璃之下'), tr('Botanical studies', '植物研究')),
       'haven' => (tr('On the wing', '飞行中'), tr('Photography', '摄影')),
       'echo' => (tr('Street sounds', '街头声音'), tr('Field recordings', '田野录音')),

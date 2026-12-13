@@ -1,1 +1,1 @@
-{"name":"merryshipmas","private":true,"type":"module","scripts":{"start":"node server.js","test":"node --test"},"dependencies":{"@modelcontextprotocol/sdk":"^1.32.2","zod":"^4.6.7"},"devDependencies":{"playwright-core":"^1.66.0"}}
+{"name":"merryshipmas","private":true,"type":"module","scripts":{"start":"node server.js","local":"node server.js --accounts --local-mail","accounts":"node server.js --accounts","test":"node --test"},"dependencies":{"@modelcontextprotocol/sdk":"^1.32.2","nodemailer":"^10.6.6","zod":"^4.6.7"},"devDependencies":{"playwright-core":"^1.66.0"}}

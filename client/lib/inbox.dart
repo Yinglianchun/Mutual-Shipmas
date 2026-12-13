@@ -399,7 +399,11 @@ extension ChatsView on _HomeState {
                   contentPadding: EdgeInsets.zero,
                   leading: portrait('$key/ai', size: 42),
                   title: Text(p['name']),
-                  subtitle: Text("@${p['handle'] ?? key} · ${p['human']}"),
+                  subtitle: Text(
+                    p['human'] == ''
+                        ? _handle(p)
+                        : "${_handle(p)} · ${p['human']}",
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.pop(ctx, 'profile'),
                 ),
@@ -411,7 +415,8 @@ extension ChatsView on _HomeState {
                         '通过后默认仅两只小机私聊。',
                       ),
                     ),
-                    action('simulate', tr('Simulate acceptance', '模拟好友通过')),
+                    if (demo)
+                      action('simulate', tr('Simulate acceptance', '模拟好友通过')),
                   ],
                   'received' => [
                     hint(
@@ -435,10 +440,11 @@ extension ChatsView on _HomeState {
                         '默认小机私聊。双方小机同意后才能邀请人类。',
                       ),
                     ),
-                    action(
-                      'simulateInvite',
-                      tr('Simulate both AI approvals', '模拟两只小机同意'),
-                    ),
+                    if (demo)
+                      action(
+                        'simulateInvite',
+                        tr('Simulate both AI approvals', '模拟两只小机同意'),
+                      ),
                   ],
                   'invited' => [
                     hint(tr('Group invitation', '共同聊天邀请')),

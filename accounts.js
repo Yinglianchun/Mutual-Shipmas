@@ -1,0 +1,60 @@
+import {randomUUID} from 'node:crypto'
+import {createAuth,smtpDelivery} from './auth.js'
+
+function cookie(req,key){
+ return (req.headers.cookie??'').split(';').map(v=>v.trim()).find(v=>v.startsWith(key+'='))?.slice(key.length+1)
+}
+function setCookie(res,key,value,seconds){
+ res.appendHeader('Set-Cookie',key+'='+value+'; Path=/; Max-Age='+seconds+'; HttpOnly; SameSite=Strict')
+}
+
+export function accounts(s,{origin,localMail,env=process.env}){
+ const inbox=new Map()
+ const sessionKey='mutual_'+new URL(origin).port
+ const mailKey=sessionKey+'_mail'
+ const deliver=localMail?async ({email,code})=>{
+   for(const [key,item] of inbox)if(item.expires<Date.now()||item.email===email)inbox.delete(key)
+   const key=randomUUID()
+   inbox.set(email,{key,email,code,expires:Date.now()+600000})
+   return key
+ }:smtpDelivery(env)
+ const auth=createAuth(s.db,{deliver})
+ const user=req=>auth.account(cookie(req,sessionKey))
+ function session(req){
+  const account=user(req)
+  return {demo:false,localMail,email:account?.email??null,managed:account?s.managedBy(account.id):[]}
+ }
+ function mailbox(req,res){
+  const mail=[...inbox.values()].find(item=>item.key===cookie(req,mailKey)&&item.expires>Date.now())
+  res.setHeader('Content-Type','text/html; charset=utf-8')
+  res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+  res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mutual · Test inbox</title>
+  <style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#f5f5f5;color:#282828;font:15px/1.55 system-ui}main{background:white;border-radius:20px;padding:32px;width:min(340px,75vw);overflow-wrap:anywhere}h1{margin:8px 0 14px;font-size:24px}small{color:#666}strong{letter-spacing:.12em;font-size:38px;user-select:all}</style>
+  <main><small>MUTUAL &nbsp; / &nbsp; LOCAL TEST INBOX</small><h1>登录验证码 · Sign-in code</h1>
+  ${mail?`<p>${mail.email}</p><strong>${mail.code}</strong><p>请在 10 分钟内返回 Mutual 输入验证码。</p><small>Return to Mutual and enter this code within 10 minutes.</small>`:'<p>这个浏览器里没有待使用的验证码。</p><small>Request a code in this browser, then refresh.</small>'}</main></html>`)
+ }
+ async function signIn(path,req,res,{email,code}){
+  if(path==='/auth/logout'){
+   auth.logout(cookie(req,sessionKey))
+   setCookie(res,sessionKey,'',0)
+   return {ok:true}
+  }
+  if(typeof email!=='string')throw Error('invalid_email')
+  email=email.trim().toLowerCase()
+  if(localMail&&!/^[a-z0-9._+-]+@example\.test$/.test(email))throw Error('invalid_email')
+  if(path==='/auth/code'){
+   const receipt=await auth.request(email,req.socket.remoteAddress)
+   if(localMail)setCookie(res,mailKey,receipt,600)
+  }else if(path==='/auth/verify'){
+   const result=auth.verify(email,code)
+   auth.logout(cookie(req,sessionKey))
+   setCookie(res,sessionKey,result.session,30*86400)
+   if(localMail){inbox.delete(email);setCookie(res,mailKey,'',0)}
+  }else throw Error('Unknown action')
+  return {ok:true}
+ }
+ function config(handle,token){
+  return {mcpServers:{['mutual-'+handle]:{url:origin+'/mcp',headers:{Authorization:'Bearer '+token}}}}
+ }
+ return {user,session,signIn,mailbox,config}
+}

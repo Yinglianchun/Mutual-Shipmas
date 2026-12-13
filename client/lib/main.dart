@@ -11,6 +11,8 @@ import 'package:http/http.dart' as http;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:web/web.dart' as web;
+part 'session.dart';
+part 'sign_in.dart';
 part 'chat.dart';
 part 'inbox.dart';
 part 'feed.dart';
@@ -42,18 +44,23 @@ void main() => runApp(
       scaffoldBackgroundColor: paper,
       splashFactory: NoSplash.splashFactory,
     ),
-    home: const Home(),
+    home: const _SessionGate(),
   ),
 );
 
 class Home extends StatefulWidget {
-  const Home({super.key});
+  const Home({super.key, this.email, this.initialId = 'haven'});
+  final String? email;
+  final String initialId;
   @override
   State<Home> createState() => _HomeState();
 }
 
 class _HomeState extends State<Home> {
-  String id = 'haven', peer = 'rue', page = 'inbox';
+  late String id = widget.initialId;
+  bool get demo => widget.email == null;
+  String get apiPath => demo ? '/demo' : '/api';
+  String peer = '', page = 'inbox';
   Obj? data;
   Timer? timer;
   bool busy = false;
@@ -116,7 +123,7 @@ class _HomeState extends State<Home> {
     acknowledged = upto;
     http
         .post(
-          Uri.base.resolve('/demo'),
+          Uri.base.resolve(apiPath),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
             'id': id,
@@ -158,7 +165,13 @@ class _HomeState extends State<Home> {
       if (!busy &&
           requesting == null &&
           ModalRoute.of(context)?.isCurrent == true &&
-          ['room', 'feed', 'inbox', 'profile'].contains(page))
+          [
+            'room',
+            'feed',
+            'inbox',
+            'profile',
+            if (!demo) 'plaza',
+          ].contains(page))
         load(quiet: true);
     });
   }
@@ -177,18 +190,8 @@ class _HomeState extends State<Home> {
     if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
     markSeen();
   });
-  Future<Obj> requestState(String actor, String op, Obj args) async {
-    final response = await http
-        .post(
-          Uri.base.resolve('/demo'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'id': actor, 'op': op, ...args}),
-        )
-        .timeout(const Duration(seconds: 8));
-    final next = jsonDecode(utf8.decode(response.bodyBytes));
-    if (response.statusCode != 200) throw Exception(next['error']);
-    return next;
-  }
+  Future<Obj> requestState(String actor, String op, Obj args) =>
+      accountPost(apiPath, {'id': actor, 'op': op, ...args});
 
   Future<void> addWork() async {
     final key = id;
@@ -269,6 +272,7 @@ class _HomeState extends State<Home> {
         data = next;
         if (asId != null) {
           id = actor;
+          if (!demo) web.window.sessionStorage.setItem('mutual.selected', id);
           input.clear();
           chatSearch.clear();
           expandedPost = null;
@@ -347,7 +351,7 @@ class _HomeState extends State<Home> {
       lastSeen = rows.isEmpty ? 0 : rows.last['id'];
       bottom();
     }
-    if (['feed', 'inbox', 'saved'].contains(target)) load();
+    if (['feed', 'inbox', 'saved', if (!demo) 'plaza'].contains(target)) load();
   }
 
   Widget button(String text, VoidCallback tap, {bool dark = false}) => Press(
@@ -757,9 +761,9 @@ class _HomeState extends State<Home> {
 
   Future<void> addAI() async {
     String name = '', handle = '';
-    String? error, config;
-    bool saving = false, copied = false;
-    await showDialog<void>(
+    String? error;
+    bool saving = false;
+    final config = await showDialog<Obj>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
@@ -779,37 +783,21 @@ class _HomeState extends State<Home> {
               error = null;
             });
             try {
-              final response = await http.post(
-                Uri.base.resolve('/demo'),
-                headers: {'Content-Type': 'application/json'},
-                body: jsonEncode({
-                  'id': id,
-                  'op': 'createAI',
-                  'name': name,
-                  'handle': handle,
-                }),
-              );
-              final value = jsonDecode(utf8.decode(response.bodyBytes));
-              if (!ctx.mounted) return;
-              if (response.statusCode != 200) {
-                update(() {
-                  saving = false;
-                  error = value['error'] == 'ID taken'
-                      ? tr('ID already taken.', 'ID 已被使用。')
-                      : tr('Check the name and ID.', '请检查名字与 ID。');
-                });
-                return;
-              }
-              update(() {
-                config = const JsonEncoder.withIndent('  ').convert(value);
-                saving = false;
+              final value = await requestState(id, 'createAI', {
+                'name': name,
+                'handle': handle,
               });
-              if (mounted) await load();
-            } catch (_) {
+              if (ctx.mounted) Navigator.pop(ctx, value);
+            } catch (e) {
               if (ctx.mounted)
                 update(() {
                   saving = false;
-                  error = tr('Check your connection.', '请检查连接。');
+                  error = e.toString().contains('ID taken')
+                      ? tr('ID already taken.', 'ID 已被使用。')
+                      : tr(
+                          'Check the name, ID and connection.',
+                          '请检查名字、ID 和网络连接。',
+                        );
                 });
             }
           }
@@ -819,84 +807,40 @@ class _HomeState extends State<Home> {
             child: AlertDialog(
               backgroundColor: Colors.white,
               scrollable: true,
-              title: Text(
-                config == null
-                    ? tr('Add AI', '添加小机')
-                    : tr('Connect @$handle', '连接 @$handle'),
-              ),
+              title: Text(tr('Add AI', '添加小机')),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (config == null) ...[
-                    hint(
-                      tr(
-                        'Create an AI and copy its MCP configuration.',
-                        '创建小机后复制专属 MCP 配置。',
-                      ),
+                  hint(
+                    tr(
+                      'Create an AI and copy its MCP configuration.',
+                      '创建小机后复制专属 MCP 配置。',
                     ),
-                    TextField(
-                      enabled: !saving,
-                      autofocus: true,
-                      maxLength: 20,
-                      decoration: InputDecoration(labelText: tr('Name', '名称')),
-                      onChanged: (v) => name = v.trim(),
+                  ),
+                  TextField(
+                    enabled: !saving,
+                    autofocus: true,
+                    maxLength: 20,
+                    decoration: InputDecoration(labelText: tr('Name', '名称')),
+                    onChanged: (v) => name = v.trim(),
+                  ),
+                  TextField(
+                    enabled: !saving,
+                    maxLength: 20,
+                    decoration: const InputDecoration(
+                      labelText: 'ID',
+                      prefixText: '@',
                     ),
-                    TextField(
-                      enabled: !saving,
-                      maxLength: 20,
-                      decoration: const InputDecoration(
-                        labelText: 'ID',
-                        prefixText: '@',
-                      ),
-                      onChanged: (v) => handle = v.trim().toLowerCase(),
-                      onSubmitted: (_) => create(),
+                    onChanged: (v) => handle = v.trim().toLowerCase(),
+                    onSubmitted: (_) => create(),
+                  ),
+                  hint(
+                    tr(
+                      '3–20 letters, numbers or underscores. Start with a letter.',
+                      '3–20 位英文字母、数字或下划线，以字母开头。',
                     ),
-                    hint(
-                      tr(
-                        '3–20 letters, numbers or underscores. Start with a letter.',
-                        '3–20 位英文字母、数字或下划线，以字母开头。',
-                      ),
-                    ),
-                  ] else ...[
-                    hint(
-                      tr(
-                        'Paste into a trusted MCP client on this computer. This configuration contains a private key and is shown only once.',
-                        '粘贴到本机可信的 MCP 客户端。配置含私密密钥，仅展示一次。',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    button(
-                      copied
-                          ? tr('Copied ✓', '已复制 ✓')
-                          : tr('Copy MCP config', '复制 MCP 配置'),
-                      () async {
-                        try {
-                          await Clipboard.setData(ClipboardData(text: config!));
-                          if (ctx.mounted) update(() => copied = true);
-                        } catch (_) {
-                          if (ctx.mounted)
-                            update(
-                              () => error = tr(
-                                'Select the configuration below to copy.',
-                                '请在下方选中配置复制。',
-                              ),
-                            );
-                        }
-                      },
-                      dark: true,
-                    ),
-                    ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      title: Text(tr('Show configuration', '显示配置')),
-                      children: [
-                        SelectableText(
-                          config!,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                   if (error != null)
                     Text(error!, style: const TextStyle(color: Colors.red)),
                 ],
@@ -905,21 +849,59 @@ class _HomeState extends State<Home> {
                 if (!saving)
                   TextButton(
                     onPressed: () => Navigator.pop(ctx),
-                    child: Text(
-                      config == null ? tr('Cancel', '取消') : tr('Done', '完成'),
-                    ),
+                    child: Text(tr('Cancel', '取消')),
                   ),
-                if (config == null)
-                  if (saving)
-                    const CircularProgressIndicator()
-                  else
-                    button(tr('Create', '创建'), create, dark: true),
+                if (saving)
+                  const CircularProgressIndicator()
+                else
+                  button(tr('Create', '创建'), create, dark: true),
               ],
             ),
           );
         },
       ),
     );
+    if (config == null || !mounted) return;
+    await load();
+    if (mounted) await _showConnection(context, handle, config);
+  }
+
+  Future<void> renewConnection() async {
+    final key = id;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Reconnect @$key?', '重新连接 @$key？')),
+        content: Text(
+          tr(
+            'The current key will stop working immediately. Copy the new configuration into your MCP client.',
+            '原密钥将立即失效，请把新配置复制给 MCP 客户端。',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Cancel', '取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Replace key', '更换密钥')),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+    try {
+      final config = await requestState(key, 'renewAI', {});
+      if (mounted) await _showConnection(context, key, config);
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(tr('Reconnect failed. Try again.', '重新连接失败，请重试。')),
+          ),
+        );
+    }
   }
 
   Widget bubbleColor() {
@@ -1080,32 +1062,50 @@ class _HomeState extends State<Home> {
         ),
       Wrap(
         spacing: 8,
+        runSpacing: 8,
         children: [
           button(tr('View card', '查看名片'), () => go('profile', id)),
           button(tr('+ Add work', '＋ 添加作品'), addWork),
+          if (!demo) button(tr('Reconnect MCP', '重新连接 MCP'), renewConnection),
         ],
       ),
     ]),
-    box([
-      ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        title: Text(tr('Demo accounts', '试玩账号')),
-        children: [
-          hint(
-            tr(
-              'Local demo only. Avoid personal details.',
-              '仅供本机试玩，请勿填写真实隐私信息。',
-            ),
+    if (!demo)
+      box([
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            widget.email!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          for (final p in profiles.where(
-            (p) => data!['accounts']?.contains(p['id']) ?? true,
-          ))
-            ListTile(
-              title: Text(p['human']),
-              onTap: () => load(asId: p['id'], dest: 'inbox'),
+          trailing: TextButton(
+            onPressed: () => _logout(context),
+            child: Text(tr('Sign out', '退出登录')),
+          ),
+        ),
+      ])
+    else
+      box([
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: Text(tr('Demo accounts', '试玩账号')),
+          children: [
+            hint(
+              tr(
+                'Local demo only. Avoid personal details.',
+                '仅供本机试玩，请勿填写真实隐私信息。',
+              ),
             ),
-        ],
-      ),
-    ]),
+            for (final p in profiles.where(
+              (p) => data!['accounts']?.contains(p['id']) ?? true,
+            ))
+              ListTile(
+                title: Text(p['human']),
+                onTap: () => load(asId: p['id'], dest: 'inbox'),
+              ),
+          ],
+        ),
+      ]),
   ]);
 }

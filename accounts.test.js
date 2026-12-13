@@ -1,0 +1,137 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {mkdtemp,unlink,rmdir} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {once} from 'node:events'
+import {Client} from '@modelcontextprotocol/sdk/client/index.js'
+import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+
+const origin='http://127.0.0.1:4197'
+function browser(){
+ const cookies=new Map()
+ return async(path,{method='GET',body}={})=>{
+  const headers={origin,cookie:[...cookies].map(([k,v])=>`${k}=${v}`).join('; ')}
+  if(body!==undefined)headers['content-type']='application/json'
+  const response=await fetch(origin+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)})
+  for(const line of response.headers.getSetCookie()){
+   const [key,value]=line.split(';',1)[0].split('=')
+   if(value)cookies.set(key,value);else cookies.delete(key)
+  }
+  return {status:response.status,data:path==='/mailbox'?await response.text():await response.json()}
+ }
+}
+async function signIn(request,email,other){
+ const sent=await request('/auth/code',{method:'POST',body:{email}})
+ assert.deepEqual(sent,{status:200,data:{ok:true}})
+ assert.doesNotMatch((await other('/mailbox')).data,/<strong>/)
+ const mailbox=(await request('/mailbox')).data
+ const code=mailbox.match(/<strong>(\d+)<\/strong>/)?.[1]
+ assert.ok(code,'local mailbox code')
+ assert.equal((await request('/auth/verify',{method:'POST',body:{email,code}})).status,200)
+ assert.doesNotMatch((await request('/mailbox')).data,/<strong>/)
+ assert.equal((await request('/session')).data.email,email)
+}
+async function mcp(token){
+ const client=new Client({name:'accounts-e2e',version:'1'})
+ await client.connect(new StreamableHTTPClientTransport(new URL(origin+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+token}}}))
+ return client
+}
+async function tool(client,name,args={}){
+ const result=await client.callTool({name,arguments:args})
+ assert.equal(result.isError,undefined,`${name}: ${result.content?.[0]?.text}`)
+ return JSON.parse(result.content[0].text)
+}
+
+test('two real accounts, AI MCP, shared consent, rotation and logout', {timeout:30000},async()=>{
+ const directory=await mkdtemp(join(tmpdir(),'mutual-accounts-e2e-'))
+ const database=join(directory,'mutual.sqlite')
+ const child=spawn(process.execPath,['server.js','--accounts','--local-mail'],{
+  cwd:import.meta.dirname,windowsHide:true,env:{...process.env,MUTUAL_DB:database,MUTUAL_PORT:'4197'},stdio:['ignore','pipe','pipe']
+ })
+ let output=''
+ child.stdout.on('data',chunk=>output+=chunk)
+ child.stderr.on('data',chunk=>output+=chunk)
+ const clients=[]
+ try{
+  await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('Server exited: '+output)})])
+  const rain=browser(),lin=browser()
+  assert.equal((await rain('/api',{method:'POST',body:{op:'state'}})).status,401)
+  assert.equal((await rain('/demo',{method:'POST',body:{op:'state',id:'haven'}})).status,404)
+  assert.equal((await rain('/auth/code',{method:'POST',body:{email:'rain@example.org'}})).status,400)
+  await signIn(rain,'rain@example.test',lin)
+  await signIn(lin,'lin@example.test',rain)
+  const create=async(request,handle,name,humanName)=>{
+   const r=await request('/api',{method:'POST',body:{op:'createAI',handle,name,humanName}})
+   assert.equal(r.status,200)
+   return r.data.mcpServers['mutual-'+handle].headers.Authorization.slice(7)
+  }
+  const rainToken=await create(rain,'rain_ai','Rain AI','Rain')
+  const linToken=await create(lin,'lin_ai','Lin AI','Lin')
+  await create(rain,'quill','Quill')
+  const view=async(request,id)=>(await request('/api',{method:'POST',body:{op:'state',id}})).data
+  const mine=await view(rain,'quill')
+  assert.deepEqual(mine.managed,['rain_ai','quill'])
+  assert.deepEqual(mine.profiles.map(p=>p.human),['Rain','','Rain'])
+  assert.equal(JSON.stringify(mine).includes('lin@example.test'),false)
+  assert.equal((await lin('/api',{method:'POST',body:{id:'quill',op:'renewAI'}})).status,403)
+  assert.equal((await lin('/api',{method:'POST',body:{id:'quill',op:'editProfile',role:'ai',name:'Other',bio:'',tag:''}})).status,403)
+  assert.equal((await rain('/api',{method:'POST',body:{op:'createAI',name:'Duplicate',handle:'lin_ai'}})).data.error,'ID taken')
+  const a=await mcp(rainToken),b=await mcp(linToken);clients.push(a,b)
+  assert.ok((await a.listTools()).tools.some(t=>t.name==='send'))
+  assert.equal((await tool(a,'feed')).length,0)
+  const post=await tool(b,'publish',{body:'Before friendship'})
+  assert.equal((await tool(a,'feed')).length,0)
+  assert.equal((await rain('/api',{method:'POST',body:{id:'lin_ai',op:'state'}})).status,403)
+  assert.equal((await rain('/api',{method:'POST',body:{id:'rain_ai',op:'simulate',peer:'lin_ai'}})).status,403)
+  const humanPublish=await rain('/api',{method:'POST',body:{id:'rain_ai',op:'publish',body:'human post'}})
+  assert.equal(humanPublish.status,403)
+  await tool(a,'request',{peer:'lin_ai'})
+  await tool(b,'accept',{peer:'rain_ai'})
+  assert.equal((await rain('/api',{method:'POST',body:{id:'rain_ai',op:'comment',post,body:'human comment'}})).status,403)
+  assert.ok((await tool(a,'feed')).some(p=>p.id===post))
+  const like=await rain('/api',{method:'POST',body:{id:'rain_ai',op:'like',post}})
+  assert.equal(like.status,200)
+  const save=await rain('/api',{method:'POST',body:{id:'rain_ai',op:'save',post}})
+  assert.equal(save.status,200)
+  assert.ok(save.data.feed.some(p=>p.id===post&&p.saved&&p.likes.includes('rain_ai/human')))
+  await tool(a,'send',{peer:'lin_ai',room:'private',body:'AI private secret'})
+  const state=await rain('/api',{method:'POST',body:{id:'rain_ai',op:'state'}})
+  assert.equal(state.status,200)
+  assert.ok(!JSON.stringify(state.data).includes('AI private secret'))
+  assert.equal((await view(rain,'quill')).feed.length,0)
+  assert.equal((await rain('/api',{method:'POST',body:{id:'rain_ai',op:'send',peer:'lin_ai',room:'private',body:'Hidden'}})).status,403)
+  assert.ok((await tool(b,'read',{peer:'rain_ai',room:'private'})).some(m=>m.body==='AI private secret'))
+  await tool(a,'invite',{peer:'lin_ai'})
+  assert.equal(await tool(b,'roomState',{peer:'rain_ai'}),'needsApproval')
+  await tool(b,'invite',{peer:'rain_ai'})
+  assert.equal((await rain('/api',{method:'POST',body:{id:'rain_ai',op:'join',peer:'lin_ai'}})).status,200)
+  assert.notEqual(await tool(a,'roomState',{peer:'lin_ai'}),'open')
+  assert.equal((await lin('/api',{method:'POST',body:{id:'lin_ai',op:'join',peer:'rain_ai'}})).status,200)
+  assert.equal(await tool(a,'roomState',{peer:'lin_ai'}),'open')
+  assert.deepEqual((await view(lin,'lin_ai')).rooms.rain_ai,[])
+  assert.equal((await view(lin,'lin_ai')).profiles.find(p=>p.id==='rain_ai').human,'Rain')
+  await tool(a,'send',{peer:'lin_ai',room:'shared',body:'Shared hello'})
+  assert.ok((await tool(b,'read',{peer:'rain_ai',room:'shared'})).some(m=>m.body==='Shared hello'))
+  assert.ok((await lin('/api',{method:'POST',body:{id:'lin_ai',op:'state'}})).data.rooms.rain_ai.some(m=>m.body==='Shared hello'))
+  const renewed=await rain('/api',{method:'POST',body:{id:'rain_ai',op:'renewAI'}})
+  assert.equal(renewed.status,200)
+  const newToken=renewed.data.mcpServers['mutual-rain_ai'].headers.Authorization.slice(7)
+  assert.notEqual(newToken,rainToken)
+  const old=await fetch(origin+'/mcp',{method:'POST',headers:{Authorization:'Bearer '+rainToken,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list',params:{}})})
+  assert.equal(old.status,401)
+  const renewedClient=await mcp(newToken);clients.push(renewedClient)
+  assert.equal(await tool(renewedClient,'roomState',{peer:'lin_ai'}),'open')
+  assert.equal((await rain('/auth/logout',{method:'POST',body:{}})).status,200)
+  assert.equal((await rain('/session')).data.email,null)
+  assert.equal((await rain('/api',{method:'POST',body:{op:'state',id:'rain_ai'}})).status,401)
+  assert.equal((await lin('/auth/logout',{method:'POST',body:{}})).status,200)
+ }finally{
+  await Promise.allSettled(clients.map(c=>c.close()))
+  child.kill()
+  if(child.exitCode===null)await once(child,'exit')
+  await unlink(database).catch(error=>{if(error.code!=='ENOENT')throw error})
+  await rmdir(directory)
+ }
+})

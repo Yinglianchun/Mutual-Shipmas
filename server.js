@@ -2,41 +2,75 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { open,pairs } from './social.js'
 import { fileURLToPath } from 'node:url'
-const s=open(process.env.DEMO_DB||fileURLToPath(new URL('social.sqlite',import.meta.url)))
-s.seed()
-const port=Number(process.env.DEMO_PORT||4176), host='127.0.0.1:'+port
+import { accounts } from './accounts.js'
+import { handleMcp } from './mcp-http.js'
+const demo=!process.argv.includes('--accounts')
+const localMail=!demo&&process.argv.includes('--local-mail')
+const file=demo?'social.sqlite':localMail?'mutual-local.sqlite':'mutual.sqlite'
+const database=(demo?process.env.DEMO_DB:process.env.MUTUAL_DB)||fileURLToPath(new URL(file,import.meta.url))
+const s=open(database,{demo})
+if(demo)s.seed()
+const port=Number(demo?process.env.DEMO_PORT||4176:process.env.MUTUAL_PORT||4190)
+const host='127.0.0.1:'+port,origin='http://'+host
+const login=demo?null:accounts(s,{origin,localMail})
 const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',bin:'application/octet-stream'}
 createServer(async(req,res)=>{
+ function json(value,status=200){
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'})
+  res.end(JSON.stringify(value))
+ }
  try{
-  if(req.headers.host!==host)throw Error('Local only')
   res.setHeader('Cache-Control','no-store')
+  res.setHeader('X-Frame-Options','DENY')
+  res.setHeader('X-Content-Type-Options','nosniff')
+  if(req.headers.host!==host||req.headers.origin&&req.headers.origin!==origin)return json({error:'Forbidden'},403)
+  if(!demo&&req.url==='/mcp')return await handleMcp(req,res,s)
+  if(req.url==='/session'&&req.method==='GET')return json(demo?{demo:true}:login.session(req))
+  if(localMail&&req.url==='/mailbox'&&req.method==='GET')return login.mailbox(req,res)
   if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.method==='GET'){
    const path=new URL(req.url,'http://'+host).pathname
    if(path.startsWith('/avatars/')||path.startsWith('/showcase/')||path.startsWith('/works/')){
+    const viewer=login?.user(req)?.id
+    if(!demo&&!viewer)return json({error:'Sign in required'},401)
     const bytes=path.startsWith('/works/')?s.workImage(path.slice('/works/'.length)):
-      path.startsWith('/showcase/')?s.showcaseImage(path):s.avatarFor(path.slice('/avatars/'.length))
+      path.startsWith('/showcase/')?s.showcaseImage(path,viewer):s.avatarFor(path.slice('/avatars/'.length),viewer)
     if(!bytes){res.writeHead(404);return res.end()}
     res.writeHead(200,{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'})
     return res.end(bytes)
    }
    const file=path==='/'?'index.html':path.slice(1)
    const type=types[file.split('.').pop()]
-   if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..'))throw Error('File unavailable')
+   if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..')||(!demo&&file==='haven-type.html'))return json({error:'Not found'},404)
    res.setHeader('Content-Type',type)
    return res.end(await readFile(new URL('client/build/web/'+file,import.meta.url)))
   }
-  if(req.url!=='/demo'||req.method!=='POST'||req.headers.origin!=='http://'+host)throw Error('Local demo only')
+  if(req.method!=='POST'||req.headers.origin!==origin)return json({error:'Forbidden'},403)
+  const authPath=!demo&&req.url.startsWith('/auth/')
+  if(!authPath&&req.url!==(demo?'/demo':'/api'))return json({error:'Not found'},404)
+  const account=login?.user(req)
+  if(!demo&&!authPath&&!account)return json({error:'Sign in required'},401)
   let raw=''
   req.setEncoding('utf8')
-  for await(const chunk of req){raw+=chunk;if(raw.length>140000+3*409600)throw Error('Too long')}
-  const {id,op,...data}=JSON.parse(raw)
+  for await(const chunk of req){
+   raw+=chunk
+   if(raw.length>(authPath?2048:140000+3*409600))return json({error:'Too long'},413)
+  }
+  const body=JSON.parse(raw)
+  if(authPath)return json(await login.signIn(req.url,req,res,body))
+  const {id,op,...data}=body
   const photos=data.showcases?.image??data.showcase
   const uploads=op==='publish_work'&&typeof data.coverImage==='string'&&data.coverImage.startsWith('data:image/jpeg;base64,')
    ?data.coverImage.length
    :op==='editProfile'&&Array.isArray(photos)&&photos.length===3
    ?photos.reduce((n,item)=>n+(item?.type==='image'&&typeof item.url==='string'&&item.url.startsWith('data:')?item.url.length:0),0):0
   if(raw.length-uploads>(op==='editProfile'?140000:12000))throw Error('Too long')
+  if(!demo){
+   if(op==='createAI')return json(login.config(data.handle,s.createOwnedAI(account.id,data)))
+   if(!s.managedBy(account.id).includes(id))return json({error:'Forbidden'},403)
+   if(op==='renewAI')return json(login.config(id,s.renewAI(id)))
+   if(!['state','request','accept','decline','join','reject','like','save','seen','send','editProfile','publish_work'].includes(op))return json({error:'Forbidden'},403)
+  }
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){
    const token=s.createAI(id,data)
@@ -72,10 +106,12 @@ createServer(async(req,res)=>{
    }while(batch.length===100)
    rooms[p.id]=rows
   }
-  res.setHeader('Content-Type','application/json')
   const managed=s.managed(id)
   const managedFriends=Object.fromEntries(managed.map(key=>[key,s.friendsOf(key)]))
-  res.end(JSON.stringify({profiles,accounts:pairs.map(p=>p.id),managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,states,feed:call('feed')}))
- }catch(e){res.writeHead(400);res.end(JSON.stringify({error:e.message}))}
+  json({profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,states,feed:call('feed')})
+ }catch(e){
+  const message=demo||['ID taken','invalid_email','rate_limited','invalid_code','delivery_failed','Forbidden','Already requested'].includes(e.message)?e.message:'Invalid request'
+  json({error:message},e.message==='rate_limited'?429:e.message==='Forbidden'&&!demo?403:400)
+ }
 }).listen(port,'127.0.0.1',()=>console.log('http://'+host))
 

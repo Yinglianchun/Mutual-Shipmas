@@ -14,8 +14,9 @@ const moreWorks={
  echo:[['Under the eaves','Ten minutes of rain and a stranger whistling along.'],['Last ferry','The low hum of the engine fades into water lapping at the pier.']]
 }
 
-export function open(path='social.sqlite'){
+export function open(path='social.sqlite',{demo=true}={}){
  const db=new DatabaseSync(path)
+ const examples=demo?pairs:[]
  db.exec(`PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS companions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS profiles(actor TEXT PRIMARY KEY,name TEXT NOT NULL,bio TEXT NOT NULL,tag TEXT,avatarVersion INTEGER NOT NULL,avatar BLOB);
@@ -47,7 +48,7 @@ export function open(path='social.sqlite'){
  for(const [field,type] of Object.entries({coverImage:'BLOB',githubUrl:'TEXT',demoUrl:'TEXT'})){
   if(!workColumns.includes(field))db.exec(`ALTER TABLE works ADD COLUMN ${field} ${type}`)
  }
- if(!one('SELECT 1 FROM works')){
+ if(demo&&!one('SELECT 1 FROM works')){
   db.exec('BEGIN IMMEDIATE')
   try{
    for(const {id,work,note} of pairs){
@@ -69,6 +70,7 @@ export function open(path='social.sqlite'){
    COMMIT`)
  }
  function seed(){
+  if(!demo)throw Error('Demo disabled')
   if(one('SELECT 1 FROM access'))return
   db.exec('BEGIN IMMEDIATE')
   try{
@@ -79,26 +81,34 @@ export function open(path='social.sqlite'){
  }
  const tokenFor=actor=>one('SELECT token FROM access WHERE actor=?',actor)?.token
  function ownerOf(id){
-  return pairs.find(p=>p.id===id)?.id??one('SELECT owner FROM companions WHERE id=?',id)?.owner
+  return examples.find(p=>p.id===id)?.id??one('SELECT owner FROM companions WHERE id=?',id)?.owner
  }
- function managed(id){
-  const owner=ownerOf(id)
-  return [owner,...all('SELECT id FROM companions WHERE owner=?',owner).map(p=>p.id)]
+ function managedBy(owner){
+  const ids=all('SELECT id FROM companions WHERE owner=? ORDER BY rowid',owner).map(p=>p.id)
+  return demo?[owner,...ids]:ids
  }
+ const managed=id=>managedBy(ownerOf(id))
  function friendsOf(id){
   return all('SELECT CASE WHEN a=? THEN b ELSE a END AS peer FROM friends WHERE accepted=1 AND (a=? OR b=?) ORDER BY peer',id,id,id).map(row=>row.peer)
  }
- function createAI(actor,{handle,name}){
-  const owner=ownerOf(actor)
-  if(!owner||typeof handle!=='string'||!/^[a-z][a-z0-9_]{2,19}$/.test(handle)||typeof name!=='string'||!name.trim()||name.trim().length>20)throw Error('Invalid name or ID')
+ const createAI=(actor,data)=>createOwnedAI(ownerOf(actor),data)
+ function createOwnedAI(owner,{handle,name,humanName}){
+  if(!owner||typeof handle!=='string'||!/^[a-z][a-z0-9_]{2,19}$/.test(handle)||typeof name!=='string'||!name.trim()||name.trim().length>20||/[\r\n\0]/.test(name))throw Error('Invalid name or ID')
   db.exec('BEGIN IMMEDIATE')
   try{
-   if(ownerOf(handle)||pairs.some(p=>p.handle===handle))throw Error('ID taken')
+   if(ownerOf(handle)||examples.some(p=>p.handle===handle))throw Error('ID taken')
+   const first=!demo&&!one('SELECT 1 FROM companions WHERE owner=?',owner)
    run('INSERT INTO companions VALUES(?,?,?)',handle,owner,name.trim())
+   if(first)editProfile(handle,{role:'human',name:humanName,bio:''})
    for(const role of ['human','ai'])run('INSERT INTO access VALUES(?,?)',randomUUID(),handle+'/'+role)
    db.exec('COMMIT')
    return tokenFor(handle+'/ai')
   }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ function renewAI(id){
+  const token=randomUUID()
+  if(!run('UPDATE access SET token=? WHERE actor=?',token,id+'/ai').changes)throw Error('Unknown AI')
+  return token
  }
  function jpeg(value,limit){
   const prefix='data:image/jpeg;base64,'
@@ -169,8 +179,11 @@ export function open(path='social.sqlite'){
        me,slot,type,type==='friend'?id:null,image?'/showcase/'+randomUUID():null,image,workId,image?'/showcase/draft/'+randomUUID():null)
   }
  }
- function showcaseImage(url){
-  if(url.startsWith('/showcase/draft/'))return one('SELECT image FROM showcase WHERE draftUrl=?',url)?.image
+ function showcaseImage(url,viewer){
+  if(url.startsWith('/showcase/draft/')){
+   if(!demo)return one('SELECT image FROM showcase JOIN companions ON companions.id=showcase.ai WHERE draftUrl=? AND owner=?',url,viewer)?.image
+   return one('SELECT image FROM showcase WHERE draftUrl=?',url)?.image
+  }
   return one('SELECT image FROM showcase JOIN showcaseModes USING(ai) WHERE url=? AND mode=type',url)?.image
  }
  function slotItem({type,friend,url,workId}){
@@ -225,8 +238,21 @@ export function open(path='social.sqlite'){
        avatar=CASE WHEN excluded.avatarVersion THEN excluded.avatar ELSE avatar END`,
       actor,name,bio,tag,tag2,tagColor??null,tag2Color??null,matchPhoto===undefined?null:Number(matchPhoto),nameFont??null,changed,bytes)
  }
- function avatarFor(actor){
+ function avatarFor(actor,viewer){
+  if(!demo&&actor.endsWith('/human')){
+   const key=actor.slice(0,-6)
+   if(!viewer||!canSeeHuman(viewer,key))return
+   actor=ownerOf(key)+'/human'
+  }
   return one('SELECT avatar FROM profiles WHERE actor=?',actor)?.avatar
+ }
+ function canSeeHuman(viewer,id){
+  if(demo)return true
+  if(!viewer)return false
+  if(ownerOf(id)===viewer)return true
+  return !!one(`SELECT 1 FROM invites JOIN companions ON
+   ((invites.a=? AND invites.b=companions.id) OR (invites.b=? AND invites.a=companions.id))
+   WHERE companions.owner=? AND secondAI=1`,id,id,viewer)
  }
  function profiles(viewer){
   const library=new Map(),slots=new Map()
@@ -242,16 +268,17 @@ export function open(path='social.sqlite'){
   const edits=new Map(all('SELECT actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,nameFont,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
   const image=p=>p?.hasAvatar?`/avatars/${p.actor}?v=${p.avatarVersion}`:null
   const companions=all('SELECT * FROM companions').map(({id,name,owner})=>({
-    id,name,owner,human:pairs.find(p=>p.id===owner).human,bio:'',tag:'say hello',work:null
+    id,name,owner,human:examples.find(p=>p.id===owner)?.human??'',bio:'',tag:demo?'say hello':'',work:null
   }))
-  return pairs.concat(companions).map(({owner,...p})=>{
+  return examples.concat(companions).map(({owner,...p})=>{
    owner??=p.id
-   const ai=edits.get(p.id+'/ai'),human=edits.get(owner+'/human')
+   const ai=edits.get(p.id+'/ai'),human=canSeeHuman(viewer,p.id)?edits.get(owner+'/human'):null
    const works=library.get(p.id)??[]
    return {...p,works,work:works[0]?.title??null,note:works[0]?.note,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),
      tagColor:ai?.tagColor??'#FFD0D0',tag2Color:ai?.tag2Color??'#FFD0D0',matchPhoto:ai?.matchPhoto===1,nameFont:ai?.nameFont??'cormorant',
      ...(slots.get(p.id)??{showcaseMode:null,showcase:[null,null,null]}),
-     human:human?.name??p.human,humanBio:viewer===owner?human?.bio??'':'',humanAvatar:image(human)}
+     human:human?.name??p.human,humanBio:viewer===owner?human?.bio??'':'',
+     humanAvatar:!demo&&human?.hasAvatar?`/avatars/${p.id}/human?v=${human.avatarVersion}`:image(human)}
   })
  }
  function act(token,op,args={}){
@@ -312,7 +339,7 @@ export function open(path='social.sqlite'){
    run('INSERT INTO reactions VALUES(?,?,?)',post,actor,op)
    return true
   }
-  check(peer!==me&&ownerOf(peer))
+  check(typeof peer==='string'&&peer!==me&&ownerOf(peer))
   if(op==='request'){
    check(!link(peer),'Already requested')
    run('INSERT INTO friends(a,b,sender) VALUES(?,?,?)',a,b,me)
@@ -368,5 +395,5 @@ export function open(path='social.sqlite'){
   if(op==='send')return run('INSERT INTO chats(a,b,room,author,body,sentAt) VALUES(?,?,?,?,?,?)',a,b,room,actor,content(),Date.now()).lastInsertRowid
   throw Error('Unknown action')
  }
- return {db,seed,act,tokenFor,managed,createAI,avatarFor,workImage,friendsOf,showcaseImage,managedShowcases}
+ return {db,seed,act,tokenFor,managed,managedBy,createAI,createOwnedAI,renewAI,avatarFor,workImage,friendsOf,showcaseImage,managedShowcases}
 }
