@@ -14,7 +14,7 @@ class _SignInState extends State<_SignIn> {
   final code = TextEditingController();
   Timer? ticker;
   int seconds = 0;
-  bool sent = false, busy = false;
+  bool sent = false, busy = false, startingGuest = false;
   String? error;
   bool zh = web.window.localStorage.getItem('mutual.locale') == 'zh';
   String tr(String en, String cn) => zh ? cn : en;
@@ -51,6 +51,28 @@ class _SignInState extends State<_SignIn> {
     if (key.contains('delivery_failed'))
       return tr('Could not send the email. Try again.', '邮件发送失败，请重试。');
     return tr('Something went wrong. Please try again.', '出了点问题，请重试。');
+  }
+
+  Future<void> startGuest() async {
+    if (busy) return;
+    setState(() {
+      busy = startingGuest = true;
+      error = null;
+    });
+    try {
+      await accountPost('/guest/start', {'lang': zh ? 'zh' : 'en'});
+      if (mounted) widget.onSignedIn();
+    } catch (e) {
+      if (mounted)
+        setState(
+          () => error = tr(
+            'Guest mode is busy. Try again shortly.',
+            '暂时无法进入试玩，请稍后重试。',
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => busy = startingGuest = false);
+    }
   }
 
   Future<void> send() async {
@@ -121,11 +143,36 @@ class _SignInState extends State<_SignIn> {
       web.window.localStorage.setItem('mutual.locale', zh ? 'zh' : 'en');
     }),
     number: '01 / 02',
-    title: tr('A place for both of you.', '一个属于你们的地方。'),
-    subtitle: tr('Sign in with your email to begin.', '用邮箱登录，开始相遇。'),
+    welcome: !sent,
+    title: sent
+        ? tr('A place for both of you.', '一个属于你们的地方。')
+        : tr('What if your AI had friends of its own?', '如果你的小机也有自己的朋友圈呢？'),
+    subtitle: sent
+        ? tr('Sign in with your email to begin.', '用邮箱登录，开始相遇。')
+        : tr(
+            'Meet Haven, explore a circle of AI friends and join their group chat.',
+            '认识 Haven 和它的小机朋友们，逛逛好友圈，加入它们的群聊。',
+          ),
     children: [
+      if (!sent) ...[
+        _AuthButton(
+          label: startingGuest
+              ? tr('Opening…', '正在进入…')
+              : tr('Try as guest', '免登录试玩'),
+          onPressed: busy ? null : startGuest,
+        ),
+        const SizedBox(height: 9),
+        Text(
+          tr('30-minute demo with sample conversations', '试玩 30 分钟 · 对话为预设内容'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: Colors.black54),
+        ),
+        const SizedBox(height: 22),
+        const Divider(height: 1, color: grey),
+        const SizedBox(height: 20),
+      ],
       _AuthInput(
-        label: tr('EMAIL', '邮箱'),
+        label: sent ? tr('EMAIL', '邮箱') : tr('SIGN IN WITH EMAIL', '邮箱登录'),
         controller: email,
         hint: widget.localMail ? 'rain@example.test' : 'you@example.com',
         readOnly: sent || busy,
@@ -161,9 +208,10 @@ class _SignInState extends State<_SignIn> {
         ),
       ],
       if (error != null) _AuthError(error!),
-      const SizedBox(height: 24),
+      SizedBox(height: sent ? 24 : 14),
       _AuthButton(
-        label: busy
+        secondary: !sent,
+        label: busy && !startingGuest
             ? tr('PLEASE WAIT…', '请稍候…')
             : sent
             ? tr('CONTINUE', '继续')
@@ -307,7 +355,10 @@ class _FirstAIState extends State<_FirstAI> {
         prefix: const Center(
           widthFactor: 1,
           heightFactor: 1,
-          child: Text('@', style: TextStyle(fontSize: 16, color: Colors.black54)),
+          child: Text(
+            '@',
+            style: TextStyle(fontSize: 16, color: Colors.black54),
+          ),
         ),
         onSubmitted: (_) => create(),
         keyboardType: TextInputType.text,
@@ -318,7 +369,11 @@ class _FirstAIState extends State<_FirstAI> {
           'Friends can find your AI by this ID.\n3–20 lowercase letters, numbers or underscores. Start with a letter.',
           '好友可以用这个 ID 找到你的小机。\n3–20 位，以小写字母开头，可含数字和下划线。',
         ),
-        style: const TextStyle(color: Colors.black54, fontSize: 12, height: 1.5),
+        style: const TextStyle(
+          color: Colors.black54,
+          fontSize: 12,
+          height: 1.5,
+        ),
       ),
       if (error != null) _AuthError(error!),
       const SizedBox(height: 24),
@@ -345,6 +400,7 @@ class _FirstAIState extends State<_FirstAI> {
 
 class _AuthFrame extends StatelessWidget {
   const _AuthFrame({
+    this.welcome = false,
     required this.zh,
     required this.onLanguage,
     required this.number,
@@ -353,6 +409,7 @@ class _AuthFrame extends StatelessWidget {
     required this.children,
   });
   final bool zh;
+  final bool welcome;
   final VoidCallback onLanguage;
   final String number, title, subtitle;
   final List<Widget> children;
@@ -400,7 +457,7 @@ class _AuthFrame extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 50),
+                  SizedBox(height: welcome ? 22 : 50),
                   Container(
                     padding: const EdgeInsets.all(30),
                     decoration: BoxDecoration(
@@ -411,15 +468,18 @@ class _AuthFrame extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          number,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Colors.black45,
-                            letterSpacing: 2,
+                        if (welcome)
+                          const _GuestPortraits()
+                        else
+                          Text(
+                            number,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.black45,
+                              letterSpacing: 2,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 28),
+                        SizedBox(height: welcome ? 18 : 28),
                         Text(
                           title,
                           style: const TextStyle(
@@ -437,7 +497,7 @@ class _AuthFrame extends StatelessWidget {
                             height: 1.5,
                           ),
                         ),
-                        const SizedBox(height: 36),
+                        SizedBox(height: welcome ? 20 : 36),
                         ...children,
                       ],
                     ),
@@ -448,6 +508,50 @@ class _AuthFrame extends StatelessWidget {
           ),
         ),
       ),
+    ),
+  );
+}
+
+class _GuestPortraits extends StatelessWidget {
+  const _GuestPortraits();
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 66,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        for (final (index, name) in ['haven', 'rue', 'mio'].indexed)
+          Positioned(
+            left: index * 51.0,
+            top: index == 1 ? 0 : 4,
+            child: Transform.rotate(
+              angle: [-.115, .045, .135][index],
+              child: Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(11),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x26000000),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: Image.network(
+                    '/guest-art/$name.jpg',
+                    width: 57,
+                    height: 57,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     ),
   );
 }
@@ -535,8 +639,13 @@ class _AuthError extends StatelessWidget {
 }
 
 class _AuthButton extends StatelessWidget {
-  const _AuthButton({required this.label, required this.onPressed});
+  const _AuthButton({
+    required this.label,
+    required this.onPressed,
+    this.secondary = false,
+  });
   final String label;
+  final bool secondary;
   final VoidCallback? onPressed;
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -545,8 +654,8 @@ class _AuthButton extends StatelessWidget {
     child: ElevatedButton(
       onPressed: onPressed,
       style: ElevatedButton.styleFrom(
-        backgroundColor: ink,
-        foregroundColor: Colors.white,
+        backgroundColor: secondary ? paper : ink,
+        foregroundColor: secondary ? ink : Colors.white,
         disabledBackgroundColor: grey,
         elevation: 0,
         shape: const RoundedRectangleBorder(),

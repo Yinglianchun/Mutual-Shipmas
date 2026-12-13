@@ -4,6 +4,7 @@ import { open,pairs } from './social.js'
 import { fileURLToPath } from 'node:url'
 import { accounts } from './accounts.js'
 import { handleMcp } from './mcp-http.js'
+import {guestSessions,guestAction,illustrate} from './guests.js'
 const demo=!process.argv.includes('--accounts')
 const localMail=!demo&&process.argv.includes('--local-mail')
 const publicOrigin=process.env.MUTUAL_ORIGIN
@@ -12,12 +13,13 @@ if(publicOrigin&&(demo||localMail||!publicOrigin.startsWith('https://')||new URL
 }
 const file=demo?'social.sqlite':localMail?'mutual-local.sqlite':'mutual.sqlite'
 const database=(demo?process.env.DEMO_DB:process.env.MUTUAL_DB)||fileURLToPath(new URL(file,import.meta.url))
-const s=open(database,{demo})
-if(demo)s.seed()
+const main=open(database,{demo})
+if(demo)main.seed()
 const port=Number(demo?process.env.DEMO_PORT||4176:process.env.MUTUAL_PORT||4190)
 const origin=publicOrigin||'http://127.0.0.1:'+port,host=new URL(origin).host
-const login=demo?null:accounts(s,{origin,localMail})
-const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',ico:'image/x-icon',bin:'application/octet-stream'}
+const login=demo?null:accounts(main,{origin,localMail})
+const guests=demo?null:guestSessions(origin)
+const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',jpg:'image/jpeg',ico:'image/x-icon',bin:'application/octet-stream'}
 createServer(async(req,res)=>{
  function json(value,status=200){
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'})
@@ -29,9 +31,14 @@ createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','same-origin')
   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!==origin)return json({error:'Forbidden'},403)
-  if(req.method==='GET'&&req.url==='/health')return json({ok:s.db.prepare('SELECT 1 AS up').get().up===1})
-  if(!demo&&req.url==='/mcp')return await handleMcp(req,res,s)
-  if(req.url==='/session'&&req.method==='GET')return json(demo?{demo:true}:login.session(req))
+  if(req.method==='GET'&&req.url==='/health')return json({ok:main.db.prepare('SELECT 1 AS up').get().up===1})
+  if(!demo&&req.url==='/mcp')return await handleMcp(req,res,main)
+  if(req.url==='/session'&&req.method==='GET'){
+   if(demo)return json({demo:true})
+   const info=login.session(req)
+   if(!info.email&&guests.find(req))info.guest=true
+   return json(info)
+  }
   if(localMail&&req.url==='/mailbox'&&req.method==='GET')return login.mailbox(req,res)
   if(!demo&&req.url==='/sign-in'&&req.method==='GET'){
    res.setHeader('Content-Type','text/html; charset=utf-8')
@@ -41,18 +48,19 @@ createServer(async(req,res)=>{
   }
   if(req.method==='GET'){
    const path=new URL(req.url,'http://'+host).pathname
-   if(path.startsWith('/chat-files/')){
-    const viewer=login?.user(req)?.id
+   if(path.startsWith('/chat-files/')||path.startsWith('/avatars/')||path.startsWith('/banners/')||path.startsWith('/showcase/')||path.startsWith('/works/')||path.startsWith('/group-avatars/')){
+    const account=login?.user(req)
+    const guest=!account&&guests?.find(req)
+    const s=guest?.store??main
+    const viewer=guest?'guest':account?.id
     if(!demo&&!viewer)return json({error:'Sign in required'},401)
-    const f=s.chatFileFor(Number(path.slice('/chat-files/'.length)),viewer)
-    if(!f)return json({error:'Not found'},404)
-    if(f.mime!=='image/jpeg')res.setHeader('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(f.name).replace(/'/g,'%27'))
-    res.writeHead(200,{'Content-Type':f.mime,'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; sandbox"})
-    return res.end(f.file)
-   }
-   if(path.startsWith('/avatars/')||path.startsWith('/banners/')||path.startsWith('/showcase/')||path.startsWith('/works/')||path.startsWith('/group-avatars/')){
-    const viewer=login?.user(req)?.id
-    if(!demo&&!viewer)return json({error:'Sign in required'},401)
+    if(path.startsWith('/chat-files/')){
+     const f=s.chatFileFor(Number(path.slice('/chat-files/'.length)),viewer)
+     if(!f)return json({error:'Not found'},404)
+     if(f.mime!=='image/jpeg')res.setHeader('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(f.name).replace(/'/g,'%27'))
+     res.writeHead(200,{'Content-Type':f.mime,'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; sandbox"})
+     return res.end(f.file)
+    }
     const bytes=path.startsWith('/group-avatars/')?s.groupAvatarFor(path.slice('/group-avatars/'.length),viewer):
       path.startsWith('/works/')?s.workImage(path.slice('/works/'.length)):
       path.startsWith('/showcase/')?s.showcaseImage(path,viewer):s.avatarFor(path.slice('/avatars/'.length),viewer,path.startsWith('/banners/'))
@@ -68,9 +76,10 @@ createServer(async(req,res)=>{
   }
   if(req.method!=='POST'||req.headers.origin!==origin)return json({error:'Forbidden'},403)
   const authPath=!demo&&req.url.startsWith('/auth/')
-  if(!authPath&&req.url!==(demo?'/demo':'/api'))return json({error:'Not found'},404)
+  const guestPath=!demo&&['/guest','/guest/start','/guest/end'].includes(req.url)
+  if(!guestPath&&!authPath&&req.url!==(demo?'/demo':'/api'))return json({error:'Not found'},404)
   const account=login?.user(req)
-  if(!demo&&!authPath&&!account)return json({error:'Sign in required'},401)
+  if(!demo&&!guestPath&&!authPath&&!account)return json({error:'Sign in required'},401)
   let raw=''
   req.setEncoding('utf8')
   for await(const chunk of req){
@@ -78,7 +87,23 @@ createServer(async(req,res)=>{
    if(raw.length>(authPath?2048:140000+3*409600))return json({error:'Too long'},413)
   }
   const body=JSON.parse(raw)
-  if(authPath)return json(await login.signIn(req.url,req,res,body))
+  if(authPath){
+   const result=await login.signIn(req.url,req,res,body)
+   if((req.url==='/auth/verify'||req.url==='/auth/link')&&result.ok&&guests.find(req))guests.end(req,res)
+   return json(result)
+  }
+  if(guestPath&&account)return json({error:'Already signed in'},403)
+  if(req.url==='/guest/start'){
+   if(!guests.start(req,res,body.lang))return json({error:'guest_busy'},503)
+   return json({ok:true})
+  }
+  if(req.url==='/guest/end'){
+   guests.end(req,res)
+   return json({ok:true})
+  }
+  const guest=guestPath&&guests.find(req)
+  if(guestPath&&!guest)return json({error:'Guest session expired'},401)
+  const s=guest?guest.store:main
   const {id,op,...data}=body
   const photos=data.showcases?.image??data.showcase
   const uploads=op==='send'&&typeof data.image==='string'?data.image.length
@@ -91,9 +116,9 @@ createServer(async(req,res)=>{
    ?photos.reduce((n,item)=>n+(item?.type==='image'&&typeof item.url==='string'&&item.url.startsWith('data:')?item.url.length:0),0):0
   if(raw.length-uploads>(op==='editProfile'?140000:12000))throw Error('Too long')
   if(!demo){
-   if(op==='createAI')return json(login.config(data.handle,s.createOwnedAI(account.id,data)))
-   if(!s.managedBy(account.id).includes(id))return json({error:'Forbidden'},403)
-   if(op==='renewAI')return json(login.config(id,s.renewAI(id)))
+   if(!guest&&op==='createAI')return json(login.config(data.handle,s.createOwnedAI(account.id,data)))
+   if(guest?id!=='haven':!s.managedBy(account.id).includes(id))return json({error:'Forbidden'},403)
+   if(!guest&&op==='renewAI')return json(login.config(id,s.renewAI(id)))
    if(!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','groupAvatar','groupName'].includes(op))return json({error:'Forbidden'},403)
   }
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
@@ -118,7 +143,10 @@ createServer(async(req,res)=>{
    const proposer=s.act(other,'roomState',{peer:id})==='needsApproval'?data.peer:id
    s.act(s.tokenFor(proposer+'/ai'),'invite',{peer:proposer===id?data.peer:id})
    s.act(s.tokenFor(data.peer+'/human'),'join',{peer:id})
-  }else if(op!=='state')call(op,data)
+  }else if(op!=='state'){
+   call(op,data)
+   if(guest)guestAction(guest,op,data)
+  }
   const profiles=call('plaza')
   const rooms={},states={}
   for(const p of profiles.filter(p=>p.status==='friends')){
@@ -131,6 +159,7 @@ createServer(async(req,res)=>{
    }while(batch.length===100)
    rooms[p.id]=rows
   }
+  if(guest)illustrate(guest,profiles,states)
   const managed=s.managed(id)
   const managedFriends=Object.fromEntries(managed.map(key=>[key,s.friendsOf(key)]))
   json({profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,states,groups:call('groups'),feed:call('feed')})

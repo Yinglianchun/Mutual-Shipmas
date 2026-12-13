@@ -405,12 +405,16 @@ class _CardPaperState extends State<_CardPaper> {
                   begin: Alignment.bottomCenter,
                   end: Alignment.topCenter,
                   colors: [Colors.transparent, Color(0xb5ffffff), Colors.white],
-                  stops: [0, .13, .24],
+                  stops: [.02, .13, .24],
                 ).createShader(bounds),
-                child: Image(
-                  image: source,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                // Keep the photo inside the shader boundary on fractional card scales.
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 2, bottom: 2),
+                  child: Image(
+                    image: source,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),

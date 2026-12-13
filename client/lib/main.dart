@@ -51,7 +51,13 @@ void main() => runApp(
 );
 
 class Home extends StatefulWidget {
-  const Home({super.key, this.email, this.initialId = 'haven'});
+  const Home({
+    super.key,
+    this.email,
+    this.initialId = 'haven',
+    this.guest = false,
+  });
+  final bool guest;
   final String? email;
   final String initialId;
   @override
@@ -60,12 +66,17 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   late String id = widget.initialId;
-  bool get demo => widget.email == null;
-  String get apiPath => demo ? '/demo' : '/api';
-  String peer = '', page = 'inbox';
+  bool get demo => widget.email == null && !widget.guest;
+  String get apiPath => widget.guest
+      ? '/guest'
+      : demo
+      ? '/demo'
+      : '/api';
+  String peer = '';
+  late String page = widget.guest ? 'plaza' : 'inbox';
   Obj? data;
   Timer? timer;
-  bool busy = false;
+  bool busy = false, firstLoadFailed = false;
   final input = TextEditingController();
   final inputFocus = FocusNode();
   Obj? replying, pendingAttachment;
@@ -77,8 +88,8 @@ class _HomeState extends State<Home> {
   final chatSearch = TextEditingController();
   String savedOrigin = 'me';
   final scroll = ScrollController();
-  final cards = PageController(initialPage: 301, viewportFraction: .78);
-  int index = 301;
+  late final cards = PageController(initialPage: index, viewportFraction: .78);
+  late int index = widget.guest ? 308 : 301;
   int lastSeen = 0;
   int themeIndex =
       int.tryParse(
@@ -331,7 +342,8 @@ class _HomeState extends State<Home> {
       final now = DateTime.now();
       if (!DateUtils.isSameDay(today, now)) setState(() => today = now);
       markSeen();
-      if (!busy &&
+      if (!widget.guest &&
+          !busy &&
           requesting == null &&
           ModalRoute.of(context)?.isCurrent == true &&
           [
@@ -470,6 +482,7 @@ class _HomeState extends State<Home> {
           });
       }
     } catch (e) {
+      if (mounted && data == null) setState(() => firstLoadFailed = true);
       if (mounted && !quiet)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(tr('Please try again. $e', '没有完成，请重试。 $e'))),
@@ -595,11 +608,98 @@ class _HomeState extends State<Home> {
     padding: const EdgeInsets.only(bottom: 30),
     children: items,
   );
+
+  Future<void> leaveGuest() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: Text(tr('Leave the demo?', '退出试玩？')),
+        content: Text(
+          tr(
+            'Your guest messages and edits will be cleared.',
+            '试玩中的消息和修改会被清除。',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Stay', '继续试玩')),
+          ),
+          button(
+            tr('Exit demo', '退出试玩'),
+            () => Navigator.pop(ctx, true),
+            dark: true,
+          ),
+        ],
+      ),
+    );
+    if (leave != true || !mounted) return;
+    try {
+      await accountPost('/guest/end', {});
+      web.window.location.reload();
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(tr('Could not exit. Please retry.', '未能退出，请重试。')),
+          ),
+        );
+    }
+  }
+
+  Widget homeFrame({required Widget child}) {
+    if (!widget.guest) return SafeArea(child: child);
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 40,
+            padding: const EdgeInsets.only(left: 18, right: 6),
+            color: const Color(0xffe5ecf0),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.access_time_rounded,
+                  size: 15,
+                  color: Color(0xff415669),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    tr('Guest · Scripted replies', '访客试玩 · 对话和回复为预设内容'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xff415669),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: leaveGuest,
+                  child: Text(
+                    tr('Exit', '退出'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (data == null)
       return Scaffold(
-        body: Center(child: button(tr('Retry', '重试'), () => load())),
+        body: Center(
+          child: firstLoadFailed
+              ? button(tr('Retry', '重试'), () => load())
+              : const CircularProgressIndicator(strokeWidth: 2),
+        ),
       );
     final active =
         {
@@ -623,7 +723,7 @@ class _HomeState extends State<Home> {
           ),
           child: ColoredBox(
             color: paper,
-            child: SafeArea(
+            child: homeFrame(
               child: Stack(
                 alignment: Alignment.bottomCenter,
                 children: [
@@ -1263,7 +1363,7 @@ class _HomeState extends State<Home> {
       Row(
         children: [
           Expanded(child: title(tr('My AIs', '我的小机'))),
-          if (data!['managed'] != null)
+          if (!widget.guest && data!['managed'] != null)
             button(tr('+ Add AI', '＋ 添加小机'), addAI, dark: true),
         ],
       ),
@@ -1312,11 +1412,23 @@ class _HomeState extends State<Home> {
         children: [
           button(tr('View card', '查看名片'), () => go('profile', id)),
           button(tr('+ Add work', '＋ 添加作品'), addWork),
-          if (!demo) button(tr('Reconnect MCP', '重新连接 MCP'), renewConnection),
+          if (!demo && !widget.guest)
+            button(tr('Reconnect MCP', '重新连接 MCP'), renewConnection),
         ],
       ),
     ]),
-    if (!demo)
+    if (widget.guest)
+      box([
+        title(tr('Guest session', '访客试玩'), 16),
+        hint(
+          tr(
+            'These sample profiles and scripted replies are just for you. Changes disappear when you exit or after 30 minutes.',
+            '这里是独立的样例社区，回复来自预设内容。退出或 30 分钟后会清除本次修改。',
+          ),
+        ),
+        button(tr('Exit demo', '退出试玩'), leaveGuest),
+      ])
+    else if (!demo)
       box([
         ListTile(
           contentPadding: EdgeInsets.zero,

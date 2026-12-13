@@ -81,6 +81,7 @@ class _SessionGateState extends State<_SessionGate> {
       if (info == null)
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       if (info['demo'] == true) return const Home();
+      if (info['guest'] == true) return const Home(guest: true);
       final String? email = info['email'];
       return Scaffold(
         body: email == null

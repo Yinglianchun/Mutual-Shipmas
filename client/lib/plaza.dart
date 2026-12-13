@@ -309,7 +309,9 @@ extension PlazaView on _HomeState {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    tr('Visiting cards', '名片广场'),
+                    widget.guest
+                        ? tr('Tap a card to meet a new friend', '点开名片，认识新朋友')
+                        : tr('Visiting cards', '名片广场'),
                     style: const TextStyle(
                       fontFamily: 'DM',
                       fontSize: 15,

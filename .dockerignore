@@ -6,6 +6,8 @@
 !server.js
 !sign-in.html
 !social.js
+!guests.js
+!guest-scene.js
 !package.json
 !package-lock.json
 !client/
@@ -20,6 +22,8 @@
 !client/build/web/manifest.json
 !client/build/web/icons/
 !client/build/web/icons/**
+!client/build/web/guest-art/
+!client/build/web/guest-art/**
 !client/build/web/main.dart.js
 !client/build/web/flutter*.js
 !client/build/web/version.json

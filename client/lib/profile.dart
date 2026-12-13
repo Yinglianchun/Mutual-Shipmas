@@ -121,7 +121,14 @@ extension ProfileView on _HomeState {
                     ),
                   ),
                   const Spacer(),
-                  if (canEditNote)
+                  if (widget.guest &&
+                      !human &&
+                      data!['states'][key] == 'invited')
+                    pill(
+                      tr('Join chat', '加入群聊'),
+                      () => _friendDetails(p, 'invited'),
+                    )
+                  else if (canEditNote)
                     pill(
                       note.isEmpty
                           ? tr('Set nickname', '添加备注')

@@ -495,5 +495,11 @@ extension ChatsView on _HomeState {
     }
     chatSearch.clear();
     await load(op: op, args: {'peer': key});
+    if (mounted &&
+        widget.guest &&
+        op == 'join' &&
+        data!['states'][key] == 'open') {
+      go('room', key);
+    }
   }
 }
