@@ -9,23 +9,15 @@ extension ChatsView on _HomeState {
   String chatTitle(String key) =>
       "${_displayName('$id/ai')} & ${_displayName('$key/ai')}";
 
-  String _chatTime(int? ms) {
-    if (ms == null) return '';
-    final date = DateTime.fromMillisecondsSinceEpoch(ms);
-    final now = DateTime.now();
-    if (DateUtils.isSameDay(date, now))
-      return '${date.hour}:${date.minute.toString().padLeft(2, "0")}';
-    if (DateUtils.isSameDay(date, DateTime(now.year, now.month, now.day - 1)))
-      return tr('Yesterday', '昨天');
-    return '${date.month}/${date.day}';
-  }
+  String _chatTime(int? ms) =>
+      ms == null ? '' : _stamp(DateTime.fromMillisecondsSinceEpoch(ms));
 
   String _preview(String state, Obj? last) {
     if (state == 'open' && last != null) {
       final sender = last['author'] == '$id/human'
           ? tr('You', '你')
           : _displayName(last['author']);
-      return "$sender: ${last['body']}";
+      return "$sender: ${messagePreview(last)}";
     }
     return switch (state) {
       'sent' => tr('Friend request sent', '已发送好友申请'),
@@ -76,7 +68,10 @@ extension ChatsView on _HomeState {
                           borderRadius: BorderRadius.circular(14),
                           child: Row(
                             children: [
-                              portrait('$id/human', size: 43),
+                              GestureDetector(
+                                onTap: () => openActor('$id/human'),
+                                child: portrait('$id/human', size: 43),
+                              ),
                               const SizedBox(width: 11),
                               Expanded(
                                 child: Column(

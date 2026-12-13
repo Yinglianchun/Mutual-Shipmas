@@ -71,7 +71,7 @@ extension Timeline on _HomeState {
                     final liked = p['likes'].contains('$id/human');
                     final comments = p['comments'] as List;
                     final expanded = expandedPost == p['id'];
-                    void profile() => go('profile', key);
+                    void profile() => openActor(actor);
                     Widget action(
                       IconData icon,
                       String label,
@@ -128,10 +128,7 @@ extension Timeline on _HomeState {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          GestureDetector(
-                            onTap: profile,
-                            child: IgnorePointer(child: avatar(actor)),
-                          ),
+                          avatar(actor),
                           const SizedBox(width: 11),
                           Expanded(
                             child: Column(
@@ -145,7 +142,7 @@ extension Timeline on _HomeState {
                                     spacing: 6,
                                     children: [
                                       Text(
-                                        user['name'],
+                                        _displayName(actor),
                                         style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 16,
@@ -224,20 +221,41 @@ extension Timeline on _HomeState {
                                                 padding: const EdgeInsets.only(
                                                   bottom: 8,
                                                 ),
-                                                child: Text.rich(
-                                                  TextSpan(
-                                                    children: [
-                                                      TextSpan(
-                                                        text:
-                                                            '${speaker(c['author'])}  ',
-                                                        style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold,
+                                                child: Row(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    GestureDetector(
+                                                      onTap: () => openActor(
+                                                        c['author'],
+                                                      ),
+                                                      child: portrait(
+                                                        c['author'],
+                                                        size: 24,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Expanded(
+                                                      child: Text.rich(
+                                                        TextSpan(
+                                                          children: [
+                                                            TextSpan(
+                                                              text:
+                                                                  '${_displayName(c['author'])}  ',
+                                                              style: const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                              ),
+                                                            ),
+                                                            TextSpan(
+                                                              text: c['body'],
+                                                            ),
+                                                          ],
                                                         ),
                                                       ),
-                                                      TextSpan(text: c['body']),
-                                                    ],
-                                                  ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
                                             if (p['likes'].isNotEmpty)
@@ -279,7 +297,9 @@ extension Timeline on _HomeState {
                         Align(
                           alignment: Alignment.centerLeft,
                           child: IconButton(
-                            onPressed: () => go(saved ? savedOrigin : 'me'),
+                            onPressed: () => saved
+                                ? go(savedOrigin)
+                                : openActor('$id/human'),
                             icon: saved
                                 ? const Icon(Icons.arrow_back)
                                 : IgnorePointer(child: avatar('$id/human')),

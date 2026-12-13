@@ -97,7 +97,6 @@ class Dock extends StatelessWidget {
   final bool zh;
   const Dock(this.active, this.select, this.zh, {super.key});
   static const tabs = ['inbox', 'feed', 'plaza', 'me'];
-  static const icons = {'plaza': 0, 'feed': 1, 'inbox': 3, 'me': 2};
   List<String> get labels => zh
       ? const ['消息', '朋友圈', '广场', '我的']
       : const ['Chats', 'Moments', 'Plaza', 'Me'];
@@ -150,51 +149,11 @@ class Dock extends StatelessWidget {
                     width: (i == current ? 115 : 53) * unit,
                     top: 0,
                     bottom: 0,
-                    child: Semantics(
-                      button: true,
+                    child: _DockTab(
+                      tab: key,
                       selected: key == active,
                       label: labels[i],
-                      child: Press(
-                        scale: .88,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => select(key),
-                          child: ClipRect(
-                            child: OverflowBox(
-                              minWidth: 0,
-                              maxWidth: 125,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SvgPicture.asset(
-                                    'assets/tab${icons[key]}.svg',
-                                  ),
-                                  AnimatedSize(
-                                    duration: duration,
-                                    curve: glide,
-                                    alignment: Alignment.centerLeft,
-                                    child: key == active
-                                        ? Padding(
-                                            padding: const EdgeInsets.only(
-                                              left: 6,
-                                            ),
-                                            child: Text(
-                                              labels[i],
-                                              style: const TextStyle(
-                                                fontSize: 14,
-                                                fontFamily: 'DM',
-                                                color: ink,
-                                              ),
-                                            ),
-                                          )
-                                        : const SizedBox.shrink(),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      onTap: () => select(key),
                     ),
                   ),
               ],
@@ -204,6 +163,218 @@ class Dock extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DockTab extends StatefulWidget {
+  const _DockTab({
+    required this.tab,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final String tab, label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_DockTab> createState() => _DockTabState();
+}
+
+class _DockTabState extends State<_DockTab> {
+  bool hovered = false, pressed = false;
+  Timer? release;
+
+  void press(bool value) {
+    release?.cancel();
+    if (pressed != value) setState(() => pressed = value);
+  }
+
+  @override
+  void dispose() {
+    release?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compass = widget.tab == 'plaza';
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      label: widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => hovered = true),
+        onExit: (_) => setState(() => hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => press(true),
+          onTapCancel: () => press(false),
+          onTapUp: (_) {
+            // Let a quick tap finish revealing the second bubble on touch.
+            release = Timer(
+              const Duration(milliseconds: 105),
+              () => press(false),
+            );
+          },
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: pressed ? .91 : 1,
+            duration: motion(context, pressed ? 90 : 185),
+            curve: glide,
+            child: ClipRect(
+              child: OverflowBox(
+                minWidth: 0,
+                maxWidth: 125,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(
+                        end: pressed
+                            ? 1.0
+                            : hovered
+                            ? .9
+                            : 0.0,
+                      ),
+                      duration: motion(context, pressed ? 145 : 235),
+                      curve: glide,
+                      child: compass
+                          ? SvgPicture.asset('assets/tab0.svg')
+                          : null,
+                      builder: (context, t, child) => compass
+                          ? Transform.rotate(angle: -.88 * t, child: child)
+                          : CustomPaint(
+                              size: const Size.square(22),
+                              painter: _DockGlyph(widget.tab, t),
+                            ),
+                    ),
+                    AnimatedSize(
+                      duration: motion(context, 230),
+                      curve: glide,
+                      alignment: Alignment.centerLeft,
+                      child: widget.selected
+                          ? Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  widget.label,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontFamily: 'DM',
+                                    color: ink,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockGlyph extends CustomPainter {
+  const _DockGlyph(this.tab, this.t);
+  final String tab;
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 2
+      ..color = ink;
+    switch (tab) {
+      case 'inbox':
+        Path speech(double x, double y, double r) => Path()
+          ..moveTo(x - r * 1.11, y + r * 1.11)
+          ..arcTo(
+            Rect.fromCircle(center: Offset(x, y), radius: r),
+            2.68,
+            5.64,
+            false,
+          )
+          ..close();
+        final front = speech(11 - 2.9 * t, 11 - 3 * t, 8.25 - 2.05 * t);
+        line.strokeWidth = 2 - .18 * t;
+        if (t > 0) {
+          // Clip behind the first bubble without painting over the moving pill.
+          canvas.save();
+          canvas.clipPath(
+            Path()
+              ..fillType = PathFillType.evenOdd
+              ..addRect(Offset.zero & size)
+              ..addPath(front, Offset.zero),
+          );
+          canvas.translate(22, 0);
+          canvas.scale(-1, 1);
+          canvas.drawPath(speech(11 - 3 * t, 11 + 3 * t, 4 + 2.15 * t), line);
+          canvas.restore();
+        }
+        canvas.drawPath(front, line);
+      case 'feed':
+        line.strokeWidth = 1.85;
+        for (final side in [-1, 1]) {
+          final x = 11 + side * 5.45;
+          final y = 5.55 - (side < 0 ? .9 : .3) * t;
+          canvas.drawCircle(Offset(x - side * 1.4 * t, y), 2.7, line);
+          canvas.drawPath(
+            Path()
+              ..moveTo(x - 4.15, 13.65)
+              ..cubicTo(x - 3.5, y + 4.45, x + 3.5, y + 4.45, x + 4.15, 13.65),
+            line,
+          );
+        }
+        canvas.drawPath(
+          Path()
+            ..moveTo(3.8 - .7 * t, 16.6 - .65 * t)
+            ..quadraticBezierTo(
+              11,
+              22 + 2.4 * t,
+              18.2 + .7 * t,
+              16.6 - .65 * t,
+            ),
+          line,
+        );
+      case 'me':
+        canvas.drawCircle(Offset(11 - 1.9 * t, 6.5 - .7 * t), 4, line);
+        canvas.drawPath(
+          Path()
+            ..moveTo(3.5, 19.5)
+            ..lineTo(3.5, 18.3)
+            ..cubicTo(3.5, 14.8, 6.7 - t, 13, 11 - t, 13)
+            ..cubicTo(15.3 - t, 13, 18.5, 14.8, 18.5, 18.3)
+            ..lineTo(18.5, 19.5)
+            ..close(),
+          line,
+        );
+        if (t > 0) {
+          line.strokeWidth = 1.8 * t;
+          canvas.drawLine(
+            const Offset(16.5, 5.6),
+            Offset(16.5 + 2 * t, 5.6 - 2 * t),
+            line,
+          );
+          canvas.drawLine(
+            const Offset(17.3, 9),
+            Offset(17.3 + 2.7 * t, 9),
+            line,
+          );
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DockGlyph old) => old.tab != tab || old.t != t;
 }
 
 class PageMotion extends StatefulWidget {

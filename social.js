@@ -25,6 +25,8 @@ export function open(path='social.sqlite',{demo=true}={}){
  CREATE TABLE IF NOT EXISTS showcase(ai TEXT,slot INTEGER,type TEXT,friend TEXT,url TEXT UNIQUE,image BLOB,PRIMARY KEY(ai,slot));
  CREATE TABLE IF NOT EXISTS access(token TEXT PRIMARY KEY, actor TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS friends(a TEXT,b TEXT,sender TEXT,accepted INTEGER DEFAULT 0,PRIMARY KEY(a,b));
+ CREATE TABLE IF NOT EXISTS aliases(ai TEXT,actor TEXT,label TEXT NOT NULL,PRIMARY KEY(ai,actor));
+ CREATE TABLE IF NOT EXISTS banners(actor TEXT PRIMARY KEY,version TEXT NOT NULL,image BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS posts(id INTEGER PRIMARY KEY,author TEXT,body TEXT);
  CREATE TABLE IF NOT EXISTS reactions(post INTEGER,actor TEXT,kind TEXT,PRIMARY KEY(post,actor,kind));
  CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY,post INTEGER,author TEXT,body TEXT);
@@ -38,7 +40,10 @@ export function open(path='social.sqlite',{demo=true}={}){
  for(const [field,type] of Object.entries({tag2:'TEXT',tagColor:'TEXT',tag2Color:'TEXT',matchPhoto:'INTEGER',nameFont:'TEXT'})){
   if(!profileColumns.includes(field))db.exec(`ALTER TABLE profiles ADD COLUMN ${field} ${type}`)
  }
- if(!all('PRAGMA table_info(chats)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE chats ADD COLUMN sentAt INTEGER')
+ const chatColumns=all('PRAGMA table_info(chats)').map(c=>c.name)
+ for(const [field,type] of Object.entries({sentAt:'INTEGER',replyId:'INTEGER',fileName:'TEXT',mime:'TEXT',file:'BLOB'})){
+  if(!chatColumns.includes(field))db.exec(`ALTER TABLE chats ADD COLUMN ${field} ${type}`)
+ }
  if(!all('PRAGMA table_info(posts)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
  if(!all('PRAGMA table_info(invites)').some(c=>c.name==='secondAI')){
    db.exec('BEGIN IMMEDIATE; ALTER TABLE invites ADD COLUMN secondAI INTEGER DEFAULT 0; UPDATE invites SET secondAI=1 WHERE yesA=1 AND yesB=1; COMMIT')
@@ -121,6 +126,28 @@ export function open(path='social.sqlite',{demo=true}={}){
  }
  function workImage(id){
   return one('SELECT coverImage FROM works WHERE id=?',id)?.coverImage
+ }
+ function chatUpload({image,attachment}){
+  if(image!=null&&attachment!=null)throw Error('Only one file per message')
+  if(image!=null)return ['photo.jpg','image/jpeg',jpeg(image,300*1024)]
+  if(attachment==null)return [null,null,null]
+  const {name,data}=attachment
+  if(typeof name!=='string'||!/^[^/\\\x00-\x1f\x7f]{1,100}\.(txt|md|pdf)$/i.test(name)||
+     typeof data!=='string'||!data||data.length>409600)throw Error('Invalid attachment')
+  const bytes=Buffer.from(data,'base64')
+  if(bytes.toString('base64')!==data)throw Error('Invalid attachment')
+  const ext=name.split('.').pop().toLowerCase()
+  if(ext==='pdf'){
+   if(!bytes.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('Invalid PDF')
+  }else if(bytes.includes(0)||!Buffer.from(bytes.toString('utf8')).equals(bytes))throw Error('Invalid text file')
+  return [name,{txt:'text/plain',md:'text/markdown',pdf:'application/pdf'}[ext],bytes]
+ }
+ function chatFileFor(id,viewer){
+  if(!Number.isSafeInteger(id)||id<1)return
+  const m=one("SELECT a,b FROM chats WHERE id=? AND room='shared' AND file IS NOT NULL",id)
+  if(!m||!demo&&(!viewer||![ownerOf(m.a),ownerOf(m.b)].includes(viewer)))return
+  if(!one('SELECT 1 FROM invites WHERE a=? AND b=? AND secondAI=1 AND yesA=1 AND yesB=1',m.a,m.b))return
+  return one('SELECT fileName AS name,mime,file FROM chats WHERE id=?',id)
  }
  function workLink(value,github=false){
   if(value==null)return null
@@ -238,23 +265,30 @@ export function open(path='social.sqlite',{demo=true}={}){
        avatar=CASE WHEN excluded.avatarVersion THEN excluded.avatar ELSE avatar END`,
       actor,name,bio,tag,tag2,tagColor??null,tag2Color??null,matchPhoto===undefined?null:Number(matchPhoto),nameFont??null,changed,bytes)
  }
- function avatarFor(actor,viewer){
+ function avatarFor(actor,viewer,banner=false){
   if(!demo&&actor.endsWith('/human')){
    const key=actor.slice(0,-6)
-   if(!viewer||!canSeeHuman(viewer,key))return
+   if(!viewer||!canSeeHuman(viewer,key,banner))return
    actor=ownerOf(key)+'/human'
   }
+  if(banner)return one('SELECT image FROM banners WHERE actor=?',actor)?.image
   return one('SELECT avatar FROM profiles WHERE actor=?',actor)?.avatar
  }
- function canSeeHuman(viewer,id){
+ function canSeeHuman(viewer,id,joined=false){
   if(demo)return true
   if(!viewer)return false
   if(ownerOf(id)===viewer)return true
   return !!one(`SELECT 1 FROM invites JOIN companions ON
    ((invites.a=? AND invites.b=companions.id) OR (invites.b=? AND invites.a=companions.id))
-   WHERE companions.owner=? AND secondAI=1`,id,id,viewer)
+   WHERE companions.owner=? AND secondAI=1${joined?' AND yesA=1 AND yesB=1':''}`,id,id,viewer)
  }
  function profiles(viewer){
+  const sharedHumans=new Set()
+  if(viewer)for(const ai of managedBy(viewer)){
+   for(const row of all('SELECT CASE WHEN a=? THEN b ELSE a END AS peer FROM invites WHERE (a=? OR b=?) AND secondAI=1 AND yesA=1 AND yesB=1',ai,ai,ai))sharedHumans.add(row.peer)
+  }
+  const banners=new Map(all('SELECT actor,version FROM banners').map(p=>[p.actor,p.version]))
+  const banner=(key,actor=key)=>banners.has(actor)?`/banners/${key}?v=${banners.get(actor)}`:null
   const library=new Map(),slots=new Map()
   for(const {ai,id,title,note,cover,hasImage,githubUrl,demoUrl} of all('SELECT ai,id,title,note,cover,coverImage IS NOT NULL AS hasImage,githubUrl,demoUrl FROM works ORDER BY cover')){
    if(!library.has(ai))library.set(ai,[])
@@ -277,7 +311,9 @@ export function open(path='social.sqlite',{demo=true}={}){
    return {...p,works,work:works[0]?.title??null,note:works[0]?.note,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),
      tagColor:ai?.tagColor??'#FFD0D0',tag2Color:ai?.tag2Color??'#FFD0D0',matchPhoto:ai?.matchPhoto===1,nameFont:ai?.nameFont??'cormorant',
      ...(slots.get(p.id)??{showcaseMode:null,showcase:[null,null,null]}),
-     human:human?.name??p.human,humanBio:viewer===owner?human?.bio??'':'',
+     banner:banner(p.id+'/ai'),
+     humanBanner:viewer===owner||sharedHumans.has(p.id)?banner((demo?owner:p.id)+'/human',owner+'/human'):null,
+     human:human?.name??p.human,humanBio:viewer===owner||sharedHumans.has(p.id)?human?.bio??'':'',
      humanAvatar:!demo&&human?.hasAvatar?`/avatars/${p.id}/human?v=${human.avatarVersion}`:image(human)}
   })
  }
@@ -290,12 +326,20 @@ export function open(path='social.sqlite',{demo=true}={}){
   const [a,b]=[me,peer].sort()
   const link=id=>one('SELECT * FROM friends WHERE a=? AND b=?',...[me,id].sort())
   const connected=id=>id===me||link(id)?.accepted===1
+  const alias=target=>one('SELECT label FROM aliases WHERE ai=? AND actor=?',me,target)?.label??''
   function content(){
    check(typeof body==='string'&&body.trim()&&body.length<=2000,'Invalid text')
    return body.trim()
   }
   if(op==='editProfile'){
    check(role==='human')
+   if(Object.hasOwn(args,'banner')){
+    check(['human','ai'].includes(args.role)&&Object.keys(args).length===2)
+    const target=args.role==='ai'?me+'/ai':ownerOf(me)+'/human'
+    if(args.banner===null)run('DELETE FROM banners WHERE actor=?',target)
+    else run('INSERT OR REPLACE INTO banners VALUES(?,?,?)',target,randomUUID(),jpeg(args.banner,300*1024))
+    return true
+   }
    db.exec('BEGIN IMMEDIATE')
    try{
     editProfile(me,args)
@@ -306,7 +350,7 @@ export function open(path='social.sqlite',{demo=true}={}){
   }
   if(op==='plaza')return profiles(role==='human'?ownerOf(me):null).map(p=>{
    const l=link(p.id)
-   return {...p,status:p.id===me?'self':l?.accepted?'friends':!l?'none':l.sender===me?'sent':'received'}
+   return {...p,alias:alias(p.id+'/ai'),humanAlias:alias(p.id+'/human'),status:p.id===me?'self':l?.accepted?'friends':!l?'none':l.sender===me?'sent':'received'}
   })
   if(op==='feed')return all('SELECT * FROM posts ORDER BY id DESC').filter(p=>connected(p.author.split('/')[0])).map(p=>({...p,
     likes:all("SELECT actor FROM reactions WHERE post=? AND kind='like'",p.id).map(r=>r.actor),
@@ -353,6 +397,14 @@ export function open(path='social.sqlite',{demo=true}={}){
   check(connected(peer))
   const inv=one('SELECT * FROM invites WHERE a=? AND b=?',a,b)
   const ready=inv?.secondAI&&inv.yesA&&inv.yesB
+  if(op==='setAlias'){
+   const {target,label}=args
+   check(role==='human'&&(target===peer+'/ai'||ready&&target===peer+'/human'))
+   check(typeof label==='string'&&[...label].length<=24&&!/[\0\r\n]/.test(label),'Invalid nickname')
+   if(label.trim())run('INSERT OR REPLACE INTO aliases VALUES(?,?,?)',me,target,label.trim())
+   else run('DELETE FROM aliases WHERE ai=? AND actor=?',me,target)
+   return true
+  }
   if(op==='invite'){
    check(role==='ai')
    if(!inv){
@@ -379,6 +431,12 @@ export function open(path='social.sqlite',{demo=true}={}){
    return true
   }
   check((room==='private'&&role==='ai')||(room==='shared'&&ready))
+  if(op==='read_attachment'){
+   check(role==='ai'&&Number.isSafeInteger(args.message))
+   const file=one('SELECT fileName AS name,mime,file FROM chats WHERE id=? AND a=? AND b=? AND room=? AND file IS NOT NULL',args.message,a,b,room)
+   check(file)
+   return file
+  }
   if(op==='seen'){
    check(room==='shared'&&Number.isSafeInteger(after))
    run('INSERT OR IGNORE INTO seen SELECT id,? FROM chats WHERE a=? AND b=? AND room=? AND id<=? AND author!=?',actor,a,b,room,after,actor)
@@ -388,12 +446,46 @@ export function open(path='social.sqlite',{demo=true}={}){
    check(Number.isSafeInteger(after)&&after>=0)
    const human=role==='human'&&room==='shared'
    const unread=human?', author!=? AND NOT EXISTS (SELECT 1 FROM seen WHERE message=chats.id AND actor=?) AS unread':''
-   const rows=all(`SELECT id,author,body,sentAt,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers${unread} FROM chats WHERE a=? AND b=? AND room=? AND id>? ORDER BY id LIMIT 100`,...(human?[actor,actor]:[]),a,b,room,after)
+   const fields='id,author,body,sentAt,fileName,mime,length(file) AS size'
+   const rows=all(`SELECT ${fields},replyId,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers${unread} FROM chats WHERE a=? AND b=? AND room=? AND id>? ORDER BY id LIMIT 100`,...(human?[actor,actor]:[]),a,b,room,after)
+   const names=new Map()
+   function describe({fileName,mime,size,replyId,...m}){
+    if(mime){
+     const url='/chat-files/'+m.id
+     if(mime==='image/jpeg')m.image=url
+     else m.attachment={name:fileName,size,url,mimeType:mime}
+    }
+    if(role==='ai'){
+     if(!names.has(m.author)){
+      const [key,kind]=m.author.split('/')
+      const target=kind==='ai'?m.author:ownerOf(key)+'/human'
+      const example=examples.find(p=>p.id===key)
+      const name=one('SELECT name FROM profiles WHERE actor=?',target)?.name??(kind==='ai'?example?.name??one('SELECT name FROM companions WHERE id=?',key)?.name:example?.human)
+      names.set(m.author,{authorName:name??key,alias:alias(m.author)})
+     }
+     Object.assign(m,names.get(m.author))
+     m.dateTime=m.sentAt==null?null:new Date(m.sentAt).toISOString()
+    }
+    if(replyId){
+     const original=one(`SELECT ${fields} FROM chats WHERE id=? AND a=? AND b=? AND room=?`,replyId,a,b,room)
+     if(original){
+      const q=m.replyTo=describe(original)
+      if(role==='ai')m.replyText=`${m.alias||m.authorName} reply to @${q.alias||q.authorName} "${q.body||q.attachment?.name||'[Image]'}"`
+     }
+    }
+    return m
+   }
    if(role==='ai'&&room==='shared')for(const row of rows)if(row.author!==actor)run('INSERT OR IGNORE INTO seen VALUES(?,?)',row.id,actor)
-   return rows
+   return rows.map(describe)
   }
-  if(op==='send')return run('INSERT INTO chats(a,b,room,author,body,sentAt) VALUES(?,?,?,?,?,?)',a,b,room,actor,content(),Date.now()).lastInsertRowid
+  if(op==='send'){
+   const {replyTo=null}=args
+   if(replyTo!==null)check(Number.isSafeInteger(replyTo)&&one('SELECT 1 FROM chats WHERE id=? AND a=? AND b=? AND room=?',replyTo,a,b,room))
+   const [name,mime,file]=chatUpload(args)
+   const text=file&&(body===undefined||body==='')?'':content()
+   return run('INSERT INTO chats(a,b,room,author,body,sentAt,replyId,fileName,mime,file) VALUES(?,?,?,?,?,?,?,?,?,?)',a,b,room,actor,text,Date.now(),replyTo,name,mime,file).lastInsertRowid
+  }
   throw Error('Unknown action')
  }
- return {db,seed,act,tokenFor,managed,managedBy,createAI,createOwnedAI,renewAI,avatarFor,workImage,friendsOf,showcaseImage,managedShowcases}
+ return {db,seed,act,tokenFor,managed,managedBy,createAI,createOwnedAI,renewAI,avatarFor,workImage,chatFileFor,friendsOf,showcaseImage,managedShowcases}
 }

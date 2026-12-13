@@ -14,6 +14,7 @@ import 'package:web/web.dart' as web;
 part 'session.dart';
 part 'sign_in.dart';
 part 'chat.dart';
+part 'composer.dart';
 part 'inbox.dart';
 part 'feed.dart';
 part 'profile.dart';
@@ -65,6 +66,13 @@ class _HomeState extends State<Home> {
   Timer? timer;
   bool busy = false;
   final input = TextEditingController();
+  final inputFocus = FocusNode();
+  Obj? replying, pendingAttachment;
+  String? pendingImage;
+  bool processingFile = false;
+  bool viewingHuman = false;
+  String? profileRoom;
+  double? roomOffset;
   final chatSearch = TextEditingController();
   String savedOrigin = 'me';
   final scroll = ScrollController();
@@ -101,7 +109,111 @@ class _HomeState extends State<Home> {
   bool zh = web.window.localStorage.getItem('mutual.locale') == 'zh';
   String tr(String en, String cn) => zh ? cn : en;
 
-  void refreshChat() => setState(() {});
+  void openActor(String actor) =>
+      go('profile', actor.split('/').first, actor.endsWith('/human'));
+
+  void leaveProfile() {
+    if (profileOrigin == 'room') {
+      go('room', profileRoom);
+    } else {
+      go(profileOrigin);
+    }
+  }
+
+  String aliasFor(String actor) {
+    final p = person(actor.split('/').first);
+    final label = p[actor.endsWith('/ai') ? 'alias' : 'humanAlias'] as String?;
+    if (label != null && label.isNotEmpty) return label;
+    return web.window.localStorage.getItem('mutual.note.$id.$actor') ?? '';
+  }
+
+  Future<void> editAlias(String actor) async {
+    final key = id;
+    final target = actor.split('/').first;
+    if (person(target)['status'] != 'friends') return;
+    var value = aliasFor(actor);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: Text('${tr("Nickname", "备注")} · ${speaker(actor)}'),
+        content: TextFormField(
+          initialValue: value,
+          autofocus: true,
+          maxLength: 24,
+          onChanged: (v) => value = v,
+          onFieldSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+          decoration: InputDecoration(
+            hintText: speaker(actor),
+            helperMaxLines: 3,
+            helperText: tr(
+              "Shared with ${me['name']} only.",
+              "仅你和 ${me['name']} 可见。",
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Cancel', '取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, value.trim()),
+            child: Text(tr('Save', '保存')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null || key != id) return;
+    try {
+      final next = await requestState(key, 'setAlias', {
+        'peer': target,
+        'target': actor,
+        'label': result,
+      });
+      web.window.localStorage.removeItem('mutual.note.$key.$actor');
+      if (mounted && id == key) setState(() => data = next);
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(tr('Could not save nickname.', '备注保存失败，请重试。')),
+          ),
+        );
+    }
+  }
+
+  Future<void> saveBanner(
+    String key, {
+    required bool ai,
+    required String? banner,
+  }) async {
+    final next = await requestState(key, 'editProfile', {
+      'role': ai ? 'ai' : 'human',
+      'banner': banner,
+    });
+    if (!mounted) return;
+    if (key == id) {
+      setState(() => data = next);
+    } else {
+      await load();
+    }
+  }
+
+  void beginReply(Obj message) {
+    if (page != 'room' || busy) return;
+    setState(() => replying = message);
+    inputFocus.requestFocus();
+  }
+
+  void refreshComposer() => setState(() {});
+
+  void clearDraft() {
+    input.clear();
+    replying = pendingAttachment = null;
+    pendingImage = null;
+  }
+
   void toggleMessage(int mid) =>
       setState(() => shownMessage = shownMessage == mid ? null : mid);
   void switchLanguage() => setState(() {
@@ -160,7 +272,10 @@ class _HomeState extends State<Home> {
     super.initState();
     scroll.addListener(markSeen);
     load();
+    var today = DateTime.now();
     timer = Timer.periodic(const Duration(seconds: 3), (_) {
+      final now = DateTime.now();
+      if (!DateUtils.isSameDay(today, now)) setState(() => today = now);
       markSeen();
       if (!busy &&
           requesting == null &&
@@ -180,6 +295,7 @@ class _HomeState extends State<Home> {
   void dispose() {
     timer?.cancel();
     input.dispose();
+    inputFocus.dispose();
     chatSearch.dispose();
     cards.dispose();
     scroll.dispose();
@@ -273,12 +389,17 @@ class _HomeState extends State<Home> {
         if (asId != null) {
           id = actor;
           if (!demo) web.window.sessionStorage.setItem('mutual.selected', id);
-          input.clear();
+          clearDraft();
           chatSearch.clear();
           expandedPost = null;
         }
-        if (op == 'send' && peer == args['peer'] && input.text == args['body'])
-          input.clear();
+        if (op == 'send' &&
+            (page == 'room' ? peer : profileRoom) == args['peer']) {
+          if (input.text.trim() == args['body']) input.clear();
+          if (replying?['id'] == args['replyTo']) replying = null;
+          if (pendingImage == args['image']) pendingImage = null;
+          if (pendingAttachment == args['attachment']) pendingAttachment = null;
+        }
         if (dest != null) page = dest;
       });
       if (page == 'room') {
@@ -327,14 +448,23 @@ class _HomeState extends State<Home> {
     return false;
   }
 
-  void go(String target, [String? key]) {
+  void go(String target, [String? key, bool human = false]) {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (target != 'room') input.clear();
+    final returning =
+        page == 'profile' && target == 'room' && profileRoom == key;
+    if (target == 'profile' && page == 'room') {
+      profileRoom = peer;
+      roomOffset = scroll.hasClients ? scroll.offset : null;
+    } else if (target != 'profile' && !returning) {
+      profileRoom = null;
+      clearDraft();
+    }
     if (target != 'room' && target != 'profile' && target != 'inbox')
       chatSearch.clear();
     if (target == 'saved' && (page == 'me' || page == 'feed'))
       savedOrigin = page;
     setState(() {
+      viewingHuman = target == 'profile' && human;
       if (target == 'room') {
         shownMessage = null;
         acknowledged = 0;
@@ -349,7 +479,15 @@ class _HomeState extends State<Home> {
     if (target == 'room') {
       final rows = data!['rooms'][peer] as List;
       lastSeen = rows.isEmpty ? 0 : rows.last['id'];
-      bottom();
+      if (returning && roomOffset != null) {
+        final offset = roomOffset!;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && page == 'room' && scroll.hasClients)
+            scroll.jumpTo(offset.clamp(0.0, scroll.position.maxScrollExtent));
+        });
+      } else {
+        bottom();
+      }
     }
     if (['feed', 'inbox', 'saved', if (!demo) 'plaza'].contains(target)) load();
   }
@@ -404,7 +542,11 @@ class _HomeState extends State<Home> {
       );
     final active =
         {
-          'profile': profileOrigin == 'saved' ? savedOrigin : profileOrigin,
+          'profile': profileOrigin == 'room'
+              ? 'inbox'
+              : profileOrigin == 'saved'
+              ? savedOrigin
+              : profileOrigin,
           'room': 'inbox',
           'saved': savedOrigin,
         }[page] ??
@@ -641,8 +783,12 @@ class _HomeState extends State<Home> {
                     else
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: IgnorePointer(
-                          child: avatar("${match['id']}/ai"),
+                        leading: GestureDetector(
+                          onTap: () => Navigator.pop(ctx, <String, dynamic>{
+                            ...match,
+                            'viewOnly': true,
+                          }),
+                          child: portrait("${match['id']}/ai"),
                         ),
                         title: Text(match['name']),
                         subtitle: Text("@${match['handle'] ?? match['id']}"),
@@ -673,7 +819,7 @@ class _HomeState extends State<Home> {
       go('plaza');
       return;
     }
-    if (choice['status'] == 'none') {
+    if (choice['status'] == 'none' && choice['viewOnly'] != true) {
       peer = choice['id'];
       await confirmFriend();
       if (mounted && person(peer)['status'] == 'sent') chatSearch.clear();
@@ -685,10 +831,20 @@ class _HomeState extends State<Home> {
   Widget room() {
     final messages = data!['rooms'][peer] as List;
     void send() {
-      if (input.text.trim().isNotEmpty)
+      if (busy || processingFile) return;
+      if (input.text.trim().isNotEmpty ||
+          pendingImage != null ||
+          pendingAttachment != null)
         load(
           op: 'send',
-          args: {'peer': peer, 'room': 'shared', 'body': input.text},
+          args: {
+            'peer': peer,
+            'room': 'shared',
+            'body': input.text.trim(),
+            if (replying != null) 'replyTo': replying!['id'],
+            if (pendingImage != null) 'image': pendingImage,
+            if (pendingAttachment != null) 'attachment': pendingAttachment,
+          },
         );
     }
 
@@ -697,24 +853,39 @@ class _HomeState extends State<Home> {
         Expanded(
           child: ListView(
             controller: scroll,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
             children: [
               for (int i = 0; i < messages.length; i++)
                 messageLine(messages, i),
             ],
           ),
         ),
+        draftPanel(),
         Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: input,
+                  focusNode: inputFocus,
                   onSubmitted: (_) => send(),
                   maxLength: 2000,
                   decoration: InputDecoration(
                     counterText: '',
+                    prefixIcon: Press(
+                      child: IconButton(
+                        tooltip: tr('Add an image or file', '添加图片或文件'),
+                        onPressed: busy || processingFile
+                            ? null
+                            : pickMessageFile,
+                        icon: const Icon(
+                          Icons.add_rounded,
+                          size: 24,
+                          color: ink,
+                        ),
+                      ),
+                    ),
                     hintText: tr(
                       "Message as ${me['human']}",
                       "以 ${me['human']} 的身份发言",
@@ -732,7 +903,7 @@ class _HomeState extends State<Home> {
               const SizedBox(width: 8),
               IconButton.filled(
                 tooltip: busy ? tr('Sending', '发送中') : tr('Send', '发送'),
-                onPressed: busy ? null : send,
+                onPressed: busy || processingFile ? null : send,
                 style: IconButton.styleFrom(
                   backgroundColor: ink,
                   foregroundColor: Colors.white,
@@ -979,7 +1150,10 @@ class _HomeState extends State<Home> {
         borderRadius: BorderRadius.circular(14),
         child: Row(
           children: [
-            portrait('$id/human', size: 52),
+            GestureDetector(
+              onTap: () => openActor('$id/human'),
+              child: portrait('$id/human', size: 52),
+            ),
             const SizedBox(width: 13),
             Expanded(
               child: Column(
@@ -1032,7 +1206,10 @@ class _HomeState extends State<Home> {
       for (final key in data!['managed'] ?? [id])
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: portrait('$key/ai', size: 40),
+          leading: GestureDetector(
+            onTap: () => openActor('$key/ai'),
+            child: portrait('$key/ai', size: 40),
+          ),
           title: Text(
             person(key)['name'],
             maxLines: 1,

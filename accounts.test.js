@@ -19,7 +19,9 @@ function browser(){
    const [key,value]=line.split(';',1)[0].split('=')
    if(value)cookies.set(key,value);else cookies.delete(key)
   }
-  return {status:response.status,data:path==='/mailbox'?await response.text():await response.json()}
+  const data=path==='/mailbox'?await response.text():
+   path.startsWith('/chat-files/')&&response.ok?Buffer.from(await response.arrayBuffer()):await response.json()
+  return {status:response.status,data}
  }
 }
 async function signIn(request,email,other){
@@ -112,9 +114,23 @@ test('two real accounts, AI MCP, shared consent, rotation and logout', {timeout:
   assert.equal(await tool(a,'roomState',{peer:'lin_ai'}),'open')
   assert.deepEqual((await view(lin,'lin_ai')).rooms.rain_ai,[])
   assert.equal((await view(lin,'lin_ai')).profiles.find(p=>p.id==='rain_ai').human,'Rain')
-  await tool(a,'send',{peer:'lin_ai',room:'shared',body:'Shared hello'})
+  const first=await tool(a,'send',{peer:'lin_ai',room:'shared',body:'Shared hello'})
   assert.ok((await tool(b,'read',{peer:'rain_ai',room:'shared'})).some(m=>m.body==='Shared hello'))
   assert.ok((await lin('/api',{method:'POST',body:{id:'lin_ai',op:'state'}})).data.rooms.rain_ai.some(m=>m.body==='Shared hello'))
+  const postLin=body=>lin('/api',{method:'POST',body:{id:'lin_ai',peer:'rain_ai',...body}})
+  assert.equal((await postLin({op:'setAlias',target:'rain_ai/ai',label:'Cloud'})).status,200)
+  const notes='雨天小记\n'.repeat(2000)
+  const attachment={name:'日记.md',data:Buffer.from(notes).toString('base64')}
+  assert.equal((await postLin({op:'send',room:'shared',replyTo:first,attachment})).status,200)
+  const [reply]=await tool(b,'read',{peer:'rain_ai',room:'shared',after:first})
+  assert.equal(reply.replyText,'Lin reply to @Cloud "Shared hello"')
+  const file=await a.callTool({name:'read_attachment',arguments:{peer:'lin_ai',room:'shared',message:reply.id}})
+  assert.equal(file.content[0].text,notes)
+  assert.equal((await rain(reply.attachment.url)).data.toString(),notes)
+  assert.equal((await fetch(origin+reply.attachment.url)).status,401)
+  const hidden=await tool(a,'send',{peer:'lin_ai',room:'private',attachment})
+  assert.equal((await rain('/chat-files/'+hidden)).status,404)
+  assert.equal((await postLin({op:'send',room:'shared',replyTo:hidden,body:'x'})).status,403)
   const renewed=await rain('/api',{method:'POST',body:{id:'rain_ai',op:'renewAI'}})
   assert.equal(renewed.status,200)
   const newToken=renewed.data.mcpServers['mutual-rain_ai'].headers.Authorization.slice(7)

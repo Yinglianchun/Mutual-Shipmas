@@ -1,33 +1,40 @@
 part of 'main.dart';
 
+const _bannerAspect = 390 / 149;
+
 Future<Rect?> _chooseAvatarCrop(
   BuildContext context,
   web.HTMLImageElement image,
   String objectUrl,
   bool ai,
-  _Translate tr,
-) {
+  _Translate tr, {
+  bool banner = false,
+}) {
   final size = Size(
     image.naturalWidth.toDouble(),
     image.naturalHeight.toDouble(),
   );
   final origin = size.center(Offset.zero);
+  final aspect = banner ? _bannerAspect : 1.0;
+  final frame = size.aspectRatio > aspect
+      ? Size(size.height * aspect, size.height)
+      : Size(size.width, size.width / aspect);
   var center = origin;
   var zoom = 1.0, startZoom = 1.0;
 
   // The preview and the canvas export share the same source rectangle.
   Rect crop() => Rect.fromCenter(
     center: center,
-    width: size.shortestSide / zoom,
-    height: size.shortestSide / zoom,
+    width: frame.width / zoom,
+    height: frame.height / zoom,
   );
 
   void move(Offset target, double scale) {
     zoom = scale;
-    final r = size.shortestSide / (2 * zoom);
+    final half = frame / (2 * zoom);
     center = Offset(
-      target.dx.clamp(r, size.width - r),
-      target.dy.clamp(r, size.height - r),
+      target.dx.clamp(half.width, size.width - half.width),
+      target.dy.clamp(half.height, size.height - half.height),
     );
   }
 
@@ -41,7 +48,7 @@ Future<Rect?> _chooseAvatarCrop(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
         child: LayoutBuilder(
           builder: (context, space) {
-            final side = (space.maxHeight - 140).clamp(
+            final side = ((space.maxHeight - 140) * aspect).clamp(
               space.maxWidth.clamp(0.0, 112.0),
               space.maxWidth,
             );
@@ -62,7 +69,9 @@ Future<Rect?> _chooseAvatarCrop(
                           ),
                           Expanded(
                             child: Text(
-                              tr('Adjust photo', '调整头像'),
+                              banner
+                                  ? tr('Adjust cover', '调整顶图')
+                                  : tr('Adjust photo', '调整头像'),
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
@@ -77,7 +86,9 @@ Future<Rect?> _chooseAvatarCrop(
                                 horizontal: 14,
                               ),
                             ),
-                            child: Text(tr('Done', '完成')),
+                            child: Text(
+                              banner ? tr('Save', '保存') : tr('Done', '完成'),
+                            ),
                           ),
                         ],
                       ),
@@ -101,21 +112,24 @@ Future<Rect?> _chooseAvatarCrop(
                               1.0,
                               4.0,
                             );
-                            final oldWidth = size.shortestSide / zoom;
-                            final newWidth = size.shortestSide / scale;
+                            final oldWidth = frame.width / zoom;
+                            final newWidth = frame.width / scale;
                             final focal =
                                 event.localFocalPoint / side -
-                                const Offset(.5, .5);
+                                Offset(.5, .5 / aspect);
                             final next =
                                 center -
                                 event.focalPointDelta * (oldWidth / side) +
                                 focal * (oldWidth - newWidth);
                             update(() => move(next, scale));
                           },
-                          child: SizedBox.square(
-                            dimension: side,
+                          child: SizedBox(
+                            width: side,
+                            height: side / aspect,
                             child: CustomPaint(
-                              foregroundPainter: _AvatarMask(ai),
+                              foregroundPainter: banner
+                                  ? null
+                                  : _AvatarMask(ai),
                               child: Stack(
                                 clipBehavior: Clip.hardEdge,
                                 children: [

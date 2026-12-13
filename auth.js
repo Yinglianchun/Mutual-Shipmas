@@ -158,7 +158,7 @@ export function signInEmail(code, language = 'en', {origin, token, localPreview 
           </table>
           ${link ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px">
             <tr><td align="center" bgcolor="#1c3555" style="border-radius:12px">
-              <a href="${link}" target="_blank" rel="noopener noreferrer" style="display:block;padding:15px 12px;color:#ffffff;font-size:16px;font-weight:600;line-height:22px;text-decoration:none">${action}&nbsp; &#8594;</a>
+              <a href="${link}" target="_blank" rel="noopener noreferrer" style="display:block;padding:15px 12px;color:#ffffff;font-size:16px;font-weight:600;line-height:22px;text-decoration:none">${action}</a>
             </td></tr>
           </table>
           <p style="margin:14px 6px 0;text-align:center;color:#52657e;font-size:13px;line-height:20px">${hint}</p>` : ''}

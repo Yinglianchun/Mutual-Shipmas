@@ -54,12 +54,13 @@ class _Portrait extends StatelessWidget {
   }
 }
 
-// Avatars are square. Keep the full frame of a showcase photo for its viewer.
+// Only avatars need a fixed square export. A cover keeps its chosen crop.
 Future<String?> _preparePhoto(
   web.File file, {
   Future<Rect?> Function(web.HTMLImageElement, String)? crop,
+  bool banner = false,
 }) async {
-  final showcase = crop == null;
+  final avatar = crop != null && !banner;
   final url = web.URL.createObjectURL(file);
   try {
     final image = web.HTMLImageElement()..src = url;
@@ -69,10 +70,10 @@ Future<String?> _preparePhoto(
         ? Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble())
         : await crop(image, url);
     if (source == null) return null;
-    final scale = showcase ? (960 / (w > h ? w : h)).clamp(0.0, 1.0) : 1;
+    final scale = (960 / source.longestSide).clamp(0.0, 1.0);
     final canvas = web.HTMLCanvasElement()
-      ..width = showcase ? (w * scale).round().clamp(1, 960) : 288
-      ..height = showcase ? (h * scale).round().clamp(1, 960) : 288;
+      ..width = avatar ? 288 : (source.width * scale).round().clamp(1, 960)
+      ..height = avatar ? 288 : (source.height * scale).round().clamp(1, 960);
     canvas.context2D
       ..fillStyle = '#ffffff'.toJS
       ..fillRect(0, 0, canvas.width, canvas.height)
@@ -89,7 +90,7 @@ Future<String?> _preparePhoto(
       );
     for (final quality in [.86, .76, .64, .50, .36]) {
       final jpeg = canvas.toDataUrl('image/jpeg', quality);
-      if (jpeg.length <= (showcase ? 409600 : 136536) + 23) return jpeg;
+      if (jpeg.length <= (avatar ? 136536 : 409600) + 23) return jpeg;
     }
     throw const FormatException('Image too large');
   } finally {
