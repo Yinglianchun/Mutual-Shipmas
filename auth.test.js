@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
-import {createAuth, smtpDelivery} from './auth.js'
+import {createAuth, smtpDelivery, signInEmail} from './auth.js'
 
 function setup(t, delivery) {
   const db = new DatabaseSync(':memory:')
@@ -83,4 +83,34 @@ test('a slow earlier delivery cannot replace the newer code', async t => {
   resolve()
   await assert.rejects(first, {message:'delivery_failed'})
   assert.equal(auth.verify(email,sent[1].code).account.email,email)
+})
+
+test('sign-in email includes an intact six-digit code and expiry in both formats', () => {
+  const code = '004207'
+  const {subject, text, html} = signInEmail(code)
+  assert.equal(typeof subject, 'string')
+  assert.equal(subject.includes(code), false)
+  for (const body of [text, html]) {
+    assert.equal(typeof body, 'string')
+    assert.equal(body.split(code).length, 2)
+    assert.match(body, /10\s*(?:minutes?|mins?)/i)
+  }
+  assert.doesNotMatch(html, /<script\b|\bon\w+\s*=|\b(?:src|href)\s*=\s*["']?https?:|@import|url\s*\(/i)
+})
+
+test('the selected language follows the sign-in request into the email', async t => {
+  const {auth, sent} = setup(t)
+  await auth.request('reader@example.test', 'ip', 'zh')
+  const {code, language} = sent[0]
+  const {subject, text, html} = signInEmail(code, language)
+  assert.match(subject, /登录验证码/)
+  assert.match(text, /10 分钟/)
+  assert.ok(html.includes(`<strong>${code}</strong>`))
+  assert.doesNotMatch(html, /LOCAL TEST INBOX/)
+})
+
+test('sign-in email rejects codes that are not exactly six digits', () => {
+  for (const code of ['12345', '1234567', '12 456', '１２３４５６', 'abcdef', '', 123456, null]) {
+    assert.throws(() => signInEmail(code))
+  }
 })

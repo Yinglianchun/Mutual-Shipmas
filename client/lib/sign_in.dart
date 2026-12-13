@@ -74,7 +74,10 @@ class _SignInState extends State<_SignIn> {
       error = null;
     });
     try {
-      await accountPost('/auth/code', {'email': address});
+      await accountPost('/auth/code', {
+        'email': address,
+        'language': zh ? 'zh' : 'en',
+      });
       if (!mounted) return;
       setState(() => sent = true);
       countdown();
