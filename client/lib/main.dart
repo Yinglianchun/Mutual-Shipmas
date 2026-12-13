@@ -398,8 +398,22 @@ class _HomeState extends State<Home> {
                       offset: Offset(delta * 14, 0),
                       child: Transform.rotate(
                         angle: delta * .07,
-                        child: Opacity(
-                          opacity: 1 - delta.abs() * .5,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(17),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color.lerp(
+                                  const Color(0x17000000),
+                                  const Color(0x0e000000),
+                                  delta.abs(),
+                                )!,
+                                offset: const Offset(0, 4),
+                                blurRadius: 12,
+                              ),
+                            ],
+                          ),
                           child: child,
                         ),
                       ),
@@ -881,4 +895,3 @@ class Artwork extends CustomPainter {
   @override
   bool shouldRepaint(Artwork oldDelegate) => id != oldDelegate.id;
 }
-
