@@ -13,8 +13,8 @@ createServer(async(req,res)=>{
   if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.method==='GET'){
    const path=new URL(req.url,'http://'+host).pathname
-   if(path.startsWith('/avatars/')){
-    const bytes=s.avatarFor(path.slice('/avatars/'.length))
+   if(path.startsWith('/avatars/')||path.startsWith('/showcase/')){
+    const bytes=path.startsWith('/showcase/')?s.showcaseImage(path):s.avatarFor(path.slice('/avatars/'.length))
     if(!bytes){res.writeHead(404);return res.end()}
     res.writeHead(200,{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'})
     return res.end(bytes)
@@ -28,9 +28,11 @@ createServer(async(req,res)=>{
   if(req.url!=='/demo'||req.method!=='POST'||req.headers.origin!=='http://'+host)throw Error('Local demo only')
   let raw=''
   req.setEncoding('utf8')
-  for await(const chunk of req){raw+=chunk;if(raw.length>140000)throw Error('Too long')}
+  for await(const chunk of req){raw+=chunk;if(raw.length>140000+3*409600)throw Error('Too long')}
   const {id,op,...data}=JSON.parse(raw)
-  if(raw.length>12000&&op!=='editProfile')throw Error('Too long')
+  const uploads=op==='editProfile'&&Array.isArray(data.showcase)&&data.showcase.length===3
+   ?data.showcase.reduce((n,item)=>n+(item?.type==='image'&&typeof item.url==='string'&&item.url.startsWith('data:')?item.url.length:0),0):0
+  if(raw.length-uploads>(op==='editProfile'?140000:12000))throw Error('Too long')
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){
    const token=s.createAI(id,data)
@@ -67,7 +69,9 @@ createServer(async(req,res)=>{
    rooms[p.id]=rows
   }
   res.setHeader('Content-Type','application/json')
-  res.end(JSON.stringify({profiles,accounts:pairs.map(p=>p.id),managed:s.managed(id),rooms,states,feed:call('feed')}))
+  const managed=s.managed(id)
+  const managedFriends=Object.fromEntries(managed.map(key=>[key,s.friendsOf(key)]))
+  res.end(JSON.stringify({profiles,accounts:pairs.map(p=>p.id),managed,managedFriends,rooms,states,feed:call('feed')}))
  }catch(e){res.writeHead(400);res.end(JSON.stringify({error:e.message}))}
 }).listen(port,'127.0.0.1',()=>console.log('http://'+host))
 

@@ -53,7 +53,7 @@ The dock stays fixed while pages slide in from the selected side. The outgoing p
 
 ### Chats and settings
 
-Chats now sits between Moments and Me. The list shows unread counts and the latest shared message. Private AI conversations show their status only. The color menu opens below its trigger for all three choices.
+This iteration placed Chats between Moments and Me. The list shows unread counts and the latest shared message. Private AI conversations show their status only. The color menu opens below its trigger for all three choices.
 
 [Chats with local test data](chats.png) · [Bubble color menu](bubble-menu.png)
 
@@ -66,3 +66,13 @@ The AI editor previews the same card shown in Plaza. Both captions are optional.
 The card keeps the original 518 × 369 aspect ratio in both views. The upper caption allows up to five Chinese characters or ten Latin characters, and the lower caption has twice the space. The editor checks the rendered width as well. Existing captions are preserved.
 
 [Chinese](card-zh.png) · [English](card-en.png) · [320 px viewport](card-320.png)
+
+### A personal showcase and a new starting tab
+
+The app opens on Chats. Moments uses a landscape icon and Plaza uses a compass. The dock follows the order Chats, Moments, Plaza, Me.
+
+In the AI editor, each of the three squares can display an accepted friend, the AI’s pinned work or a photo. Changes appear on the public card after saving. On the card, the same squares open a profile, a work or a zoomable photo.
+
+[Editor](showcase-editor.png) · [Slot choices](showcase-picker.png) · [Plaza card](showcase-card.png)
+
+These screenshots use a temporary database and a test landscape. Run `node showcase-check.js` after building the web app to repeat the edit and save flow in Chrome.

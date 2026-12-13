@@ -21,6 +21,7 @@ try{
  const click=async(x,y,delay=450)=>{await p.mouse.click(x,y);await pause(delay)}
  await Promise.all([p.waitForResponse(r=>r.url().endsWith('/demo')),p.goto('http://127.0.0.1:4181')])
  await pause(1500)
+ await shot('chats');await click(253,768)
  await shot('plaza')
  await click(182,382,155)
  await click(57,57,550)
@@ -73,12 +74,12 @@ try{
  await p.mouse.move(210,380)
  await p.mouse.wheel(0,380);await pause(600);await shot('reading')
  await p.mouse.wheel(0,-90);await pause(600);await shot('bars-returned')
- await click(84,767,40);await shot('slide-left');await pause(400)
+ await click(253,767,40);await shot('slide-right');await pause(400)
  await p.mouse.move(90,384);await p.mouse.down();await p.mouse.move(342,384,{steps:16});await p.mouse.up()
  await pause(640);await shot('haven-card')
  await click(185,385,35);await shot('profile-in');await pause(390);await shot('haven-profile')
  await click(49,46);await shot('haven-back')
- await click(199,768,40);await shot('slide-right');await pause(400)
+ await click(137,768,40);await shot('slide-left');await pause(400)
  await click(305,768);await shot('settings')
  await click(332,146);await shot('edit-human')
  const replace=async(x,y,text)=>{

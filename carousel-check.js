@@ -4,8 +4,9 @@ const b=await chromium.launch({channel:'chrome'})
 try{
  const p=await b.newPage({viewport:{width:390,height:844}})
  p.on('pageerror',e=>console.log(e))
- await Promise.all([p.waitForResponse(r=>r.url().endsWith('/demo')),p.goto('http://127.0.0.1:4177')])
+ await Promise.all([p.waitForResponse(r=>r.url().endsWith('/demo')),p.goto('http://127.0.0.1:4176')])
  await p.waitForTimeout(2000)
+ await p.mouse.click(253,792);await p.waitForTimeout(500)
  const shot=async(name)=>{await p.waitForTimeout(700);return p.screenshot({path:'carousel-'+name+'.png',clip:{x:0,y:260,width:390,height:330}})}
  const start=await shot('start')
  await p.mouse.move(300,400);await p.mouse.down();await p.mouse.move(152,400,{steps:12});await shot('half')

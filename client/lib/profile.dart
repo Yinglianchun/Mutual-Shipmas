@@ -186,31 +186,7 @@ extension ProfileView on _HomeState {
                               borderRadius: BorderRadius.circular(14),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(14),
-                                onTap: () => showDialog(
-                                  context: context,
-                                  builder: (ctx) => Dialog(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(20),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          title(p['work']),
-                                          const SizedBox(height: 18),
-                                          AspectRatio(
-                                            aspectRatio: 1.3,
-                                            child: art(p),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Text(p['note']),
-                                          button(
-                                            tr('Close', '关闭'),
-                                            () => Navigator.pop(ctx),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                                onTap: () => showWork(p),
                                 child: Padding(
                                   padding: const EdgeInsets.all(14),
                                   child: Column(

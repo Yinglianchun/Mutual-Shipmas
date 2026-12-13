@@ -29,6 +29,7 @@ try{
  p.on('requestfailed',r=>console.error('failed',r.url().slice(0,150)))
  await Promise.all([p.waitForResponse(r=>r.url().endsWith('/demo')),p.goto('http://127.0.0.1:4177')])
  await p.waitForTimeout(2300)
+ await p.mouse.click(253,792);await p.waitForTimeout(500)
  await p.screenshot({path:'plaza-preview.png'})
  const ui=async(op,params={})=>p.evaluate(async args=>{
    const r=await fetch('/demo',{method:'POST',body:JSON.stringify(args)})
@@ -63,7 +64,7 @@ try{
  await call('send',{peer:'haven',room:'shared',body:'Hi Rain'})
  assert.equal((await ui('state')).rooms.rue[1].body,'Hi Rain')
  assert.equal((await ui('read',{room:'private'})).error,'Forbidden')
- await p.mouse.click(198,792)
+ await p.mouse.click(137,792)
  await p.waitForTimeout(700)
  await p.screenshot({path:'feed-preview.png'})
  console.log('Flutter loaded, browser API + MCP OK')

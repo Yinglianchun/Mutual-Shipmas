@@ -54,33 +54,37 @@ class _Portrait extends StatelessWidget {
   }
 }
 
-// Only send the thumbnail. The original photo and its metadata stay on the device.
-Future<String> _thumbnail(web.File file) async {
+// Avatars are square. Keep the full frame of a showcase photo for its viewer.
+Future<String> _preparePhoto(web.File file, {required bool showcase}) async {
   final url = web.URL.createObjectURL(file);
   try {
     final image = web.HTMLImageElement()..src = url;
     await image.decode().toDart;
     final w = image.naturalWidth, h = image.naturalHeight;
     final side = w < h ? w : h;
-    const size = 288;
+    final scale = showcase ? (960 / (w > h ? w : h)).clamp(0.0, 1.0) : 1;
     final canvas = web.HTMLCanvasElement()
-      ..width = size
-      ..height = size;
+      ..width = showcase ? (w * scale).round().clamp(1, 960) : 288
+      ..height = showcase ? (h * scale).round().clamp(1, 960) : 288;
     canvas.context2D
       ..fillStyle = '#ffffff'.toJS
-      ..fillRect(0, 0, size, size)
+      ..fillRect(0, 0, canvas.width, canvas.height)
       ..drawImage(
         image,
-        (w - side) / 2,
-        (h - side) / 2,
-        side,
-        side,
+        showcase ? 0 : (w - side) / 2,
+        showcase ? 0 : (h - side) / 2,
+        showcase ? w : side,
+        showcase ? h : side,
         0,
         0,
-        size,
-        size,
+        canvas.width,
+        canvas.height,
       );
-    return canvas.toDataUrl('image/jpeg', .86);
+    for (final quality in [.86, .76, .64, .50, .36]) {
+      final jpeg = canvas.toDataUrl('image/jpeg', quality);
+      if (jpeg.length <= (showcase ? 409600 : 136536) + 23) return jpeg;
+    }
+    throw const FormatException('Image too large');
   } finally {
     web.URL.revokeObjectURL(url);
   }
@@ -88,12 +92,16 @@ Future<String> _thumbnail(web.File file) async {
 
 class _ProfileEditor extends StatefulWidget {
   final Obj profile;
+  final List<Obj> friends;
+  final Widget Function(String) friendPortrait;
   final Color color;
   final bool ai;
   final String Function(String, String) tr;
   final Future<void> Function(Obj) save;
   const _ProfileEditor({
     required this.profile,
+    required this.friends,
+    required this.friendPortrait,
     required this.color,
     required this.ai,
     required this.tr,
@@ -112,10 +120,32 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   late String tag2 = widget.profile['tag2'] ?? '';
   late final String? original = widget.profile[ai ? 'avatar' : 'humanAvatar'];
   late String? photo = original;
+  late final slots = List<Obj?>.from(
+    widget.profile['showcase'] ?? [null, null, null],
+  );
   bool saving = false, processing = false;
   String? error;
 
-  void pickPhoto() {
+  Future<void> editSlot(int index) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final choice = await _chooseShowcaseSlot(
+      context,
+      widget,
+      index,
+      slots[index],
+    );
+    if (!mounted || choice == null) return;
+    if (choice['type'] == 'image') {
+      pickPhoto(index);
+      return;
+    }
+    setState(() {
+      slots[index] = choice['type'] == 'remove' ? null : choice;
+      error = null;
+    });
+  }
+
+  void pickPhoto([int? index]) {
     final picker = web.HTMLInputElement()
       ..type = 'file'
       ..accept = 'image/jpeg,image/png,image/webp';
@@ -127,8 +157,15 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         error = null;
       });
       try {
-        final result = await _thumbnail(file);
-        if (mounted) setState(() => photo = result);
+        final result = await _preparePhoto(file, showcase: index != null);
+        if (!mounted) return;
+        setState(() {
+          if (index == null) {
+            photo = result;
+          } else {
+            slots[index] = {'type': 'image', 'url': result};
+          }
+        });
       } catch (_) {
         if (mounted)
           setState(
@@ -168,6 +205,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         'bio': bio.trim(),
         if (ai) 'tag': tag.trim(),
         if (ai) 'tag2': tag2.trim(),
+        if (ai) 'showcase': slots,
         if (photo != original) 'avatar': photo,
       });
       if (mounted) Navigator.pop(context);
@@ -277,10 +315,10 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                     children: [
                       Press(
                         child: GestureDetector(
-                          onTap: busy ? null : pickPhoto,
+                          onTap: busy || ai ? null : pickPhoto,
                           child: Semantics(
-                            button: true,
-                            label: tr('Change photo', '更换头像'),
+                            button: !ai,
+                            label: ai ? null : tr('Change photo', '更换头像'),
                             child: Stack(
                               clipBehavior: Clip.none,
                               children: [
@@ -302,6 +340,19 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                         },
                                         0,
                                         introduction: tr("Introduction", "自介"),
+                                        slot: (index) => _ShowcaseSlot(
+                                          entry: slots[index],
+                                          owner: widget.profile,
+                                          friendPortrait: widget.friendPortrait,
+                                          editing: true,
+                                          label: tr(
+                                            'Edit showcase slot ${index + 1}',
+                                            '编辑橱窗第${index + 1}格',
+                                          ),
+                                          onTap: busy
+                                              ? null
+                                              : () => editSlot(index),
+                                        ),
                                       ),
                                     ),
                                   )
@@ -317,26 +368,29 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                   right: -4,
                                   top: ai ? -3 : null,
                                   bottom: ai ? null : -3,
-                                  child: Container(
-                                    width: 34,
-                                    height: 34,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: ink,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 3,
+                                  child: GestureDetector(
+                                    onTap: busy ? null : () => pickPhoto(),
+                                    child: Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: ink,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 3,
+                                        ),
                                       ),
+                                      child: processing
+                                          ? const CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            )
+                                          : const Icon(
+                                              Icons.camera_alt_outlined,
+                                              color: Colors.white,
+                                              size: 17,
+                                            ),
                                     ),
-                                    child: processing
-                                        ? const CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          )
-                                        : const Icon(
-                                            Icons.camera_alt_outlined,
-                                            color: Colors.white,
-                                            size: 17,
-                                          ),
                                   ),
                                 ),
                               ],

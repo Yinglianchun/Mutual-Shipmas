@@ -72,10 +72,13 @@ class VisitingCard extends StatelessWidget {
   final Obj person;
   final double distance;
   final String introduction;
+  final Widget Function(int index) slot;
+
   const VisitingCard(
     this.person,
     this.distance, {
     required this.introduction,
+    required this.slot,
     super.key,
   });
 
@@ -268,21 +271,11 @@ class VisitingCard extends StatelessWidget {
             ),
             for (int n = 0; n < 3; n++)
               Positioned(
-                left: 15 + 37.5 * n,
-                top: 169,
-                child: Container(
-                  width: 31,
-                  height: 31,
-                  decoration: BoxDecoration(
-                    color: Color.fromARGB(
-                      255,
-                      212 - 9 * n,
-                      212 - 9 * n,
-                      212 - 9 * n,
-                    ),
-                    borderRadius: BorderRadius.circular(3.44),
-                  ),
-                ),
+                left: 11.5 + 38 * n,
+                top: 165,
+                width: 38,
+                height: 40,
+                child: slot(n),
               ),
             if ((person['tag2'] ?? '').isNotEmpty)
               Positioned(
@@ -407,6 +400,8 @@ extension PlazaView on _HomeState {
                                       p,
                                       a,
                                       introduction: tr("Introduction", "自介"),
+                                      slot: (n) =>
+                                          showcaseSlot(p, n, active: a < .01),
                                     ),
                                   ),
                                 ),

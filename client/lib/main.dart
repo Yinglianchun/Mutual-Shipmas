@@ -18,6 +18,7 @@ part 'profile.dart';
 part 'edit_profile.dart';
 part 'motion.dart';
 part 'plaza.dart';
+part 'showcase.dart';
 
 const ink = Color(0xff282828),
     paper = Color(0xfff5f5f5),
@@ -26,7 +27,7 @@ typedef Obj = Map<String, dynamic>;
 void main() => runApp(
   MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'Plaza',
+    title: 'Mutual',
     theme: ThemeData(
       fontFamily: 'DM',
       fontFamilyFallback: const ['NotoSC'],
@@ -47,7 +48,7 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  String id = 'haven', peer = 'rue', page = 'plaza';
+  String id = 'haven', peer = 'rue', page = 'inbox';
   Obj? data;
   Timer? timer;
   bool busy = false;
@@ -193,6 +194,11 @@ class _HomeState extends State<Home> {
       backgroundColor: Colors.white,
       builder: (ctx) => _ProfileEditor(
         profile: person(key),
+        friends: [
+          for (final friend in data!['managedFriends']?[key] ?? const [])
+            person(friend),
+        ],
+        friendPortrait: (key) => portrait('$key/ai', size: 31),
         color: portraitColor(key, ai),
         ai: ai,
         tr: tr,
@@ -363,7 +369,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     if (data == null)
       return Scaffold(
-        body: Center(child: button(tr('Open Plaza', '打开广场'), () => load())),
+        body: Center(child: button(tr('Retry', '重试'), () => load())),
       );
     final active =
         {
@@ -1055,7 +1061,7 @@ class _HomeState extends State<Home> {
           ))
             ListTile(
               title: Text(p['human']),
-              onTap: () => load(asId: p['id'], dest: 'plaza'),
+              onTap: () => load(asId: p['id'], dest: 'inbox'),
             ),
         ],
       ),

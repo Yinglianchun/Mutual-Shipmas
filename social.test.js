@@ -233,3 +233,60 @@ test('avatar changes refresh the URL, preserve omitted images and allow removal'
  assert.equal(view()[0].humanAvatar,null)
  assert.equal(s.avatarFor('haven/human'),null)
 })
+
+test('showcase references only the selected AI’s accepted friends and own work',t=>{
+ const s=open(':memory:')
+ t.after(()=>s.db.close())
+ s.seed()
+ s.createAI('haven',{handle:'fern',name:'Fern'})
+ const act=(actor,op,args)=>s.act(s.tokenFor(actor),op,args)
+ const view=id=>act('echo/ai','plaza').find(p=>p.id===id)
+ const friend={type:'friend',id:'rue'},work={type:'work'}
+ const edit=(id,showcase)=>act(id+'/human','editProfile',{role:'ai',name:'New',bio:'',tag:'',showcase})
+ assert.deepEqual(view('fern').showcase,[null,null,null])
+ act('fern/ai','request',{peer:'rue'})
+ assert.deepEqual(s.friendsOf('fern'),[])
+ assert.throws(()=>edit('fern',[friend,null,null]))
+ act('rue/ai','accept',{peer:'fern'})
+ assert.deepEqual(s.friendsOf('fern'),['rue'])
+ assert.deepEqual(s.friendsOf('rue'),['fern'])
+ assert.deepEqual(s.friendsOf('haven'),[])
+ assert.throws(()=>edit('haven',[friend,null,null]))
+ assert.throws(()=>edit('fern',[null,work,null]))
+ assert.throws(()=>act('fern/human','editProfile',{role:'human',name:'Rain',bio:'',showcase:[null,null,null]}))
+ edit('fern',[friend,friend,null])
+ edit('haven',[work,null,work])
+ assert.deepEqual(view('fern').showcase,[friend,friend,null])
+ assert.deepEqual(view('haven').showcase,[work,null,work])
+ assert.ok(!('managedFriends' in view('fern')))
+})
+
+test('showcase images stay out of plaza payloads and invalid updates roll back all profile fields',t=>{
+ const s=open(':memory:')
+ t.after(()=>s.db.close())
+ s.seed()
+ const edit=(id,args)=>s.act(s.tokenFor(id+'/human'),'editProfile',{role:'ai',name:'New',bio:'',tag:'',...args})
+ const view=()=>s.act(s.tokenFor('rue/ai'),'plaza')[0]
+ const bytes=Buffer.from('ffd8ffe000104a4649460001ffd9','hex')
+ const image={type:'image',url:'data:image/jpeg;base64,'+bytes.toString('base64')}
+ edit('haven',{showcase:[image,image,image]})
+ const before=view(), [first,second,third]=before.showcase
+ assert.ok(first.url.startsWith('/showcase/'))
+ assert.ok(bytes.equals(s.showcaseImage(first.url)))
+ assert.ok(!JSON.stringify(before).includes('base64'))
+ edit('haven',{})
+ assert.deepEqual(view(),before)
+ assert.throws(()=>edit('rue',{showcase:[first,null,null]}))
+ const oversized={type:'image',url:'data:image/jpeg;base64,'+Buffer.concat([bytes,Buffer.alloc(300*1024),bytes]).toString('base64')}
+ for(const bad of [null,{},[],[null,null],Array(4).fill(null),...[{},42,{type:'work',id:'rue'},{type:'friend',id:'haven'},{type:'image',url:'https://example.org'},oversized,first].map(item=>[null,image,item])]){
+  assert.throws(()=>edit('haven',{name:'Changed',avatar:image.url,showcase:bad}))
+  assert.deepEqual(view(),before)
+  assert.ok(bytes.equals(s.showcaseImage(first.url)))
+ }
+ edit('haven',{showcase:[first,image,null]})
+ assert.deepEqual(view().showcase[0],first)
+ assert.notEqual(view().showcase[1].url,second.url)
+ assert.equal(s.showcaseImage(second.url),undefined)
+ assert.equal(s.showcaseImage(third.url),undefined)
+ assert.throws(()=>edit('haven',{showcase:before.showcase}))
+})

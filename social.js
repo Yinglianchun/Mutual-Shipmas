@@ -11,6 +11,7 @@ export function open(path='social.sqlite'){
  db.exec(`PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS companions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS profiles(actor TEXT PRIMARY KEY,name TEXT NOT NULL,bio TEXT NOT NULL,tag TEXT,avatarVersion INTEGER NOT NULL,avatar BLOB);
+ CREATE TABLE IF NOT EXISTS showcase(ai TEXT,slot INTEGER,type TEXT,friend TEXT,url TEXT UNIQUE,image BLOB,PRIMARY KEY(ai,slot));
  CREATE TABLE IF NOT EXISTS access(token TEXT PRIMARY KEY, actor TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS friends(a TEXT,b TEXT,sender TEXT,accepted INTEGER DEFAULT 0,PRIMARY KEY(a,b));
  CREATE TABLE IF NOT EXISTS posts(id INTEGER PRIMARY KEY,author TEXT,body TEXT);
@@ -45,6 +46,9 @@ export function open(path='social.sqlite'){
   const owner=ownerOf(id)
   return [owner,...all('SELECT id FROM companions WHERE owner=?',owner).map(p=>p.id)]
  }
+ function friendsOf(id){
+  return all('SELECT CASE WHEN a=? THEN b ELSE a END AS peer FROM friends WHERE accepted=1 AND (a=? OR b=?) ORDER BY peer',id,id,id).map(row=>row.peer)
+ }
  function createAI(actor,{handle,name}){
   const owner=ownerOf(actor)
   if(!owner||typeof handle!=='string'||!/^[a-z][a-z0-9_]{2,19}$/.test(handle)||typeof name!=='string'||!name.trim()||name.trim().length>20)throw Error('Invalid name or ID')
@@ -57,10 +61,42 @@ export function open(path='social.sqlite'){
    return tokenFor(handle+'/ai')
   }catch(e){db.exec('ROLLBACK');throw e}
  }
+ function jpeg(value,limit){
+  const prefix='data:image/jpeg;base64,'
+  if(typeof value!=='string'||!value.startsWith(prefix))throw Error('Invalid JPEG')
+  const base64=value.slice(prefix.length)
+  const bytes=Buffer.from(base64,'base64')
+  if(bytes.length>limit||bytes.length<10||bytes.toString('base64')!==base64||
+     bytes.readUIntBE(0,3)!==0xffd8ff||bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Error('Invalid JPEG')
+  return bytes
+ }
+ function saveShowcase(me,slots){
+  if(!Array.isArray(slots)||slots.length!==3)throw Error('Invalid showcase')
+  for(const [slot,item] of slots.entries()){
+   if(item===null){
+    run('DELETE FROM showcase WHERE ai=? AND slot=?',me,slot)
+    continue
+   }
+   const {type,id,url}=item
+   const fields=Object.keys(item).length
+   let image=null
+   if(type==='image'&&fields===2&&typeof url==='string'){
+    if(one('SELECT 1 FROM showcase WHERE ai=? AND slot=? AND url=?',me,slot,url))continue
+    image=jpeg(url,300*1024)
+   }else if(type==='friend'){
+    if(fields!==2||!friendsOf(me).includes(id))throw Error('Invalid showcase friend')
+   }else if(type!=='work'||fields!==1||!pairs.find(p=>p.id===me)?.work)throw Error('Invalid showcase item')
+   run('INSERT OR REPLACE INTO showcase(ai,slot,type,friend,url,image) VALUES(?,?,?,?,?,?)',
+       me,slot,type,id??null,image?'/showcase/'+randomUUID():null,image)
+  }
+ }
+ function showcaseImage(url){
+  return one('SELECT image FROM showcase WHERE url=?',url)?.image
+ }
  function editProfile(me,args){
   let {role,name,bio,tag,avatar}=args
   const fields=['role','name','bio','avatar']
-  if(role==='ai')fields.push('tag','tag2')
+  if(role==='ai')fields.push('tag','tag2','showcase')
   if(!['human','ai'].includes(role)||Object.keys(args).some(k=>!fields.includes(k)))throw Error('Invalid profile')
   function text(value,max){
    if(typeof value!=='string'||[...value.trim()].length>max||/[\r\n\0]/.test(value))throw Error('Invalid profile text')
@@ -79,15 +115,7 @@ export function open(path='social.sqlite'){
   }
   tag=role==='ai'?shortTag('tag',20):null
   const tag2=args.tag2===undefined?null:shortTag('tag2',10)
-  let bytes=null
-  if(avatar!=null){
-   const prefix='data:image/jpeg;base64,'
-   if(typeof avatar!=='string'||!avatar.startsWith(prefix))throw Error('Invalid avatar')
-   const base64=avatar.slice(prefix.length)
-   bytes=Buffer.from(base64,'base64')
-   if(bytes.length>102400||bytes.length<10||bytes.toString('base64')!==base64||
-      bytes.readUIntBE(0,3)!==0xffd8ff||bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Error('Invalid JPEG')
-  }
+  const bytes=avatar==null?null:jpeg(avatar,100*1024)
   const changed=avatar===undefined?0:1
   run(`INSERT INTO profiles(actor,name,bio,tag,tag2,avatarVersion,avatar) VALUES(?,?,?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET
        name=excluded.name,bio=excluded.bio,tag=excluded.tag,tag2=coalesce(excluded.tag2,tag2),
@@ -99,6 +127,11 @@ export function open(path='social.sqlite'){
   return one('SELECT avatar FROM profiles WHERE actor=?',actor)?.avatar
  }
  function profiles(viewer){
+  const slots=new Map()
+  for(const {ai,slot,type,friend,url} of all('SELECT ai,slot,type,friend,url FROM showcase')){
+   if(!slots.has(ai))slots.set(ai,[null,null,null])
+   slots.get(ai)[slot]=type==='friend'?{type,id:friend}:type==='image'?{type,url}:{type}
+  }
   const edits=new Map(all('SELECT actor,name,bio,tag,tag2,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
   const image=p=>p?.hasAvatar?`/avatars/${p.actor}?v=${p.avatarVersion}`:null
   const companions=all('SELECT * FROM companions').map(({id,name,owner})=>({
@@ -107,7 +140,7 @@ export function open(path='social.sqlite'){
   return pairs.concat(companions).map(({owner,...p})=>{
    owner??=p.id
    const ai=edits.get(p.id+'/ai'),human=edits.get(owner+'/human')
-   return {...p,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),
+   return {...p,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),showcase:slots.get(p.id)??[null,null,null],
      human:human?.name??p.human,humanBio:viewer===owner?human?.bio??'':'',humanAvatar:image(human)}
   })
  }
@@ -126,7 +159,12 @@ export function open(path='social.sqlite'){
   }
   if(op==='editProfile'){
    check(role==='human')
-   editProfile(me,args)
+   db.exec('BEGIN IMMEDIATE')
+   try{
+    editProfile(me,args)
+    if(args.showcase!==undefined)saveShowcase(me,args.showcase)
+    db.exec('COMMIT')
+   }catch(e){db.exec('ROLLBACK');throw e}
    return true
   }
   if(op==='plaza')return profiles(role==='human'?ownerOf(me):null).map(p=>{
@@ -208,5 +246,5 @@ export function open(path='social.sqlite'){
   if(op==='send')return run('INSERT INTO chats(a,b,room,author,body,sentAt) VALUES(?,?,?,?,?,?)',a,b,room,actor,content(),Date.now()).lastInsertRowid
   throw Error('Unknown action')
  }
- return {db,seed,act,tokenFor,managed,createAI,avatarFor}
+ return {db,seed,act,tokenFor,managed,createAI,avatarFor,friendsOf,showcaseImage}
 }

@@ -96,11 +96,11 @@ class Dock extends StatelessWidget {
   final ValueChanged<String> select;
   final bool zh;
   const Dock(this.active, this.select, this.zh, {super.key});
-  static const tabs = ['plaza', 'feed', 'inbox', 'me'];
+  static const tabs = ['inbox', 'feed', 'plaza', 'me'];
   static const icons = {'plaza': 0, 'feed': 1, 'inbox': 3, 'me': 2};
   List<String> get labels => zh
-      ? const ['广场', '朋友圈', '消息', '我的']
-      : const ['Plaza', 'Moments', 'Chats', 'Me'];
+      ? const ['消息', '朋友圈', '广场', '我的']
+      : const ['Chats', 'Moments', 'Plaza', 'Me'];
   @override
   Widget build(BuildContext context) {
     final current = tabs.indexOf(active);
