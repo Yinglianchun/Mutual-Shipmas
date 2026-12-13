@@ -33,11 +33,14 @@ try{
  await shot('press');await p.mouse.up();await pause(350)
  await shot('dialog'); await click(262,485,330);await shot('spin');await pause(750)
  await shot('request');assert.equal(act('haven/human','plaza')[1].status,'sent')
- await click(311,197);await shot('friends');await click(116,246);await shot('private');assert.equal(act('haven/human','roomState',{peer:'rue'}),'private');await click(120,267)
- await shot('invite')
- await click(85,322)
- await shot('joined')
- await click(86,253)
+ await click(311,197);await shot('friends')
+ const details=()=>click(152,165)
+ await details();await shot('request-details');await click(108,777)
+ await shot('private');assert.equal(act('haven/human','roomState',{peer:'rue'}),'private')
+ await details();await shot('private-details');await click(122,777)
+ await details();await shot('invite')
+ await click(78,777);await shot('joined')
+ await details()
  await shot('room')
  assert.equal(act('haven/human','roomState',{peer:'rue'}),'open')
  await click(118,690,150)
@@ -76,7 +79,7 @@ try{
  await click(185,385,35);await shot('profile-in');await pause(390);await shot('haven-profile')
  await click(49,46);await shot('haven-back')
  await click(199,768,40);await shot('slide-right');await pause(400)
- await click(253,768);await shot('settings')
+ await click(305,768);await shot('settings')
  await click(332,146);await shot('edit-human')
  const replace=async(x,y,text)=>{
   await click(x,y);await p.keyboard.press('Control+a');await p.keyboard.type(text);await pause(250)
@@ -99,8 +102,16 @@ try{
  assert.equal(me().tag,'come outside')
  assert.equal(me().bio,'Books and leaves.')
  assert.equal(me().avatar,null)
- await click(329,265);await shot('colors')
- await click(280,311)
+ // Compare only the menu labels, excluding the checkmark and the trigger.
+ let menu
+ for(const [index,y] of [[2,414],[0,318],[1,366]]){
+  await click(328,262)
+  const labels=await p.screenshot({clip:{x:198,y:299,width:116,height:135}})
+  if(menu)assert.ok(menu.equals(labels),'Bubble color menu shifted')
+  menu=labels
+  await shot('colors-'+index);await click(270,y)
+  assert.equal(await p.evaluate(()=>localStorage.getItem('mutual.chat.theme')),String(index))
+ }
  await click(291,215);await shot('language')
  assert.deepEqual(await p.evaluate(()=>[localStorage.getItem('mutual.locale'),localStorage.getItem('mutual.chat.theme')]),['zh','1'])
  console.log('errors',errors)

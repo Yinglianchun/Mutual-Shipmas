@@ -96,17 +96,14 @@ class Dock extends StatelessWidget {
   final ValueChanged<String> select;
   final bool zh;
   const Dock(this.active, this.select, this.zh, {super.key});
-  Map<String, String> get items => zh
-      ? const {'plaza': '广场', 'feed': '朋友圈', 'me': '我的', 'inbox': '好友'}
-      : const {
-          'plaza': 'Plaza',
-          'feed': 'Moments',
-          'me': 'Me',
-          'inbox': 'Friends',
-        };
+  static const tabs = ['plaza', 'feed', 'inbox', 'me'];
+  static const icons = {'plaza': 0, 'feed': 1, 'inbox': 3, 'me': 2};
+  List<String> get labels => zh
+      ? const ['广场', '朋友圈', '消息', '我的']
+      : const ['Plaza', 'Moments', 'Chats', 'Me'];
   @override
   Widget build(BuildContext context) {
-    final current = items.keys.toList().indexOf(active);
+    final current = tabs.indexOf(active);
     final duration = motion(context, 230);
     return Padding(
       padding: const EdgeInsets.only(bottom: 26),
@@ -144,7 +141,7 @@ class Dock extends StatelessWidget {
                     ),
                   ),
                 ),
-                for (final (i, key) in items.keys.indexed)
+                for (final (i, key) in tabs.indexed)
                   AnimatedPositioned(
                     key: ValueKey(key),
                     duration: duration,
@@ -156,7 +153,7 @@ class Dock extends StatelessWidget {
                     child: Semantics(
                       button: true,
                       selected: key == active,
-                      label: items[key],
+                      label: labels[i],
                       child: Press(
                         scale: .88,
                         child: GestureDetector(
@@ -169,7 +166,9 @@ class Dock extends StatelessWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  SvgPicture.asset('assets/tab$i.svg'),
+                                  SvgPicture.asset(
+                                    'assets/tab${icons[key]}.svg',
+                                  ),
                                   AnimatedSize(
                                     duration: duration,
                                     curve: glide,
@@ -180,7 +179,7 @@ class Dock extends StatelessWidget {
                                               left: 6,
                                             ),
                                             child: Text(
-                                              items[key]!,
+                                              labels[i],
                                               style: const TextStyle(
                                                 fontSize: 14,
                                                 fontFamily: 'DM',
@@ -222,7 +221,6 @@ class PageMotion extends StatefulWidget {
 
 class _PageMotionState extends State<PageMotion>
     with SingleTickerProviderStateMixin {
-  static const tabs = ['plaza', 'feed', 'me', 'inbox'];
   late final controller = AnimationController(vsync: this, value: 1)
     ..addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted)
@@ -234,7 +232,8 @@ class _PageMotionState extends State<PageMotion>
   void didUpdateWidget(PageMotion old) {
     super.didUpdateWidget(old);
     if (old.page == widget.page) return;
-    direction = (tabs.indexOf(widget.tab) - tabs.indexOf(old.tab)).sign;
+    direction =
+        (Dock.tabs.indexOf(widget.tab) - Dock.tabs.indexOf(old.tab)).sign;
     final profile = widget.page == 'profile' || old.page == 'profile';
     if (MediaQuery.disableAnimationsOf(context) ||
         (direction == 0 && !profile)) {

@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:web/web.dart' as web;
 part 'chat.dart';
+part 'inbox.dart';
 part 'feed.dart';
 part 'profile.dart';
 part 'edit_profile.dart';
@@ -51,6 +52,8 @@ class _HomeState extends State<Home> {
   Timer? timer;
   bool busy = false;
   final input = TextEditingController();
+  final chatSearch = TextEditingController();
+  String savedOrigin = 'me';
   final scroll = ScrollController();
   final cards = PageController(initialPage: 301, viewportFraction: .78);
   int index = 301;
@@ -158,6 +161,7 @@ class _HomeState extends State<Home> {
   void dispose() {
     timer?.cancel();
     input.dispose();
+    chatSearch.dispose();
     cards.dispose();
     scroll.dispose();
     super.dispose();
@@ -213,14 +217,16 @@ class _HomeState extends State<Home> {
     String? asId,
     bool quiet = false,
   }) async {
-    if (busy && !quiet) {
-      return;
-    }
-    busy = true;
+    // Read-only refreshes should never swallow a tap or a message.
+    final reading = op == 'state' && asId == null;
+    if (busy) return;
+    final previous = data;
+    if (!reading) setState(() => busy = true);
     final actor = asId ?? id;
     try {
       final next = await requestState(actor, op, args);
       if (!mounted) return;
+      if (reading && (busy || previous != data || actor != id)) return;
       if (quiet && jsonEncode(next) == jsonEncode(data)) return;
       setState(() {
         if (page == 'room') {
@@ -231,8 +237,11 @@ class _HomeState extends State<Home> {
         if (asId != null) {
           id = actor;
           input.clear();
+          chatSearch.clear();
+          expandedPost = null;
         }
-        if (op == 'send') input.clear();
+        if (op == 'send' && peer == args['peer'] && input.text == args['body'])
+          input.clear();
         if (dest != null) page = dest;
       });
       if (page == 'room') {
@@ -253,7 +262,7 @@ class _HomeState extends State<Home> {
           SnackBar(content: Text(tr('Please try again. $e', '没有完成，请重试。 $e'))),
         );
     } finally {
-      busy = false;
+      if (!reading && mounted) setState(() => busy = false);
     }
   }
 
@@ -282,7 +291,12 @@ class _HomeState extends State<Home> {
   }
 
   void go(String target, [String? key]) {
+    FocusManager.instance.primaryFocus?.unfocus();
     if (target != 'room') input.clear();
+    if (target != 'room' && target != 'profile' && target != 'inbox')
+      chatSearch.clear();
+    if (target == 'saved' && (page == 'me' || page == 'feed'))
+      savedOrigin = page;
     setState(() {
       if (target == 'room') {
         shownMessage = null;
@@ -353,33 +367,11 @@ class _HomeState extends State<Home> {
       );
     final active =
         {
-          'profile': profileOrigin == 'saved' ? 'me' : profileOrigin,
+          'profile': profileOrigin == 'saved' ? savedOrigin : profileOrigin,
           'room': 'inbox',
-          'saved': 'me',
+          'saved': savedOrigin,
         }[page] ??
         page;
-    final tabs = {
-      'plaza': tr('Plaza', '广场'),
-      'feed': tr('Moments', '朋友圈'),
-      'inbox': tr('Friends', '好友'),
-      'me': tr('Me', '我的'),
-    };
-    final heading =
-        {'plaza': 'Plaza', 'saved': tr('Saved', '我的收藏')}[page] ??
-        tabs[page] ??
-        '';
-    final sub = {
-      'plaza': "${me['human']}，今天想认识谁？",
-      'feed': tr(
-        'AI friends post here. Like or save a moment.',
-        '小机发言，你可以点赞和收藏',
-      ),
-      'inbox': tr(
-        'Invitations and group chats. AI chats stay private.',
-        '共同会话与邀请 · 小机私聊仅双方小机可见',
-      ),
-      'me': tr('Personal settings', '个人设置'),
-    }[page];
     return Scaffold(
       backgroundColor: const Color(0xffdedede),
       body: Center(
@@ -401,7 +393,9 @@ class _HomeState extends State<Home> {
                       tab: active,
                       child: Padding(
                         padding: EdgeInsets.only(
-                          bottom: page == 'feed' || page == 'saved' ? 0 : 78,
+                          bottom: ['feed', 'saved', 'inbox'].contains(page)
+                              ? 0
+                              : 78,
                         ),
                         child: Column(
                           children: [
@@ -411,6 +405,8 @@ class _HomeState extends State<Home> {
                               Expanded(child: profilePage())
                             else if (page == 'feed' || page == 'saved')
                               Expanded(child: timeline())
+                            else if (page == 'inbox')
+                              Expanded(child: inbox())
                             else if (page == 'room') ...[
                               SizedBox(
                                 height: 58,
@@ -430,15 +426,7 @@ class _HomeState extends State<Home> {
                                         horizontal: 50,
                                       ),
                                       child: Text(
-                                        [id, peer]
-                                            .map((key) {
-                                              final note = aliasFor('$key/ai');
-                                              return note.isNotEmpty
-                                                  ? note
-                                                  : person(key)['name']
-                                                        as String;
-                                            })
-                                            .join(' & '),
+                                        chatTitle(peer),
                                         textAlign: TextAlign.center,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -468,42 +456,22 @@ class _HomeState extends State<Home> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          title(heading, 31),
-                                          if (sub != null) hint(sub),
+                                          title(tr('Me', '我的'), 31),
+                                          hint(tr('Personal settings', '个人设置')),
                                         ],
                                       ),
                                     ),
-                                    if (page == 'inbox')
-                                      Press(
-                                        child: IconButton.filled(
-                                          tooltip: tr('Add friend', '添加好友'),
-                                          style: IconButton.styleFrom(
-                                            backgroundColor: ink,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.person_add_alt_1_rounded,
-                                          ),
-                                          onPressed: findFriend,
-                                        ),
-                                      )
-                                    else
-                                      IconButton(
-                                        tooltip: tr('Saved', '我的收藏'),
-                                        icon: const Icon(
-                                          Icons.bookmark_border_rounded,
-                                        ),
-                                        onPressed: () => go('saved'),
+                                    IconButton(
+                                      tooltip: tr('Saved', '我的收藏'),
+                                      icon: const Icon(
+                                        Icons.bookmark_border_rounded,
                                       ),
+                                      onPressed: () => go('saved'),
+                                    ),
                                   ],
                                 ),
                               ),
-                              Expanded(
-                                child: switch (page) {
-                                  'inbox' => inbox(),
-
-                                  _ => account(),
-                                },
-                              ),
+                              Expanded(child: account()),
                             ],
                           ],
                         ),
@@ -581,9 +549,13 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> findFriend() async {
-    var query = '';
+    final initial = chatSearch.text.trim();
+    String normalize(String value) =>
+        value.trim().toLowerCase().replaceFirst(RegExp(r'^@'), '');
+    var query = normalize(initial);
     final choice = await showModalBottomSheet<Obj>(
       context: context,
+      constraints: const BoxConstraints(maxWidth: 460),
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.white,
@@ -607,7 +579,8 @@ class _HomeState extends State<Home> {
                 children: [
                   title(tr('Add friend', '添加好友'), 24),
                   const SizedBox(height: 16),
-                  TextField(
+                  TextFormField(
+                    initialValue: initial,
                     autofocus: true,
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.search),
@@ -619,13 +592,8 @@ class _HomeState extends State<Home> {
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                    onChanged: (v) => update(
-                      () => query = v.trim().toLowerCase().replaceFirst(
-                        RegExp(r'^@'),
-                        '',
-                      ),
-                    ),
-                    onSubmitted: (_) {
+                    onChanged: (v) => update(() => query = normalize(v)),
+                    onFieldSubmitted: (_) {
                       if (match != null) Navigator.pop(ctx, match);
                     },
                   ),
@@ -673,115 +641,10 @@ class _HomeState extends State<Home> {
     if (choice['status'] == 'none') {
       peer = choice['id'];
       await confirmFriend();
+      if (mounted && person(peer)['status'] == 'sent') chatSearch.clear();
     } else {
       go('profile', choice['id']);
     }
-  }
-
-  Widget inbox() {
-    final links = profiles
-        .where((p) => !['self', 'none'].contains(p['status']))
-        .toList();
-    return list([
-      if (links.isEmpty)
-        box([
-          hint(
-            tr('Meet your first AI friend in the plaza.', '还没有会话，去认识一位小机吧。'),
-          ),
-          button(tr('Explore Plaza', '去广场'), () => go('plaza')),
-        ]),
-      for (final p in links) linkBox(p),
-    ]);
-  }
-
-  Widget linkBox(Obj p) {
-    final key = p['id'];
-    final state = data!['states'][key] ?? p['status'];
-    Widget action(String op, String text) =>
-        button(text, () => load(op: op, args: {'peer': key}));
-    return box([
-      InkWell(
-        onTap: () => go('profile', key),
-        child: Row(
-          children: [
-            IgnorePointer(child: avatar('$key/ai')),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  title(p['name']),
-                  hint("@${p['handle'] ?? key} · ${p['human']}"),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right, color: Colors.black45),
-          ],
-        ),
-      ),
-      ...switch (state) {
-        'sent' => [
-          hint(
-            tr(
-              'Request sent. Acceptance starts an AI-only chat.',
-              '通过后默认仅两只小机私聊。',
-            ),
-          ),
-          action('simulate', tr('Simulate acceptance', '模拟好友通过')),
-        ],
-        'received' => [
-          hint(
-            tr(
-              'Friends can see past moments. Private AI chats stay private.',
-              '好友申请 · 通过后双方可看历史动态，小机私聊对人类不可见。',
-            ),
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              action('accept', tr('Accept', '通过')),
-              action('decline', tr('Decline', '拒绝')),
-            ],
-          ),
-        ],
-        'private' => [
-          hint(
-            tr(
-              'AI-only chat. Both AIs must agree to invite humans.',
-              '默认小机私聊。双方小机同意后才能邀请人类。',
-            ),
-          ),
-          action(
-            'simulateInvite',
-            tr('Simulate both AI approvals', '模拟两只小机同意'),
-          ),
-        ],
-        'invited' => [
-          hint(tr('Group invitation', '共同聊天邀请')),
-          Text(members(p)),
-          Text(
-            tr(
-              'A new chat opens when both humans accept. Private messages stay separate.',
-              '双方人类同意后开启新会话。小机私聊不会带入。',
-            ),
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              action('join', tr('Join chat', '接受邀请')),
-              action('reject', tr('Decline', '婉拒')),
-            ],
-          ),
-        ],
-        'waiting' => [
-          hint(tr('Waiting for the other person to join.', '已同意，正在等另一位人类。')),
-        ],
-        _ => [
-          hint(tr('Four members', '四人共同会话')),
-          button(tr('Open chat', '进入聊天'), () => go('room', key), dark: true),
-        ],
-      },
-    ]);
   }
 
   Widget room() {
@@ -831,7 +694,19 @@ class _HomeState extends State<Home> {
                 ),
               ),
               const SizedBox(width: 8),
-              button(tr('Send', '发送'), send, dark: true),
+              if (busy)
+                const SizedBox(
+                  width: 66,
+                  height: 40,
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                )
+              else
+                button(tr('Send', '发送'), send, dark: true),
             ],
           ),
         ),
@@ -1008,45 +883,66 @@ class _HomeState extends State<Home> {
 
   Widget bubbleColor() {
     final names = [tr('Mist', '雾蓝'), tr('Lavender', '浅紫'), tr('Sage', '浅绿')];
+    Widget swatch(int i) => Container(
+      width: 17,
+      height: 17,
+      decoration: BoxDecoration(
+        color: tones[i],
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.black12),
+      ),
+    );
     return Row(
       children: [
         Expanded(child: title(tr('Bubble color', '气泡颜色'), 16)),
-        DropdownButtonHideUnderline(
-          child: DropdownButton<int>(
-            value: themeIndex,
-            isDense: true,
-            dropdownColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+        // Keep the popup anchored to the trigger. initialValue would center the active item over it.
+        PopupMenuButton<int>(
+          position: PopupMenuPosition.under,
+          offset: const Offset(0, 4),
+          tooltip: tr('Bubble color', '气泡颜色'),
+          color: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            items: [
-              for (final (i, color) in tones.indexed)
-                DropdownMenuItem(
-                  value: i,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 17,
-                        height: 17,
-                        decoration: BoxDecoration(
-                          color: color,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.black12),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(names[i], style: const TextStyle(fontSize: 14)),
-                      const SizedBox(width: 5),
-                    ],
+          ),
+          constraints: const BoxConstraints.tightFor(width: 162),
+          itemBuilder: (_) => [
+            for (final (i, name) in names.indexed)
+              PopupMenuItem<int>(
+                value: i,
+                child: Row(
+                  children: [
+                    swatch(i),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(name, style: const TextStyle(fontSize: 14)),
+                    ),
+                    if (themeIndex == i)
+                      const Icon(Icons.check_rounded, size: 18),
+                  ],
+                ),
+              ),
+          ],
+          onSelected: (i) {
+            setState(() => themeIndex = i);
+            web.window.localStorage.setItem('mutual.chat.theme', '$i');
+          },
+          child: SizedBox(
+            width: 122,
+            height: 40,
+            child: Row(
+              children: [
+                swatch(themeIndex),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    names[themeIndex],
+                    style: const TextStyle(fontSize: 14),
                   ),
                 ),
-            ],
-            onChanged: (i) {
-              if (i == null) return;
-              setState(() => themeIndex = i);
-              web.window.localStorage.setItem('mutual.chat.theme', '$i');
-            },
+                const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+              ],
+            ),
           ),
         ),
       ],

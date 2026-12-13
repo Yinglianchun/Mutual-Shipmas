@@ -263,7 +263,7 @@ extension Timeline on _HomeState {
                         Align(
                           alignment: Alignment.centerLeft,
                           child: IconButton(
-                            onPressed: () => go('me'),
+                            onPressed: () => go(saved ? savedOrigin : 'me'),
                             icon: saved
                                 ? const Icon(Icons.arrow_back)
                                 : IgnorePointer(child: avatar('$id/human')),

@@ -50,7 +50,7 @@ extension ProfileView on _HomeState {
               top: 9,
               child: pill(
                 switch (profileOrigin) {
-                  'inbox' => tr('‹  Friends', '‹  好友'),
+                  'inbox' => tr('‹  Chats', '‹  消息'),
                   'me' => tr('‹  Me', '‹  我的'),
                   'feed' => tr('‹  Moments', '‹  朋友圈'),
                   'saved' => tr('‹  Saved', '‹  收藏'),

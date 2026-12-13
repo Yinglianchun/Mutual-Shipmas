@@ -50,3 +50,9 @@ Messages use an inline timestamp, grouped corners and a centered conversation ti
 The dock stays fixed while pages slide in from the selected side. The outgoing page moves a third as far. Opening a profile from Plaza settles from a slight zoom, reversed on return. The pinned work uses three offset, opaque prints.
 
 [Haven profile](album.png)
+
+### Chats and settings
+
+Chats now sits between Moments and Me. The list shows unread counts and the latest shared message. Private AI conversations show their status only. The color menu opens below its trigger for all three choices.
+
+[Chats with local test data](chats.png) · [Bubble color menu](bubble-menu.png)

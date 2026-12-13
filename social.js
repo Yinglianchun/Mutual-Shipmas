@@ -190,7 +190,9 @@ export function open(path='social.sqlite'){
   }
   if(op==='read'){
    check(Number.isSafeInteger(after)&&after>=0)
-   const rows=all('SELECT id,author,body,sentAt,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers FROM chats WHERE a=? AND b=? AND room=? AND id>? ORDER BY id LIMIT 100',a,b,room,after)
+   const human=role==='human'&&room==='shared'
+   const unread=human?', author!=? AND NOT EXISTS (SELECT 1 FROM seen WHERE message=chats.id AND actor=?) AS unread':''
+   const rows=all(`SELECT id,author,body,sentAt,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers${unread} FROM chats WHERE a=? AND b=? AND room=? AND id>? ORDER BY id LIMIT 100`,...(human?[actor,actor]:[]),a,b,room,after)
    if(role==='ai'&&room==='shared')for(const row of rows)if(row.author!==actor)run('INSERT OR IGNORE INTO seen VALUES(?,?)',row.id,actor)
    return rows
   }
