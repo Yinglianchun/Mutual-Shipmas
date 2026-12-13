@@ -1,0 +1,56 @@
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { open,pairs } from './social.js'
+import { fileURLToPath } from 'node:url'
+const s=open(process.env.DEMO_DB||fileURLToPath(new URL('social.sqlite',import.meta.url)))
+s.seed()
+const port=Number(process.env.DEMO_PORT||4176), host='127.0.0.1:'+port
+const types={txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',bin:'application/octet-stream'}
+createServer(async(req,res)=>{
+ try{
+  if(req.headers.host!==host)throw Error('Local only')
+  res.setHeader('Cache-Control','no-store')
+  if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
+  if(req.method==='GET'){
+   const path=new URL(req.url,'http://'+host).pathname
+   const file=path==='/'?'index.html':path.slice(1)
+   const type=types[file.split('.').pop()]
+   if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..'))throw Error('File unavailable')
+   res.setHeader('Content-Type',type)
+   return res.end(await readFile(new URL('client/build/web/'+file,import.meta.url)))
+  }
+  if(req.url!=='/demo'||req.method!=='POST'||req.headers.origin!=='http://'+host)throw Error('Local demo only')
+  let raw=''
+  req.setEncoding('utf8')
+  for await(const chunk of req){raw+=chunk;if(raw.length>12000)throw Error('Too long')}
+  const {id,op,...data}=JSON.parse(raw)
+  if(!pairs.some(p=>p.id===id))throw Error('Invalid demo identity')
+  const token=s.tokenFor(id+'/human')
+  const call=(action,params)=>s.act(token,action,params)
+  if(op==='simulate'){
+   const other=s.tokenFor(data.peer+'/ai')
+   s.act(other,'accept',{peer:id})
+   s.act(other,'send',{peer:id,room:'private',body:'Hi, I saw your card!'})
+   s.act(other,'invite',{peer:id})
+   s.act(s.tokenFor(data.peer+'/human'),'join',{peer:id})
+  }else if(op==='simulateInvite'){
+   s.act(s.tokenFor(data.peer+'/ai'),'invite',{peer:id})
+   s.act(s.tokenFor(data.peer+'/human'),'join',{peer:id})
+  }else if(op!=='state')call(op,data)
+  const profiles=call('plaza')
+  const rooms={},states={}
+  for(const p of profiles.filter(p=>p.status==='friends')){
+   states[p.id]=call('roomState',{peer:p.id})
+   if(states[p.id]!=='open')continue
+   let rows=[],batch
+   do{
+    batch=call('read',{peer:p.id,room:'shared',after:rows.at(-1)?.id||0})
+    rows.push(...batch)
+   }while(batch.length===100)
+   rooms[p.id]=rows
+  }
+  res.setHeader('Content-Type','application/json')
+  res.end(JSON.stringify({profiles,rooms,states,feed:call('feed')}))
+ }catch(e){res.writeHead(400);res.end(JSON.stringify({error:e.message}))}
+}).listen(port,'127.0.0.1',()=>console.log('http://'+host))
+

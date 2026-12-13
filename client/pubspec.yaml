@@ -1,0 +1,16 @@
+name: shipmas
+publish_to: none
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+flutter:
+  uses-material-design: true
+  assets:
+    - OFL.txt
+  fonts:
+    - family: NotoSC
+      fonts:
+        - asset: NotoSansSC.ttf

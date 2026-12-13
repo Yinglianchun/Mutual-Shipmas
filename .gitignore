@@ -1,0 +1,15 @@
+node_modules/
+*.sqlite*
+.env
+*.log
+
+client/.dart_tool/
+client/build/
+client/.flutter-plugins-dependencies
+/*.png
+/设计参考/
+/研究笔记/
+/组件与动效素材库/
+/AI社交原型/
+/先读我.md
+.env.*
