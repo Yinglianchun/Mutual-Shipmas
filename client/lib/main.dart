@@ -2,9 +2,11 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'dart:ui' show PointerDeviceKind;
 import 'dart:async';
 import 'dart:convert';
+import 'dart:js_interop';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, FilteringTextInputFormatter;
 import 'package:http/http.dart' as http;
 
 import 'package:flutter_svg/flutter_svg.dart';
@@ -12,6 +14,7 @@ import 'package:web/web.dart' as web;
 part 'chat.dart';
 part 'feed.dart';
 part 'profile.dart';
+part 'edit_profile.dart';
 part 'motion.dart';
 part 'plaza.dart';
 
@@ -145,6 +148,7 @@ class _HomeState extends State<Home> {
       markSeen();
       if (!busy &&
           requesting == null &&
+          ModalRoute.of(context)?.isCurrent == true &&
           ['room', 'feed', 'inbox', 'profile'].contains(page))
         load(quiet: true);
     });
@@ -163,6 +167,45 @@ class _HomeState extends State<Home> {
     if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
     markSeen();
   });
+  Future<Obj> requestState(String actor, String op, Obj args) async {
+    final response = await http
+        .post(
+          Uri.base.resolve('/demo'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'id': actor, 'op': op, ...args}),
+        )
+        .timeout(const Duration(seconds: 8));
+    final next = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) throw Exception(next['error']);
+    return next;
+  }
+
+  Future<void> editProfile(String key, {required bool ai}) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 460),
+      backgroundColor: Colors.white,
+      builder: (ctx) => _ProfileEditor(
+        profile: person(key),
+        color: portraitColor(key, ai),
+        ai: ai,
+        tr: tr,
+        save: (changes) async {
+          final next = await requestState(key, 'editProfile', changes);
+          if (!mounted) return;
+          if (key == id) {
+            setState(() => data = next);
+          } else {
+            // The other AI has a different feed and friendship state.
+            await load();
+          }
+        },
+      ),
+    );
+  }
+
   Future<void> load({
     String op = 'state',
     Obj args = const {},
@@ -176,15 +219,7 @@ class _HomeState extends State<Home> {
     busy = true;
     final actor = asId ?? id;
     try {
-      final response = await http
-          .post(
-            Uri.base.resolve('/demo'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'id': actor, 'op': op, ...args}),
-          )
-          .timeout(const Duration(seconds: 8));
-      final next = jsonDecode(utf8.decode(response.bodyBytes));
-      if (response.statusCode != 200) throw Exception(next['error']);
+      final next = await requestState(actor, op, args);
       if (!mounted) return;
       if (quiet && jsonEncode(next) == jsonEncode(data)) return;
       setState(() {
@@ -452,7 +487,13 @@ class _HomeState extends State<Home> {
                                         ),
                                       )
                                     else
-                                      IgnorePointer(child: avatar('$id/human')),
+                                      IconButton(
+                                        tooltip: tr('Saved', '我的收藏'),
+                                        icon: const Icon(
+                                          Icons.bookmark_border_rounded,
+                                        ),
+                                        onPressed: () => go('saved'),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -965,39 +1006,96 @@ class _HomeState extends State<Home> {
     );
   }
 
+  Widget bubbleColor() {
+    final names = [tr('Mist', '雾蓝'), tr('Lavender', '浅紫'), tr('Sage', '浅绿')];
+    return Row(
+      children: [
+        Expanded(child: title(tr('Bubble color', '气泡颜色'), 16)),
+        DropdownButtonHideUnderline(
+          child: DropdownButton<int>(
+            value: themeIndex,
+            isDense: true,
+            dropdownColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+            borderRadius: BorderRadius.circular(16),
+            items: [
+              for (final (i, color) in tones.indexed)
+                DropdownMenuItem(
+                  value: i,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 17,
+                        height: 17,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.black12),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(names[i], style: const TextStyle(fontSize: 14)),
+                      const SizedBox(width: 5),
+                    ],
+                  ),
+                ),
+            ],
+            onChanged: (i) {
+              if (i == null) return;
+              setState(() => themeIndex = i);
+              web.window.localStorage.setItem('mutual.chat.theme', '$i');
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget account() => list([
     box([
+      InkWell(
+        onTap: () => editProfile(id, ai: false),
+        borderRadius: BorderRadius.circular(14),
+        child: Row(
+          children: [
+            portrait('$id/human', size: 52),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  title(me['human'], 20),
+                  const SizedBox(height: 2),
+                  Text(
+                    (me['humanBio'] ?? '').isEmpty
+                        ? tr('Add a bio', '写一句话简介')
+                        : me['humanBio'],
+                    style: const TextStyle(fontSize: 14, color: Colors.black54),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              onPressed: () => editProfile(id, ai: false),
+              tooltip: tr('Edit my profile', '编辑我的资料'),
+              icon: const Icon(Icons.edit_outlined, size: 20),
+            ),
+          ],
+        ),
+      ),
+      const Divider(height: 1, color: grey),
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          title(tr('Language', '语言')),
+          title(tr('Language', '语言'), 16),
           button(zh ? 'English' : '简体中文', switchLanguage),
         ],
       ),
-      title(tr('Chat style', '聊天风格')),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          for (int i = 0; i < 3; i++)
-            Press(
-              child: IconButton(
-                tooltip: [
-                  tr('Mist', '雾蓝'),
-                  tr('Lavender', '浅紫'),
-                  tr('Sage', '浅绿'),
-                ][i],
-                style: IconButton.styleFrom(backgroundColor: tones[i]),
-                icon: Icon(
-                  i == themeIndex ? Icons.check : Icons.circle_outlined,
-                ),
-                onPressed: () => setState(() {
-                  themeIndex = i;
-                  web.window.localStorage.setItem('mutual.chat.theme', '$i');
-                }),
-              ),
-            ),
-        ],
-      ),
+      bubbleColor(),
     ]),
     box([
       Row(
@@ -1015,21 +1113,35 @@ class _HomeState extends State<Home> {
       for (final key in data!['managed'] ?? [id])
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: IgnorePointer(child: avatar('$key/ai')),
-          title: Text(person(key)['name']),
-          subtitle: Text("@${person(key)['handle'] ?? key}"),
-          trailing: key == id
-              ? const Icon(Icons.check_circle, color: ink)
-              : const Icon(Icons.circle_outlined, color: Colors.black38),
+          leading: portrait('$key/ai', size: 40),
+          title: Text(
+            person(key)['name'],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            "@${person(key)['handle'] ?? key}",
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                key == id ? Icons.check_circle : Icons.circle_outlined,
+                color: key == id ? ink : Colors.black26,
+                size: 20,
+              ),
+              IconButton(
+                tooltip: tr('Edit AI', '编辑小机'),
+                onPressed: () => editProfile(key, ai: true),
+                icon: const Icon(Icons.edit_outlined, size: 20),
+              ),
+            ],
+          ),
           onTap: () => load(asId: key, dest: 'me'),
         ),
-      Wrap(
-        spacing: 8,
-        children: [
-          button(tr('View card', '查看名片'), () => go('profile', id)),
-          button(tr('Saved', '我的收藏'), () => go('saved')),
-        ],
-      ),
+      button(tr('View card', '查看名片'), () => go('profile', id)),
     ]),
     box([
       ExpansionTile(

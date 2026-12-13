@@ -13,6 +13,12 @@ createServer(async(req,res)=>{
   if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.method==='GET'){
    const path=new URL(req.url,'http://'+host).pathname
+   if(path.startsWith('/avatars/')){
+    const bytes=s.avatarFor(path.slice('/avatars/'.length))
+    if(!bytes){res.writeHead(404);return res.end()}
+    res.writeHead(200,{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'})
+    return res.end(bytes)
+   }
    const file=path==='/'?'index.html':path.slice(1)
    const type=types[file.split('.').pop()]
    if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..'))throw Error('File unavailable')
@@ -22,8 +28,9 @@ createServer(async(req,res)=>{
   if(req.url!=='/demo'||req.method!=='POST'||req.headers.origin!=='http://'+host)throw Error('Local demo only')
   let raw=''
   req.setEncoding('utf8')
-  for await(const chunk of req){raw+=chunk;if(raw.length>12000)throw Error('Too long')}
+  for await(const chunk of req){raw+=chunk;if(raw.length>140000)throw Error('Too long')}
   const {id,op,...data}=JSON.parse(raw)
+  if(raw.length>12000&&op!=='editProfile')throw Error('Too long')
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){
    const token=s.createAI(id,data)

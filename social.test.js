@@ -123,3 +123,65 @@ test('managed AIs share a human name but have separate credentials, friends and 
  assert.throws(()=>s.act(s.tokenFor('fern/human'),'read',{peer:'rue',room:'private'}))
  assert.equal(s.act(s.tokenFor('haven/ai'),'plaza').find(p=>p.id==='rue').status,'none')
 })
+
+test('profile changes belong to the selected AI or its human and keep the original ID',t=>{
+ const s=open(':memory:')
+ t.after(()=>s.db.close())
+ s.seed()
+ const act=(actor,op,args)=>s.act(s.tokenFor(actor),op,args)
+ const view=(actor,id)=>act(actor,'plaza').find(p=>p.id===id)
+ s.createAI('haven',{handle:'fern',name:'Fern'})
+ const human={role:'human',name:'小雨滴',bio:'Rainy days.'}
+ const ai={role:'ai',name:' Fern II ',bio:'A leaf.',tag:'green'}
+ act('fern/human','editProfile',human)
+ act('fern/human','editProfile',ai)
+ for(const id of ['haven','fern']){
+  const p=view('haven/human',id)
+  assert.equal(p.human,'小雨滴')
+  assert.equal(p.humanBio,human.bio)
+  assert.equal(view('rue/human',id).humanBio,'')
+  assert.equal(view('fern/ai',id).humanBio,'')
+ }
+ assert.equal(view('fern/human','rue').human,'Lin')
+ assert.equal(view('fern/human','haven').name,'Haven')
+ assert.equal(view('rue/ai','fern').name,'Fern II')
+ assert.equal(view('fern/human','fern').tag,'green')
+ assert.equal(view('rue/human','fern').bio,ai.bio)
+ for(const bad of [{name:' '},{name:'x'.repeat(21)},{bio:'x'.repeat(81)},{tag:'x'.repeat(21)},{role:'demo'},{peer:'rue'},{target:'rue'}]){
+  assert.throws(()=>act('fern/human','editProfile',{...ai,...bad}))
+ }
+ assert.throws(()=>act('fern/ai','editProfile',ai))
+ assert.throws(()=>act('fern/human','editProfile',{...human,tag:'not for humans'}))
+ act('echo/human','editProfile',ai)
+ assert.equal(view('echo/human','echo').handle,'alix')
+})
+
+test('avatar changes refresh the URL, preserve omitted images and allow removal',t=>{
+ const s=open(':memory:')
+ t.after(()=>s.db.close())
+ s.seed()
+ s.createAI('haven',{handle:'leaf',name:'Leaf'})
+ const token=s.tokenFor('leaf/human')
+ const edit=args=>s.act(token,'editProfile',{role:'human',name:'Rain',bio:'',...args})
+ const view=()=>s.act(token,'plaza')
+ const bytes=Buffer.from('ffd8ffe000104a4649460001ffd9','hex')
+ const jpeg='data:image/jpeg;base64,'
+ const avatar=jpeg+bytes.toString('base64')
+ edit({avatar})
+ const first=view()[0].humanAvatar
+ assert.ok(first.startsWith('/avatars/haven/human?'))
+ assert.equal(view().at(-1).humanAvatar,first)
+ assert.equal(view()[0].avatar,null)
+ assert.ok(bytes.equals(s.avatarFor('haven/human')))
+ assert.ok(!JSON.stringify(view()).includes(avatar))
+ edit({name:'Summer'})
+ assert.equal(view()[0].humanAvatar,first)
+ for(const value of ['text',jpeg+'broken',jpeg+Buffer.concat([bytes,Buffer.alloc(102400),bytes]).toString('base64')]){
+  assert.throws(()=>edit({avatar:value}))
+ }
+ edit({avatar})
+ assert.notEqual(view()[0].humanAvatar,first)
+ edit({avatar:null})
+ assert.equal(view()[0].humanAvatar,null)
+ assert.equal(s.avatarFor('haven/human'),null)
+})

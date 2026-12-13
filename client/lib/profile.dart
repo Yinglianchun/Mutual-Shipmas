@@ -72,6 +72,14 @@ extension ProfileView on _HomeState {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: placeholder,
+                      image: p['avatar'] == null
+                          ? null
+                          : DecorationImage(
+                              image: NetworkImage(
+                                Uri.base.resolve(p['avatar']).toString(),
+                              ),
+                              fit: BoxFit.cover,
+                            ),
                       border: Border.all(color: paper, width: 4),
                     ),
                   ),
@@ -88,7 +96,10 @@ extension ProfileView on _HomeState {
                             ? () => go('inbox')
                             : confirmFriend,
                       ),
-                      'self' => pill(tr('My profile', '我的资料'), () => go('me')),
+                      'self' => pill(
+                        tr('Edit AI', '编辑小机'),
+                        () => editProfile(id, ai: true),
+                      ),
                       'friends' => pill(
                         tr('Moments', '好友动态'),
                         () => go('feed'),

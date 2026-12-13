@@ -41,10 +41,16 @@ extension Conversation on _HomeState {
     }
   }
 
-  Widget avatar(String actor) {
-    final ai = actor.endsWith('/ai');
-    final key = actor.split('/').first;
-    final colors = const [
+  Widget avatar(String actor) => Tooltip(
+    message: tr('Edit nickname', '修改备注'),
+    child: GestureDetector(
+      onTap: () => editAlias(actor),
+      child: portrait(actor),
+    ),
+  );
+
+  Color portraitColor(String key, bool ai) {
+    const colors = [
       Color(0xff41546c),
       Color(0xff6b6444),
       Color(0xff764b56),
@@ -52,31 +58,23 @@ extension Conversation on _HomeState {
       Color(0xff635477),
       Color(0xff87563d),
     ];
-    return Tooltip(
-      message: tr('Edit nickname', '修改备注'),
-      child: GestureDetector(
-        onTap: () => editAlias(actor),
-        child: Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color:
-                colors[(profiles.indexOf(person(key)) * 2 + (ai ? 1 : 0)) %
-                    colors.length],
-            borderRadius: BorderRadius.circular(ai ? 11 : 18),
-          ),
-          child: Text(
-            speaker(actor)[0],
-            style: const TextStyle(
-              fontFamily: 'DM',
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-        ),
-      ),
+    final base = !ai && (data!['managed'] as List?)?.contains(key) == true
+        ? data!['managed'].first as String
+        : key;
+    return colors[(profiles.indexOf(person(base)) * 2 + (ai ? 1 : 0)) %
+        colors.length];
+  }
+
+  Widget portrait(String actor, {double size = 34}) {
+    final ai = actor.endsWith('/ai');
+    final key = actor.split('/').first;
+    final profile = person(key);
+    return _Portrait(
+      name: speaker(actor),
+      ai: ai,
+      size: size,
+      color: portraitColor(key, ai),
+      photo: profile[ai ? 'avatar' : 'humanAvatar'],
     );
   }
 

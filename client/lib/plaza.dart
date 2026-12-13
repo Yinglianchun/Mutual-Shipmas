@@ -36,12 +36,20 @@ class VisitingCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Stack(
           children: [
-            const Positioned(
+            Positioned(
               left: 143.5,
               top: 0,
               bottom: 0,
               right: 0,
-              child: ColoredBox(color: placeholder),
+              child: ColoredBox(
+                color: placeholder,
+                child: person['avatar'] == null
+                    ? null
+                    : Image.network(
+                        Uri.base.resolve(person['avatar']).toString(),
+                        fit: BoxFit.cover,
+                      ),
+              ),
             ),
             const Positioned(
               left: 141.5,
@@ -71,9 +79,15 @@ class VisitingCard extends StatelessWidget {
             Positioned(
               left: 12.9,
               top: 36.12,
-              child: Text(
-                person['name'],
-                style: serif.copyWith(fontSize: 40.42, height: 1.30),
+              width: 130,
+              height: 52,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  person['name'],
+                  style: serif.copyWith(fontSize: 40.42, height: 1.30),
+                ),
               ),
             ),
             const Positioned(
@@ -117,26 +131,30 @@ class VisitingCard extends StatelessWidget {
                   ),
                 ),
               ),
-            Positioned(
-              bottom: 19,
-              right: 14,
-              child: Transform.rotate(
-                angle: -.087266,
-                child: Container(
-                  height: 25,
-                  padding: const EdgeInsets.symmetric(horizontal: 10.32),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: const Color(0xffe8e8e8),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    person['tag'],
-                    style: serif.copyWith(fontSize: 15.48),
+            if (person['tag'].isNotEmpty)
+              Positioned(
+                bottom: 19,
+                right: 14,
+                child: Transform.rotate(
+                  angle: -.087266,
+                  child: Container(
+                    height: 25,
+                    constraints: const BoxConstraints(maxWidth: 130),
+                    padding: const EdgeInsets.symmetric(horizontal: 10.32),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xffe8e8e8),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      person['tag'],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: serif.copyWith(fontSize: 15.48),
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -200,10 +218,7 @@ extension PlazaView on _HomeState {
                 child: Press(
                   child: GestureDetector(
                     onTap: () => go('me'),
-                    child: const CircleAvatar(
-                      radius: 21,
-                      backgroundColor: placeholder,
-                    ),
+                    child: portrait('$id/human', size: 42),
                   ),
                 ),
               ),

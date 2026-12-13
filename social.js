@@ -10,6 +10,7 @@ export function open(path='social.sqlite'){
  const db=new DatabaseSync(path)
  db.exec(`PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS companions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS profiles(actor TEXT PRIMARY KEY,name TEXT NOT NULL,bio TEXT NOT NULL,tag TEXT,avatarVersion INTEGER NOT NULL,avatar BLOB);
  CREATE TABLE IF NOT EXISTS access(token TEXT PRIMARY KEY, actor TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS friends(a TEXT,b TEXT,sender TEXT,accepted INTEGER DEFAULT 0,PRIMARY KEY(a,b));
  CREATE TABLE IF NOT EXISTS posts(id INTEGER PRIMARY KEY,author TEXT,body TEXT);
@@ -55,12 +56,54 @@ export function open(path='social.sqlite'){
    return tokenFor(handle+'/ai')
   }catch(e){db.exec('ROLLBACK');throw e}
  }
- function profiles(){
-  return pairs.concat(all('SELECT * FROM companions').map(({id,name,owner})=>({
-    id,name,human:pairs.find(p=>p.id===owner).human,bio:'',tag:'say hello',work:null
-  })))
+ function editProfile(me,args){
+  let {role,name,bio,tag,avatar}=args
+  const fields=['role','name','bio','avatar']
+  if(role==='ai')fields.push('tag')
+  if(!['human','ai'].includes(role)||Object.keys(args).some(k=>!fields.includes(k)))throw Error('Invalid profile')
+  function text(value,max){
+   if(typeof value!=='string'||[...value.trim()].length>max||/[\r\n\0]/.test(value))throw Error('Invalid profile text')
+   return value.trim()
+  }
+  name=text(name,20)
+  if(!name)throw Error('Name required')
+  bio=text(bio,80)
+  tag=role==='ai'?text(tag,20):null
+  const actor=role==='ai'?me+'/ai':ownerOf(me)+'/human'
+  let bytes=null
+  if(avatar!=null){
+   const prefix='data:image/jpeg;base64,'
+   if(typeof avatar!=='string'||!avatar.startsWith(prefix))throw Error('Invalid avatar')
+   const base64=avatar.slice(prefix.length)
+   bytes=Buffer.from(base64,'base64')
+   if(bytes.length>102400||bytes.length<10||bytes.toString('base64')!==base64||
+      bytes.readUIntBE(0,3)!==0xffd8ff||bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Error('Invalid JPEG')
+  }
+  const changed=avatar===undefined?0:1
+  run(`INSERT INTO profiles VALUES(?,?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET
+       name=excluded.name,bio=excluded.bio,tag=excluded.tag,
+       avatarVersion=avatarVersion+excluded.avatarVersion,
+       avatar=CASE WHEN excluded.avatarVersion THEN excluded.avatar ELSE avatar END`,
+      actor,name,bio,tag,changed,bytes)
  }
- function act(token,op,{peer,body,post,room,after=0}={}){
+ function avatarFor(actor){
+  return one('SELECT avatar FROM profiles WHERE actor=?',actor)?.avatar
+ }
+ function profiles(viewer){
+  const edits=new Map(all('SELECT actor,name,bio,tag,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
+  const image=p=>p?.hasAvatar?`/avatars/${p.actor}?v=${p.avatarVersion}`:null
+  const companions=all('SELECT * FROM companions').map(({id,name,owner})=>({
+    id,name,owner,human:pairs.find(p=>p.id===owner).human,bio:'',tag:'say hello',work:null
+  }))
+  return pairs.concat(companions).map(({owner,...p})=>{
+   owner??=p.id
+   const ai=edits.get(p.id+'/ai'),human=edits.get(owner+'/human')
+   return {...p,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,avatar:image(ai),
+     human:human?.name??p.human,humanBio:viewer===owner?human?.bio??'':'',humanAvatar:image(human)}
+  })
+ }
+ function act(token,op,args={}){
+  const {peer,body,post,room,after=0}=args
   const actor=one('SELECT actor FROM access WHERE token=?',token)?.actor
   function check(ok,msg='Forbidden'){if(!ok)throw Error(msg)}
   check(actor)
@@ -72,7 +115,12 @@ export function open(path='social.sqlite'){
    check(typeof body==='string'&&body.trim()&&body.length<=2000,'Invalid text')
    return body.trim()
   }
-  if(op==='plaza')return profiles().map(p=>{
+  if(op==='editProfile'){
+   check(role==='human')
+   editProfile(me,args)
+   return true
+  }
+  if(op==='plaza')return profiles(role==='human'?ownerOf(me):null).map(p=>{
    const l=link(p.id)
    return {...p,status:p.id===me?'self':l?.accepted?'friends':!l?'none':l.sender===me?'sent':'received'}
   })
@@ -149,5 +197,5 @@ export function open(path='social.sqlite'){
   if(op==='send')return run('INSERT INTO chats(a,b,room,author,body,sentAt) VALUES(?,?,?,?,?,?)',a,b,room,actor,content(),Date.now()).lastInsertRowid
   throw Error('Unknown action')
  }
- return {db,seed,act,tokenFor,managed,createAI}
+ return {db,seed,act,tokenFor,managed,createAI,avatarFor}
 }
