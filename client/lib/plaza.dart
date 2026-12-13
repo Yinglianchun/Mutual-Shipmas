@@ -3,7 +3,7 @@ part of 'main.dart';
 const placeholder = Color(0xffc9c9c9);
 
 const _cardFallback = ['CardSong', 'NotoSC'];
-const _stock = Color(0xfffaf7f4);
+const _stock = Colors.white;
 
 class _CardTag extends StatelessWidget {
   final String text;
@@ -124,51 +124,56 @@ class VisitingCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Stack(
           children: [
-            Positioned(
-              left: 120,
-              top: 0,
-              bottom: 29,
-              right: 0,
-              child: ColoredBox(
-                color: const Color(0xffd9d6d2),
-                child: person['avatar'] == null
-                    ? null
-                    : Image(
-                        image: _photoSource(person['avatar']),
-                        fit: BoxFit.cover,
-                      ),
+            if (person['avatar'] != null) ...[
+              Positioned(
+                left: 120,
+                top: 0,
+                bottom: 29,
+                right: 0,
+                child: Image(
+                  image: _photoSource(person['avatar']),
+                  fit: BoxFit.cover,
+                ),
               ),
-            ),
-            const Positioned(
-              left: 118,
-              top: 0,
-              bottom: 28,
-              width: 66,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [_stock, Color(0xedfaf7f4), Color(0x00faf7f4)],
-                    stops: [0, .30, 1],
+              Positioned(
+                left: 118,
+                top: 0,
+                bottom: 28,
+                width: 66,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        _stock,
+                        _stock.withAlpha(237),
+                        _stock.withAlpha(0),
+                      ],
+                      stops: const [0, .30, 1],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const Positioned(
-              left: 120,
-              right: 0,
-              bottom: 28,
-              height: 45,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x00faf7f4), Color(0x4afaf7f4), _stock],
-                    stops: [0, .46, 1],
+              Positioned(
+                left: 118,
+                right: 0,
+                bottom: 28,
+                height: 45,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        _stock.withAlpha(0),
+                        _stock.withAlpha(74),
+                        _stock,
+                      ],
+                      stops: const [0, .46, 1],
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
             Positioned(
               left: 15,
               top: 14,
@@ -214,16 +219,32 @@ class VisitingCard extends StatelessWidget {
             if (person['bio'].isNotEmpty) ...[
               Positioned(
                 left: 15,
-                top: 88,
+                top: 83,
                 child: Text(
                   introduction,
                   style: heading(introduction).copyWith(fontSize: 16.5),
                 ),
               ),
+              if (!person['bio'].startsWith('“'))
+                const Positioned(
+                  left: 9,
+                  top: 101,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      '“',
+                      style: TextStyle(
+                        fontFamily: 'Inria',
+                        fontSize: 24,
+                        height: 1,
+                        color: Color(0xffc7c9c7),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
-                left: 15,
-                top: 107,
-                width: 122,
+                left: 23,
+                top: 108,
+                width: 118,
                 child: Text(
                   person['bio'],
                   maxLines: 3,
@@ -243,7 +264,7 @@ class VisitingCard extends StatelessWidget {
               top: 157,
               width: 128,
               height: .65,
-              child: ColoredBox(color: Color(0xffd8d5d2)),
+              child: ColoredBox(color: Color(0xffdddddd)),
             ),
             for (int n = 0; n < 3; n++)
               Positioned(
@@ -255,9 +276,9 @@ class VisitingCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Color.fromARGB(
                       255,
-                      215 - 9 * n,
                       212 - 9 * n,
-                      209 - 9 * n,
+                      212 - 9 * n,
+                      212 - 9 * n,
                     ),
                     borderRadius: BorderRadius.circular(3.44),
                   ),
