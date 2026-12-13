@@ -3,12 +3,12 @@ part of 'main.dart';
 const placeholder = Color(0xffc9c9c9);
 
 const _cardFallback = ['CardSong', 'NotoSC'];
-const _stock = Colors.white;
 
 class _CardTag extends StatelessWidget {
   final String text;
   final bool upper;
-  const _CardTag(this.text, {this.upper = false});
+  final String color;
+  const _CardTag(this.text, {this.upper = false, required this.color});
 
   static const style = TextStyle(
     fontFamily: 'Inria',
@@ -32,37 +32,43 @@ class _CardTag extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Transform(
-    alignment: Alignment.center,
-    transform: Matrix4.rotationX(.2684)
-      ..rotateY(.2707)
-      ..rotateZ(-.1585),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2.6),
-      decoration: const BoxDecoration(
-        color: Color(0x96ffd0d0),
-        borderRadius: BorderRadius.all(Radius.circular(99)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x40885a5a),
-            offset: Offset(0, 2.4),
-            blurRadius: 2.4,
-            spreadRadius: 1.65,
+  Widget build(BuildContext context) {
+    final fill = _hexColor(color);
+    final dark = fill.computeLuminance() < .18;
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.rotationX(.2684)
+        ..rotateY(.2707)
+        ..rotateZ(-.1585),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2.6),
+        decoration: BoxDecoration(
+          color: fill.withAlpha(dark ? 246 : 222),
+          borderRadius: BorderRadius.all(Radius.circular(99)),
+          boxShadow: [
+            BoxShadow(
+              color: Color.lerp(fill, Colors.black, .52)!.withAlpha(64),
+              offset: Offset(0, 2.4),
+              blurRadius: 2.4,
+              spreadRadius: 1.65,
+            ),
+          ],
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: textWidth(upper)),
+          child: Text(
+            text,
+            style: style.copyWith(
+              color: dark ? Colors.white : const Color(0xff171717),
+            ),
+            textScaler: TextScaler.noScaling,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        ],
-      ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: textWidth(upper)),
-        child: Text(
-          text,
-          style: style,
-          textScaler: TextScaler.noScaling,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class VisitingCard extends StatelessWidget {
@@ -107,7 +113,7 @@ class VisitingCard extends StatelessWidget {
         width: width,
         height: height,
         decoration: BoxDecoration(
-          color: _stock,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
@@ -129,78 +135,34 @@ class VisitingCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Stack(
           children: [
-            if (person['avatar'] != null) ...[
-              Positioned(
-                left: 120,
-                top: 0,
-                bottom: 29,
-                right: 0,
-                child: Image(
-                  image: _photoSource(person['avatar']),
-                  fit: BoxFit.cover,
+            if (person['avatar'] != null)
+              Positioned.fill(
+                child: _CardPaper(
+                  url: person['avatar'],
+                  match: person['matchPhoto'] == true,
                 ),
               ),
-              Positioned(
-                left: 118,
-                top: 0,
-                bottom: 28,
-                width: 66,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        _stock,
-                        _stock.withAlpha(237),
-                        _stock.withAlpha(0),
-                      ],
-                      stops: const [0, .30, 1],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 118,
-                right: 0,
-                bottom: 28,
-                height: 45,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        _stock.withAlpha(0),
-                        _stock.withAlpha(74),
-                        _stock,
-                      ],
-                      stops: const [0, .46, 1],
-                    ),
-                  ),
-                ),
-              ),
-            ],
             Positioned(
-              left: 15,
-              top: 14,
+              right: 15,
+              bottom: 12,
+              width: 137,
               child: Text(
-                "@${person['handle'] ?? person['id']}",
+                _handle(person),
+                textAlign: TextAlign.right,
+                textScaler: TextScaler.noScaling,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: 'Plex',
-                  fontSize: 8.6,
-                  color: Color(0xff605f5e),
+                  fontSize: 9.2,
+                  height: 1.1,
+                  color: Color(0xff525150),
                 ),
               ),
-            ),
-            const Positioned(
-              left: 15,
-              top: 29,
-              width: 23,
-              height: .7,
-              child: ColoredBox(color: Color(0xffa5a2a0)),
             ),
             Positioned(
               left: 14,
-              top: 35,
+              top: 16,
               width: 127,
               height: 38,
               child: FittedBox(
@@ -224,7 +186,7 @@ class VisitingCard extends StatelessWidget {
             if (person['bio'].isNotEmpty) ...[
               Positioned(
                 left: 15,
-                top: 83,
+                top: 63,
                 child: Text(
                   introduction,
                   style: heading(introduction).copyWith(fontSize: 16.5),
@@ -233,7 +195,7 @@ class VisitingCard extends StatelessWidget {
               if (!person['bio'].startsWith('“'))
                 const Positioned(
                   left: 9,
-                  top: 101,
+                  top: 83,
                   child: ExcludeSemantics(
                     child: Text(
                       '“',
@@ -248,7 +210,7 @@ class VisitingCard extends StatelessWidget {
                 ),
               Positioned(
                 left: 23,
-                top: 105,
+                top: 87,
                 width: 118,
                 child: Text(
                   person['bio'],
@@ -266,14 +228,14 @@ class VisitingCard extends StatelessWidget {
             ],
             const Positioned(
               left: 15,
-              top: 152,
+              top: 140,
               width: 128,
               height: .65,
-              child: ColoredBox(color: Color(0xffdddddd)),
+              child: ColoredBox(color: Color(0x23282828)),
             ),
             if (showcaseLabel != null)
               Positioned(
-                top: 154.5,
+                top: 147,
                 left: 15,
                 child: Text(
                   showcaseLabel!,
@@ -290,7 +252,7 @@ class VisitingCard extends StatelessWidget {
             for (int n = 0; n < 3; n++)
               Positioned(
                 left: 10 + 41.5 * n,
-                top: 164,
+                top: 161,
                 width: 41,
                 height: 45,
                 child: slot(n),
@@ -299,10 +261,21 @@ class VisitingCard extends StatelessWidget {
               Positioned(
                 left: 146,
                 top: 89,
-                child: _CardTag(person['tag2'], upper: true),
+                child: _CardTag(
+                  person['tag2'],
+                  upper: true,
+                  color: person['tag2Color'] ?? _defaultTagColor,
+                ),
               ),
             if (person['tag'].isNotEmpty)
-              Positioned(right: 16, top: 174, child: _CardTag(person['tag'])),
+              Positioned(
+                right: 16,
+                top: 163,
+                child: _CardTag(
+                  person['tag'],
+                  color: person['tagColor'] ?? _defaultTagColor,
+                ),
+              ),
           ],
         ),
       ),

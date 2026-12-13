@@ -55,13 +55,20 @@ class _Portrait extends StatelessWidget {
 }
 
 // Avatars are square. Keep the full frame of a showcase photo for its viewer.
-Future<String> _preparePhoto(web.File file, {required bool showcase}) async {
+Future<String?> _preparePhoto(
+  web.File file, {
+  Future<Rect?> Function(web.HTMLImageElement, String)? crop,
+}) async {
+  final showcase = crop == null;
   final url = web.URL.createObjectURL(file);
   try {
     final image = web.HTMLImageElement()..src = url;
     await image.decode().toDart;
     final w = image.naturalWidth, h = image.naturalHeight;
-    final side = w < h ? w : h;
+    final source = crop == null
+        ? Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble())
+        : await crop(image, url);
+    if (source == null) return null;
     final scale = showcase ? (960 / (w > h ? w : h)).clamp(0.0, 1.0) : 1;
     final canvas = web.HTMLCanvasElement()
       ..width = showcase ? (w * scale).round().clamp(1, 960) : 288
@@ -71,10 +78,10 @@ Future<String> _preparePhoto(web.File file, {required bool showcase}) async {
       ..fillRect(0, 0, canvas.width, canvas.height)
       ..drawImage(
         image,
-        showcase ? 0 : (w - side) / 2,
-        showcase ? 0 : (h - side) / 2,
-        showcase ? w : side,
-        showcase ? h : side,
+        source.left,
+        source.top,
+        source.width,
+        source.height,
         0,
         0,
         canvas.width,
@@ -122,6 +129,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   late String tag2 = widget.profile['tag2'] ?? '';
   late final String? original = widget.profile[ai ? 'avatar' : 'humanAvatar'];
   late String? photo = original;
+  late String tagColor = widget.profile['tagColor'] ?? _defaultTagColor;
+  late String tag2Color = widget.profile['tag2Color'] ?? _defaultTagColor;
+  late bool matchPhoto = widget.profile['matchPhoto'] == true;
   late String? mode = widget.profile['showcaseMode'];
   late final rows = <String, List<Obj?>>{
     for (final key in _showcaseModes)
@@ -161,6 +171,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   }
 
   void pickPhoto([int? index]) {
+    FocusManager.instance.primaryFocus?.unfocus();
     final picker = web.HTMLInputElement()
       ..type = 'file'
       ..accept = 'image/jpeg,image/png,image/webp';
@@ -172,8 +183,15 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         error = null;
       });
       try {
-        final result = await _preparePhoto(file, showcase: index != null);
-        if (!mounted) return;
+        final result = await _preparePhoto(
+          file,
+          crop: index != null
+              ? null
+              : (image, url) async => mounted
+                    ? _chooseAvatarCrop(context, image, url, ai, tr)
+                    : null,
+        );
+        if (!mounted || result == null) return;
         setState(() {
           if (index == null) {
             photo = result;
@@ -221,6 +239,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         'bio': bio.trim(),
         if (ai) 'tag': tag.trim(),
         if (ai) 'tag2': tag2.trim(),
+        if (ai) 'tagColor': tagColor,
+        if (ai) 'tag2Color': tag2Color,
+        if (ai) 'matchPhoto': matchPhoto,
         if (ai && mode != null) ...{'showcaseMode': mode, 'showcases': rows},
         if (photo != original) 'avatar': photo,
       });
@@ -237,6 +258,38 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     }
   }
 
+  Widget colorButton(bool upper) {
+    final color = upper ? tag2Color : tagColor;
+    final label = upper
+        ? tr('Upper tagline color', '上方短句颜色')
+        : tr('Lower tagline color', '右下角短句颜色');
+    return IconButton(
+      tooltip: label,
+      onPressed: saving || processing
+          ? null
+          : () async {
+              FocusManager.instance.primaryFocus?.unfocus();
+              final chosen = await _chooseTagColor(
+                context,
+                tr,
+                label,
+                upper ? tag2 : tag,
+                color,
+                upper,
+              );
+              if (mounted && chosen != null)
+                setState(() {
+                  if (upper) {
+                    tag2Color = chosen;
+                  } else {
+                    tagColor = chosen;
+                  }
+                });
+            },
+      icon: _ColorDot(color),
+    );
+  }
+
   Widget field(
     String label,
     String value,
@@ -244,6 +297,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     ValueChanged<String> change, {
     String? hint,
     String? counter,
+    Widget? suffix,
     bool tooLong = false,
   }) => TextFormField(
     initialValue: value,
@@ -255,6 +309,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
     decoration: InputDecoration(
       labelText: label,
+      suffixIcon: suffix,
       hintText: hint,
       counterText: tooLong ? '' : counter,
       errorText: tooLong
@@ -353,6 +408,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                           'avatar': photo,
                                           'tag': tag.trim(),
                                           'tag2': tag2.trim(),
+                                          'tagColor': tagColor,
+                                          'tag2Color': tag2Color,
+                                          'matchPhoto': matchPhoto,
                                         },
                                         0,
                                         introduction: tr("Introduction", "自介"),
@@ -425,40 +483,36 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                           ),
                         ),
                       ),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        children: [
-                          if (ai)
+                      if (ai)
+                        _CardControls(
+                          tr: tr,
+                          mode: mode,
+                          busy: busy,
+                          hasPhoto: photo != null,
+                          matchPhoto: matchPhoto,
+                          onShowcase: () => editSlot(),
+                          onPaper: (value) =>
+                              setState(() => matchPhoto = value),
+                          onChange: () => pickPhoto(),
+                          onRemove: () => setState(() => photo = null),
+                        )
+                      else
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          children: [
                             TextButton(
-                              onPressed: busy ? null : () => editSlot(),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.grid_view_rounded, size: 16),
-                                  const SizedBox(width: 5),
-                                  Text(_showcaseLabel(mode, tr)),
-                                  const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    size: 17,
-                                  ),
-                                ],
+                              onPressed: busy ? null : pickPhoto,
+                              child: Text(tr('Change photo', '更换头像')),
+                            ),
+                            if (photo != null)
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => setState(() => photo = null),
+                                child: Text(tr('Remove avatar', '移除头像')),
                               ),
-                            ),
-                          TextButton(
-                            onPressed: busy ? null : pickPhoto,
-                            child: Text(
-                              tr(ai ? 'Change avatar' : 'Change photo', '更换头像'),
-                            ),
-                          ),
-                          if (photo != null)
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => setState(() => photo = null),
-                              child: Text(tr('Remove avatar', '移除头像')),
-                            ),
-                        ],
-                      ),
+                          ],
+                        ),
                       const SizedBox(height: 18),
                       field(
                         tr('Display name', '名字'),
@@ -482,6 +536,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                           hint: tr('tell me', '说给我听'),
                           counter: tr('5 Han / 10 Latin', '5 个汉字 / 10 个英文字符'),
                           tooLong: longUpper,
+                          suffix: colorButton(true),
                         ),
                         const SizedBox(height: 10),
                         field(
@@ -492,6 +547,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                           hint: tr('ask me anything', '什么都可以问我'),
                           counter: tr('10 Han / 20 Latin', '10 个汉字 / 20 个英文字符'),
                           tooLong: longLower,
+                          suffix: colorButton(false),
                         ),
                       ],
                       if (error != null)

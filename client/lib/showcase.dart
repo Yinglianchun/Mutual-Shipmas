@@ -13,7 +13,17 @@ List<Obj> _worksOf(Obj p) => (p['works'] as List? ?? const []).cast<Obj>();
 Obj? _slotWork(Obj owner, Obj? entry) => entry?['type'] == 'work'
     ? _worksOf(owner).where((w) => w['id'] == entry!['id']).firstOrNull
     : null;
-Widget _coverFor(Obj owner, Obj work) => WorkCover(owner['id'], work['cover']);
+Widget _coverFor(Obj owner, Obj work) {
+  final fallback = WorkCover(owner['id'], work['cover']);
+  final url = work['coverImage'];
+  if (url == null) return fallback;
+  return Image(
+    image: _photoSource(url),
+    fit: BoxFit.cover,
+    errorBuilder: (_, _, _) => fallback,
+  );
+}
+
 String _handle(Obj p) => "@${p['handle'] ?? p['id']}";
 
 class _ShowcaseSlot extends StatelessWidget {
@@ -425,6 +435,7 @@ extension ShowcaseView on _HomeState {
     context: context,
     builder: (ctx) => Dialog(
       backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       constraints: const BoxConstraints(maxWidth: 420),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -433,15 +444,65 @@ extension ShowcaseView on _HomeState {
           children: [
             title(work['title']),
             const SizedBox(height: 18),
-            AspectRatio(
-              aspectRatio: 1.3,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: _coverFor(p, work),
+            if (work['coverImage'] != null)
+              GestureDetector(
+                onTap: () => showPhoto(work['coverImage']),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(ctx).height * .38,
+                    ),
+                    child: Image(
+                      image: _photoSource(work['coverImage']),
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ),
+              )
+            else
+              AspectRatio(
+                aspectRatio: 1.3,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: _coverFor(p, work),
+                ),
+              ),
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SelectableText(
+                work['note'],
+                style: const TextStyle(height: 1.45),
               ),
             ),
-            const SizedBox(height: 12),
-            Text(work['note']),
+            if (work['githubUrl'] != null || work['demoUrl'] != null) ...[
+              const SizedBox(height: 14),
+              const Divider(height: 1, color: grey),
+              for (final (key, label) in [
+                ('githubUrl', 'GitHub'),
+                ('demoUrl', tr('Live demo', '在线演示')),
+              ])
+                if (work[key] != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      label,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      work[key].toString().replaceFirst('https://', ''),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                    onTap: () => web.window.open(
+                      work[key],
+                      '_blank',
+                      'noopener,noreferrer',
+                    ),
+                  ),
+            ],
             const SizedBox(height: 12),
             button(tr('Close', '关闭'), () => Navigator.pop(ctx)),
           ],

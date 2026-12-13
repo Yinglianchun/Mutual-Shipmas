@@ -13,8 +13,9 @@ createServer(async(req,res)=>{
   if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(req.method==='GET'){
    const path=new URL(req.url,'http://'+host).pathname
-   if(path.startsWith('/avatars/')||path.startsWith('/showcase/')){
-    const bytes=path.startsWith('/showcase/')?s.showcaseImage(path):s.avatarFor(path.slice('/avatars/'.length))
+   if(path.startsWith('/avatars/')||path.startsWith('/showcase/')||path.startsWith('/works/')){
+    const bytes=path.startsWith('/works/')?s.workImage(path.slice('/works/'.length)):
+      path.startsWith('/showcase/')?s.showcaseImage(path):s.avatarFor(path.slice('/avatars/'.length))
     if(!bytes){res.writeHead(404);return res.end()}
     res.writeHead(200,{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'})
     return res.end(bytes)
@@ -31,7 +32,9 @@ createServer(async(req,res)=>{
   for await(const chunk of req){raw+=chunk;if(raw.length>140000+3*409600)throw Error('Too long')}
   const {id,op,...data}=JSON.parse(raw)
   const photos=data.showcases?.image??data.showcase
-  const uploads=op==='editProfile'&&Array.isArray(photos)&&photos.length===3
+  const uploads=op==='publish_work'&&typeof data.coverImage==='string'&&data.coverImage.startsWith('data:image/jpeg;base64,')
+   ?data.coverImage.length
+   :op==='editProfile'&&Array.isArray(photos)&&photos.length===3
    ?photos.reduce((n,item)=>n+(item?.type==='image'&&typeof item.url==='string'&&item.url.startsWith('data:')?item.url.length:0),0):0
   if(raw.length-uploads>(op==='editProfile'?140000:12000))throw Error('Too long')
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')

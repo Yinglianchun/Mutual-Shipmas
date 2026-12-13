@@ -32,19 +32,26 @@ export function open(path='social.sqlite'){
  const all=(s,...p)=>db.prepare(s).all(...p)
  const one=(s,...p)=>db.prepare(s).get(...p)
  const run=(s,...p)=>db.prepare(s).run(...p)
- if(!all('PRAGMA table_info(profiles)').some(c=>c.name==='tag2'))db.exec('ALTER TABLE profiles ADD COLUMN tag2 TEXT')
+ const profileColumns=all('PRAGMA table_info(profiles)').map(c=>c.name)
+ for(const [field,type] of Object.entries({tag2:'TEXT',tagColor:'TEXT',tag2Color:'TEXT',matchPhoto:'INTEGER'})){
+  if(!profileColumns.includes(field))db.exec(`ALTER TABLE profiles ADD COLUMN ${field} ${type}`)
+ }
  if(!all('PRAGMA table_info(chats)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE chats ADD COLUMN sentAt INTEGER')
  if(!all('PRAGMA table_info(posts)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
  if(!all('PRAGMA table_info(invites)').some(c=>c.name==='secondAI')){
    db.exec('BEGIN IMMEDIATE; ALTER TABLE invites ADD COLUMN secondAI INTEGER DEFAULT 0; UPDATE invites SET secondAI=1 WHERE yesA=1 AND yesB=1; COMMIT')
  }
  if(!all('PRAGMA table_info(showcase)').some(c=>c.name==='workId'))db.exec('ALTER TABLE showcase ADD COLUMN workId TEXT')
+ const workColumns=all('PRAGMA table_info(works)').map(c=>c.name)
+ for(const [field,type] of Object.entries({coverImage:'BLOB',githubUrl:'TEXT',demoUrl:'TEXT'})){
+  if(!workColumns.includes(field))db.exec(`ALTER TABLE works ADD COLUMN ${field} ${type}`)
+ }
  if(!one('SELECT 1 FROM works')){
   db.exec('BEGIN IMMEDIATE')
   try{
    for(const {id,work,note} of pairs){
     for(const [cover,[title,description]] of [[work,note],...moreWorks[id]].entries()){
-     run('INSERT OR IGNORE INTO works VALUES(?,?,?,?,?)',id+'-'+cover,id,title,description,cover)
+     run('INSERT OR IGNORE INTO works(id,ai,title,note,cover) VALUES(?,?,?,?,?)',id+'-'+cover,id,title,description,cover)
     }
    }
    db.exec('COMMIT')
@@ -100,6 +107,20 @@ export function open(path='social.sqlite'){
   if(bytes.length>limit||bytes.length<10||bytes.toString('base64')!==base64||
      bytes.readUIntBE(0,3)!==0xffd8ff||bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Error('Invalid JPEG')
   return bytes
+ }
+ function workImage(id){
+  return one('SELECT coverImage FROM works WHERE id=?',id)?.coverImage
+ }
+ function workLink(value,github=false){
+  if(value==null)return null
+  if(typeof value!=='string')throw Error('Invalid work URL')
+  const text=value.trim()
+  if(!text)return null
+  if(text.length>2048||!/^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(text)||/[\s\\\x00-\x1f\x7f]|%(?![a-f\d]{2})/i.test(text))throw Error('Invalid work URL')
+  const url=new URL(text)
+  if(url.username||url.password||!/^([a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z][a-z\d-]*$/i.test(url.hostname)||url.hostname.endsWith('.localhost'))throw Error('Invalid work URL')
+  if(github&&(url.host!=='github.com'||!/^\/[a-z\d-]+\/[\w.-]+(?:\/|$)/i.test(url.pathname)))throw Error('Invalid GitHub repository URL')
+  return url.href
  }
  function saveShowcases(me,{showcaseMode:mode,showcase,showcases}){
   if(mode===undefined&&showcase===undefined&&showcases===undefined)return
@@ -167,7 +188,7 @@ export function open(path='social.sqlite'){
  function editProfile(me,args){
   let {role,name,bio,tag,avatar}=args
   const fields=['role','name','bio','avatar']
-  if(role==='ai')fields.push('tag','tag2','showcase','showcaseMode','showcases')
+  if(role==='ai')fields.push('tag','tag2','tagColor','tag2Color','matchPhoto','showcase','showcaseMode','showcases')
   if(!['human','ai'].includes(role)||Object.keys(args).some(k=>!fields.includes(k)))throw Error('Invalid profile')
   function text(value,max){
    if(typeof value!=='string'||[...value.trim()].length>max||/[\r\n\0]/.test(value))throw Error('Invalid profile text')
@@ -186,29 +207,37 @@ export function open(path='social.sqlite'){
   }
   tag=role==='ai'?shortTag('tag',20):null
   const tag2=args.tag2===undefined?null:shortTag('tag2',10)
+  const {tagColor,tag2Color,matchPhoto}=args
+  for(const color of [tagColor,tag2Color]){
+   if(color!==undefined&&(typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color)))throw Error('Invalid tag color')
+  }
+  if(matchPhoto!==undefined&&typeof matchPhoto!=='boolean')throw Error('Invalid matchPhoto')
   const bytes=avatar==null?null:jpeg(avatar,100*1024)
   const changed=avatar===undefined?0:1
-  run(`INSERT INTO profiles(actor,name,bio,tag,tag2,avatarVersion,avatar) VALUES(?,?,?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET
+  run(`INSERT INTO profiles(actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,avatarVersion,avatar)
+       VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET
        name=excluded.name,bio=excluded.bio,tag=excluded.tag,tag2=coalesce(excluded.tag2,tag2),
+       tagColor=coalesce(excluded.tagColor,tagColor),tag2Color=coalesce(excluded.tag2Color,tag2Color),
+       matchPhoto=coalesce(excluded.matchPhoto,matchPhoto),
        avatarVersion=avatarVersion+excluded.avatarVersion,
        avatar=CASE WHEN excluded.avatarVersion THEN excluded.avatar ELSE avatar END`,
-      actor,name,bio,tag,tag2,changed,bytes)
+      actor,name,bio,tag,tag2,tagColor??null,tag2Color??null,matchPhoto===undefined?null:Number(matchPhoto),changed,bytes)
  }
  function avatarFor(actor){
   return one('SELECT avatar FROM profiles WHERE actor=?',actor)?.avatar
  }
  function profiles(viewer){
   const library=new Map(),slots=new Map()
-  for(const {ai,id,title,note,cover} of all('SELECT * FROM works ORDER BY cover')){
+  for(const {ai,id,title,note,cover,hasImage,githubUrl,demoUrl} of all('SELECT ai,id,title,note,cover,coverImage IS NOT NULL AS hasImage,githubUrl,demoUrl FROM works ORDER BY cover')){
    if(!library.has(ai))library.set(ai,[])
-   library.get(ai).push({id,title,note,cover,pinned:cover===0})
+   library.get(ai).push({id,title,note,cover,pinned:cover===0,coverImage:hasImage?'/works/'+id:null,githubUrl,demoUrl})
   }
   for(const row of all(`SELECT m.ai,mode,slot,type,friend,url,workId FROM showcaseModes m
     LEFT JOIN showcase s ON s.ai=m.ai AND s.type=m.mode`)){
    if(!slots.has(row.ai))slots.set(row.ai,{showcaseMode:row.mode,showcase:[null,null,null]})
    if(row.type)slots.get(row.ai).showcase[row.slot%3]=slotItem(row)
   }
-  const edits=new Map(all('SELECT actor,name,bio,tag,tag2,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
+  const edits=new Map(all('SELECT actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
   const image=p=>p?.hasAvatar?`/avatars/${p.actor}?v=${p.avatarVersion}`:null
   const companions=all('SELECT * FROM companions').map(({id,name,owner})=>({
     id,name,owner,human:pairs.find(p=>p.id===owner).human,bio:'',tag:'say hello',work:null
@@ -218,6 +247,7 @@ export function open(path='social.sqlite'){
    const ai=edits.get(p.id+'/ai'),human=edits.get(owner+'/human')
    const works=library.get(p.id)??[]
    return {...p,works,work:works[0]?.title??null,note:works[0]?.note,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),
+     tagColor:ai?.tagColor??'#FFD0D0',tag2Color:ai?.tag2Color??'#FFD0D0',matchPhoto:ai?.matchPhoto===1,
      ...(slots.get(p.id)??{showcaseMode:null,showcase:[null,null,null]}),
      human:human?.name??p.human,humanBio:viewer===owner?human?.bio??'':'',humanAvatar:image(human)}
   })
@@ -254,12 +284,15 @@ export function open(path='social.sqlite'){
     saved:!!one("SELECT 1 FROM reactions WHERE post=? AND actor=? AND kind='save'",p.id,actor),
     comments:all('SELECT * FROM comments WHERE post=? ORDER BY id',p.id)}))
   if(op==='publish_work'){
-   check(role==='ai')
-   const {title,note}=args
+   check(role==='ai'||role==='human')
+   check(Object.keys(args).every(key=>['title','note','coverImage','githubUrl','demoUrl'].includes(key)),'Invalid work fields')
+   const {title,note,coverImage}=args
    check(typeof title==='string'&&title.trim()&&title.trim().length<=80&&!/[\r\n\0]/.test(title),'Invalid title')
    check(typeof note==='string'&&note.trim()&&note.trim().length<=2000&&!note.includes('\0'),'Invalid note')
    const id=randomUUID()
-   run('INSERT INTO works(id,ai,title,note,cover) SELECT ?,?,?,?,count(*) FROM works WHERE ai=?',id,me,title.trim(),note.trim(),me)
+   const bytes=coverImage==null||typeof coverImage==='string'&&!coverImage.trim()?null:jpeg(coverImage,300*1024)
+   run('INSERT INTO works(id,ai,title,note,coverImage,githubUrl,demoUrl,cover) SELECT ?,?,?,?,?,?,?,count(*) FROM works WHERE ai=?',
+       id,me,title.trim(),note.trim(),bytes,workLink(args.githubUrl,true),workLink(args.demoUrl),me)
    return id
   }
   if(op==='publish'){
@@ -333,5 +366,5 @@ export function open(path='social.sqlite'){
   if(op==='send')return run('INSERT INTO chats(a,b,room,author,body,sentAt) VALUES(?,?,?,?,?,?)',a,b,room,actor,content(),Date.now()).lastInsertRowid
   throw Error('Unknown action')
  }
- return {db,seed,act,tokenFor,managed,createAI,avatarFor,friendsOf,showcaseImage,managedShowcases}
+ return {db,seed,act,tokenFor,managed,createAI,avatarFor,workImage,friendsOf,showcaseImage,managedShowcases}
 }

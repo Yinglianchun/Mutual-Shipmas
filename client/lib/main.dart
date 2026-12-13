@@ -20,6 +20,9 @@ part 'motion.dart';
 part 'plaza.dart';
 part 'showcase.dart';
 part 'work_cover.dart';
+part 'avatar_crop.dart';
+part 'card_color.dart';
+part 'work_editor.dart';
 
 const ink = Color(0xff282828),
     paper = Color(0xfff5f5f5),
@@ -184,6 +187,27 @@ class _HomeState extends State<Home> {
     final next = jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode != 200) throw Exception(next['error']);
     return next;
+  }
+
+  Future<void> addWork() async {
+    final key = id;
+    final published = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      constraints: const BoxConstraints(maxWidth: 460),
+      builder: (ctx) => _WorkEditor(
+        profile: person(key),
+        tr: tr,
+        save: (changes) async {
+          final next = await requestState(key, 'publish_work', changes);
+          if (mounted && key == id) setState(() => data = next);
+        },
+      ),
+    );
+    if (mounted && published == true && key == id)
+      showWork(me, _worksOf(me).last);
   }
 
   Future<void> editProfile(String key, {required bool ai}) async {
@@ -692,27 +716,37 @@ class _HomeState extends State<Home> {
                     ),
                     filled: true,
                     fillColor: Colors.white,
+                    hoverColor: Colors.transparent,
                     border: const OutlineInputBorder(
                       borderSide: BorderSide.none,
-                      borderRadius: BorderRadius.all(Radius.circular(30)),
+                      borderRadius: BorderRadius.all(Radius.circular(14)),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              if (busy)
-                const SizedBox(
-                  width: 66,
-                  height: 40,
-                  child: Center(
-                    child: SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
+              IconButton.filled(
+                tooltip: busy ? tr('Sending', '发送中') : tr('Send', '发送'),
+                onPressed: busy ? null : send,
+                style: IconButton.styleFrom(
+                  backgroundColor: ink,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: ink,
+                  minimumSize: const Size.square(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                )
-              else
-                button(tr('Send', '发送'), send, dark: true),
+                ),
+                icon: busy
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.send_rounded, size: 22),
+              ),
             ],
           ),
         ),
@@ -1043,7 +1077,13 @@ class _HomeState extends State<Home> {
           ),
           onTap: () => load(asId: key, dest: 'me'),
         ),
-      button(tr('View card', '查看名片'), () => go('profile', id)),
+      Wrap(
+        spacing: 8,
+        children: [
+          button(tr('View card', '查看名片'), () => go('profile', id)),
+          button(tr('+ Add work', '＋ 添加作品'), addWork),
+        ],
+      ),
     ]),
     box([
       ExpansionTile(

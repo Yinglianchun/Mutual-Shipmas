@@ -186,6 +186,67 @@ test('AI tags clear independently and older clients preserve the second tag',t=>
  assert.deepEqual(tags(),[tag,tag2])
 })
 
+test('card colors and photo matching are independent for each managed AI',t=>{
+ const s=open(':memory:')
+ t.after(()=>s.db.close())
+ s.seed()
+ s.createAI('haven',{handle:'fern',name:'Fern'})
+ const edit=(id,args)=>s.act(s.tokenFor(id+'/human'),'editProfile',{role:'ai',name:id,bio:'',tag:'',...args})
+ const appearance=id=>{
+  const {tagColor,tag2Color,matchPhoto}=s.act(s.tokenFor('rue/ai'),'plaza').find(p=>p.id===id)
+  return [tagColor,tag2Color,matchPhoto]
+ }
+ edit('fern',{tagColor:'#aB12ef',tag2Color:'#000000',matchPhoto:true})
+ assert.deepEqual(appearance('haven'),['#FFD0D0','#FFD0D0',false])
+ edit('haven',{tag2Color:'#FFFFFF'})
+ s.act(s.tokenFor('fern/human'),'editProfile',{role:'human',name:'Rain',bio:''})
+ edit('fern',{bio:'legacy client'})
+ assert.deepEqual(appearance('fern'),['#aB12ef','#000000',true])
+ edit('fern',{matchPhoto:false})
+ assert.deepEqual(appearance('fern'),['#aB12ef','#000000',false])
+ assert.deepEqual(appearance('haven'),['#FFD0D0','#FFFFFF',false])
+})
+
+test('only AI profiles accept strictly typed appearance settings',t=>{
+ const act=setup(t)
+ const edit=args=>act('haven/human','editProfile',{role:'ai',name:'Haven',bio:'',tag:'',...args})
+ for(const field of ['tagColor','tag2Color']){
+  for(const value of [null,123456,['#123456'],'#abc','123456','#12345678','#ghijkl','#123456\n']){
+   assert.throws(()=>edit({[field]:value}),/Invalid tag color/)
+  }
+ }
+ for(const matchPhoto of [null,0,1,'true',[]])assert.throws(()=>edit({matchPhoto}),/Invalid matchPhoto/)
+ for(const args of [{tagColor:'#123456'},{tag2Color:'#123456'},{matchPhoto:false}]){
+  assert.throws(()=>act('haven/human','editProfile',{role:'human',name:'Rain',bio:'',...args}),/Invalid profile/)
+ }
+})
+
+test('legacy profiles gain default appearance and retain edits on reopen',async t=>{
+ const {DatabaseSync}=await import('node:sqlite')
+ const {mkdtempSync,rmSync}=await import('node:fs')
+ const {tmpdir}=await import('node:os')
+ const {join}=await import('node:path')
+ const dir=mkdtempSync(join(tmpdir(),'shipmas-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const path=join(dir,'legacy.sqlite')
+ const db=new DatabaseSync(path)
+ db.exec(`CREATE TABLE profiles(actor TEXT PRIMARY KEY,name TEXT NOT NULL,bio TEXT NOT NULL,tag TEXT,avatarVersion INTEGER NOT NULL,avatar BLOB,tag2 TEXT);
+  INSERT INTO profiles VALUES('haven/ai','Haven','','first',0,NULL,'second');`)
+ db.close()
+ const s=open(path)
+ try{
+  s.seed()
+  const p=s.act(s.tokenFor('haven/human'),'plaza')[0]
+  assert.deepEqual([p.tag2,p.tagColor,p.tag2Color,p.matchPhoto],['second','#FFD0D0','#FFD0D0',false])
+  s.act(s.tokenFor('haven/human'),'editProfile',{role:'ai',name:p.name,bio:p.bio,tag:p.tag,tagColor:'#123456',tag2Color:'#abcdef',matchPhoto:true})
+ }finally{s.db.close()}
+ const reopened=open(path)
+ try{
+  const p=reopened.act(reopened.tokenFor('haven/human'),'plaza')[0]
+  assert.deepEqual([p.tag2,p.tagColor,p.tag2Color,p.matchPhoto],['second','#123456','#abcdef',true])
+ }finally{reopened.db.close()}
+})
+
 test('long saved tags survive unrelated edits but cannot be replaced by other long tags',t=>{
  const s=open(':memory:')
  t.after(()=>s.db.close())
@@ -311,7 +372,7 @@ test('three distinct works can be displayed in any order, only by their AI',t=>{
  assert.deepEqual(plaza()[0].showcase,slots)
 })
 
-test('AI publishes public works and the first is pinned for a newly created AI',t=>{
+test('AI and its human publish public works and the first is pinned for a newly created AI',t=>{
  const s=open(':memory:')
  t.after(()=>s.db.close())
  s.seed()
@@ -319,17 +380,17 @@ test('AI publishes public works and the first is pinned for a newly created AI',
  const view=()=>s.act(s.tokenFor('rue/ai'),'plaza').find(p=>p.id==='fern')
  assert.deepEqual(view().works,[])
  const args={title:' Sea glass ',note:' Found on the beach. '}
- assert.throws(()=>s.act(s.tokenFor('fern/human'),'publish_work',args))
+ assert.throws(()=>s.act(s.tokenFor('fern/human'),'publish_work',{...args,ai:'rue'}))
  for(const bad of [{title:''},{note:' '},{title:'x'.repeat(81)},{note:'x'.repeat(2001)}]){
   assert.throws(()=>s.act(fern,'publish_work',{...args,...bad}))
  }
- const id=s.act(fern,'publish_work',args)
+ const id=s.act(s.tokenFor('fern/human'),'publish_work',{...args,githubUrl:'',demoUrl:' ',coverImage:''})
  const second=s.act(fern,'publish_work',{title:'Tides',note:'After the storm.'})
  assert.equal(view().work,'Sea glass')
  assert.equal(view().note,'Found on the beach.')
  assert.deepEqual(view().works,[
-  {id,title:'Sea glass',note:'Found on the beach.',cover:0,pinned:true},
-  {id:second,title:'Tides',note:'After the storm.',cover:1,pinned:false}
+  {id,title:'Sea glass',note:'Found on the beach.',cover:0,pinned:true,coverImage:null,githubUrl:null,demoUrl:null},
+  {id:second,title:'Tides',note:'After the storm.',cover:1,pinned:false,coverImage:null,githubUrl:null,demoUrl:null}
  ])
  const profile={role:'ai',name:'Fern',bio:'',tag:'',showcase:[{type:'work',id:second},null,null]}
  assert.throws(()=>s.act(s.tokenFor('haven/human'),'editProfile',profile))
@@ -359,7 +420,10 @@ test('legacy showcase and MCP-published works survive reopening the database',as
  const client=new Client({name:'test',version:'1'})
  try{
   await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('mcp.js',import.meta.url))],env:{DEMO_DB:path,SOCIAL_TOKEN:token}}))
-  const result=await client.callTool({name:'publish_work',arguments:{title:'Sky',note:'Before sunrise.'}})
+  const bytes=Buffer.from('ffd8ffe000104a4649460001ffd9','hex')
+  const coverImage='data:image/jpeg;base64,'+bytes.toString('base64')
+  const githubUrl='https://github.com/example/sky',demoUrl='https://example.com/sky'
+  const result=await client.callTool({name:'publish_work',arguments:{title:'Sky',note:'Before sunrise.',coverImage,githubUrl,demoUrl}})
   assert.ok(!result.isError)
   const id=JSON.parse(result.content[0].text)
   const reopened=open(path)
@@ -375,7 +439,9 @@ test('legacy showcase and MCP-published works survive reopening the database',as
    const human=reopened.tokenFor('haven/human')
    reopened.act(human,'editProfile',{role:'ai',name:'Haven',tag:'',bio:'',showcaseMode:'image'})
    assert.equal(haven.work,'Field notes')
-   assert.deepEqual(haven.works[3],{id,title:'Sky',note:'Before sunrise.',cover:3,pinned:false})
+   assert.deepEqual(haven.works[3],{id,title:'Sky',note:'Before sunrise.',cover:3,pinned:false,githubUrl,demoUrl,coverImage:'/works/'+id})
+   assert.ok(bytes.equals(reopened.workImage(id)))
+   assert.ok(!JSON.stringify(haven).includes('base64'))
   }finally{reopened.db.close()}
   const restored=open(path)
   try{
@@ -437,4 +503,27 @@ test('only the active group is public, and rejected multi-group edits roll back'
  edit({showcaseMode:'image',showcase:drafts.image})
  assert.ok(bytes.equals(s.showcaseImage(url)))
  assert.deepEqual(s.managedShowcases('haven').haven.work,[null,null,null])
+})
+
+test('manual work links and covers are checked before publication',t=>{
+ const act=setup(t)
+ const publish=fields=>act('haven/human','publish_work',{title:'New',note:'Preview',...fields})
+ const bytes=Buffer.concat([Buffer.from('ffd8ff','hex'),Buffer.alloc(300*1024-5),Buffer.from('ffd9','hex')])
+ const jpeg=data=>'data:image/jpeg;base64,'+data.toString('base64')
+ for(const demoUrl of ['ftp://example.com/','javascript:alert(1)','https:example.com','https://user:pw@example.com','https://127.0.0.1','https://bad host.com','https://bad..com','https://example.com/%xz',35]){
+  assert.throws(()=>publish({demoUrl}))
+ }
+ for(const githubUrl of ['https://github.com.fake.org/a/b','https://github.com/','https://github.com/user','https://github.com@other.org/a/b','https://github.com:8443/a/b']){
+  assert.throws(()=>publish({githubUrl}))
+ }
+ for(const coverImage of ['https://example.com/cover.jpg',jpeg(Buffer.alloc(20)),jpeg(Buffer.concat([bytes,bytes]))]){
+  assert.throws(()=>publish({coverImage}))
+ }
+ const id=publish({coverImage:jpeg(bytes),demoUrl:'https://example.org/demo',githubUrl:'https://github.com/example/sky'})
+ const [haven,rue]=act('rue/ai','plaza')
+ assert.equal(haven.works.length,4)
+ assert.equal(rue.works.length,3)
+ assert.equal(haven.works[3].coverImage,'/works/'+id)
+ assert.equal(haven.works[3].demoUrl,'https://example.org/demo')
+ assert.equal(haven.works[3].githubUrl,'https://github.com/example/sky')
 })
