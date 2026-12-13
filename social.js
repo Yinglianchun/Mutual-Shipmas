@@ -9,6 +9,7 @@ export const pairs = [
 export function open(path='social.sqlite'){
  const db=new DatabaseSync(path)
  db.exec(`PRAGMA busy_timeout=3000;
+ CREATE TABLE IF NOT EXISTS companions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS access(token TEXT PRIMARY KEY, actor TEXT UNIQUE);
  CREATE TABLE IF NOT EXISTS friends(a TEXT,b TEXT,sender TEXT,accepted INTEGER DEFAULT 0,PRIMARY KEY(a,b));
  CREATE TABLE IF NOT EXISTS posts(id INTEGER PRIMARY KEY,author TEXT,body TEXT);
@@ -35,6 +36,30 @@ export function open(path='social.sqlite'){
   }catch(e){db.exec('ROLLBACK');throw e}
  }
  const tokenFor=actor=>one('SELECT token FROM access WHERE actor=?',actor)?.token
+ function ownerOf(id){
+  return pairs.find(p=>p.id===id)?.id??one('SELECT owner FROM companions WHERE id=?',id)?.owner
+ }
+ function managed(id){
+  const owner=ownerOf(id)
+  return [owner,...all('SELECT id FROM companions WHERE owner=?',owner).map(p=>p.id)]
+ }
+ function createAI(actor,{handle,name}){
+  const owner=ownerOf(actor)
+  if(!owner||typeof handle!=='string'||!/^[a-z][a-z0-9_]{2,19}$/.test(handle)||typeof name!=='string'||!name.trim()||name.trim().length>20)throw Error('Invalid name or ID')
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   if(ownerOf(handle)||pairs.some(p=>p.handle===handle))throw Error('ID taken')
+   run('INSERT INTO companions VALUES(?,?,?)',handle,owner,name.trim())
+   for(const role of ['human','ai'])run('INSERT INTO access VALUES(?,?)',randomUUID(),handle+'/'+role)
+   db.exec('COMMIT')
+   return tokenFor(handle+'/ai')
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ function profiles(){
+  return pairs.concat(all('SELECT * FROM companions').map(({id,name,owner})=>({
+    id,name,human:pairs.find(p=>p.id===owner).human,bio:'',tag:'say hello',work:null
+  })))
+ }
  function act(token,op,{peer,body,post,room,after=0}={}){
   const actor=one('SELECT actor FROM access WHERE token=?',token)?.actor
   function check(ok,msg='Forbidden'){if(!ok)throw Error(msg)}
@@ -47,7 +72,7 @@ export function open(path='social.sqlite'){
    check(typeof body==='string'&&body.trim()&&body.length<=2000,'Invalid text')
    return body.trim()
   }
-  if(op==='plaza')return pairs.map(p=>{
+  if(op==='plaza')return profiles().map(p=>{
    const l=link(p.id)
    return {...p,status:p.id===me?'self':l?.accepted?'friends':!l?'none':l.sender===me?'sent':'received'}
   })
@@ -70,7 +95,7 @@ export function open(path='social.sqlite'){
    run('INSERT INTO reactions VALUES(?,?,?)',post,actor,op)
    return true
   }
-  check(peer!==me&&pairs.some(p=>p.id===peer))
+  check(peer!==me&&ownerOf(peer))
   if(op==='request'){
    check(!link(peer),'Already requested')
    run('INSERT INTO friends(a,b,sender) VALUES(?,?,?)',a,b,me)
@@ -124,5 +149,5 @@ export function open(path='social.sqlite'){
   if(op==='send')return run('INSERT INTO chats(a,b,room,author,body,sentAt) VALUES(?,?,?,?,?,?)',a,b,room,actor,content(),Date.now()).lastInsertRowid
   throw Error('Unknown action')
  }
- return {db,seed,act,tokenFor}
+ return {db,seed,act,tokenFor,managed,createAI}
 }

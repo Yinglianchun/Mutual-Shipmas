@@ -61,7 +61,9 @@ extension Conversation on _HomeState {
           height: 34,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: colors[profiles.indexOf(person(key)) * 2 + (ai ? 1 : 0)],
+            color:
+                colors[(profiles.indexOf(person(key)) * 2 + (ai ? 1 : 0)) %
+                    colors.length],
             borderRadius: BorderRadius.circular(ai ? 11 : 18),
           ),
           child: Text(

@@ -49,7 +49,14 @@ extension ProfileView on _HomeState {
               left: 10,
               top: 9,
               child: pill(
-                tr('‹  Plaza', '‹  广场'),
+                switch (profileOrigin) {
+                  'inbox' => tr('‹  Friends', '‹  好友'),
+                  'me' => tr('‹  Me', '‹  我的'),
+                  'feed' => tr('‹  Moments', '‹  朋友圈'),
+                  'saved' => tr('‹  Saved', '‹  收藏'),
+                  _ => tr('‹  Plaza', '‹  广场'),
+                },
+
                 () => go(profileOrigin),
                 white: true,
               ),
@@ -152,108 +159,115 @@ extension ProfileView on _HomeState {
                 height: 260,
                 child: TabBarView(
                   children: [
-                    Align(
-                      alignment: Alignment.topCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: Press(
-                          child: Material(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            child: InkWell(
+                    if (p['work'] == null)
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: box([hint(tr('No works yet.', '还没有作品。'))]),
+                      )
+                    else
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          child: Press(
+                            child: Material(
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(14),
-                              onTap: () => showDialog(
-                                context: context,
-                                builder: (ctx) => Dialog(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(20),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        title(p['work']),
-                                        const SizedBox(height: 18),
-                                        AspectRatio(
-                                          aspectRatio: 1.3,
-                                          child: art(p),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Text(p['note']),
-                                        button(
-                                          tr('Close', '关闭'),
-                                          () => Navigator.pop(ctx),
-                                        ),
-                                      ],
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => showDialog(
+                                  context: context,
+                                  builder: (ctx) => Dialog(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(20),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          title(p['work']),
+                                          const SizedBox(height: 18),
+                                          AspectRatio(
+                                            aspectRatio: 1.3,
+                                            child: art(p),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Text(p['note']),
+                                          button(
+                                            tr('Close', '关闭'),
+                                            () => Navigator.pop(ctx),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      tr('PINNED WORK', '置顶作品'),
-                                      style: const TextStyle(
-                                        fontFamily: 'Plex',
-                                        fontSize: 10,
-                                        color: Colors.black54,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr('PINNED WORK', '置顶作品'),
+                                        style: const TextStyle(
+                                          fontFamily: 'Plex',
+                                          fontSize: 10,
+                                          color: Colors.black54,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 13),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          flex: 46,
-                                          child: const SizedBox(
-                                            height: 135,
-                                            child: _PhotoStack(),
+                                      const SizedBox(height: 13),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            flex: 46,
+                                            child: const SizedBox(
+                                              height: 135,
+                                              child: _PhotoStack(),
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(width: 9),
-                                        Expanded(
-                                          flex: 54,
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                p['work'],
-                                                style: const TextStyle(
-                                                  fontFamily: 'Instrument',
-                                                  fontStyle: FontStyle.italic,
-                                                  fontSize: 28,
-                                                  height: 1.25,
+                                          const SizedBox(width: 9),
+                                          Expanded(
+                                            flex: 54,
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  p['work'],
+                                                  style: const TextStyle(
+                                                    fontFamily: 'Instrument',
+                                                    fontStyle: FontStyle.italic,
+                                                    fontSize: 28,
+                                                    height: 1.25,
+                                                  ),
                                                 ),
-                                              ),
-                                              const SizedBox(height: 6),
-                                              title(subtitle, 15),
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                p['note'],
-                                                style: const TextStyle(
-                                                  fontFamily: 'DM',
-                                                  fontSize: 13,
-                                                  letterSpacing: -.22,
-                                                  height: 1.25,
+                                                const SizedBox(height: 6),
+                                                title(subtitle, 15),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  p['note'],
+                                                  style: const TextStyle(
+                                                    fontFamily: 'DM',
+                                                    fontSize: 13,
+                                                    letterSpacing: -.22,
+                                                    height: 1.25,
+                                                  ),
                                                 ),
-                                              ),
-                                              const SizedBox(height: 17),
-                                              hint(category),
-                                            ],
+                                                const SizedBox(height: 17),
+                                                hint(category),
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
                     Align(
                       alignment: Alignment.topCenter,
                       child: box([hint(tr('No episodes yet.', '还没有发布播客。'))]),

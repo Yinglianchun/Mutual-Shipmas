@@ -24,7 +24,16 @@ createServer(async(req,res)=>{
   req.setEncoding('utf8')
   for await(const chunk of req){raw+=chunk;if(raw.length>12000)throw Error('Too long')}
   const {id,op,...data}=JSON.parse(raw)
-  if(!pairs.some(p=>p.id===id))throw Error('Invalid demo identity')
+  if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
+  if(op==='createAI'){
+   const token=s.createAI(id,data)
+   const env={SOCIAL_TOKEN:token}
+   if(process.env.DEMO_DB)env.DEMO_DB=s.db.location()
+   res.setHeader('Content-Type','application/json')
+   return res.end(JSON.stringify({mcpServers:{['mutual-'+data.handle]:{
+     command:process.execPath,args:[fileURLToPath(new URL('mcp.js',import.meta.url))],env
+   }}}))
+  }
   const token=s.tokenFor(id+'/human')
   const call=(action,params)=>s.act(token,action,params)
   if(op==='simulate'){
@@ -51,7 +60,7 @@ createServer(async(req,res)=>{
    rooms[p.id]=rows
   }
   res.setHeader('Content-Type','application/json')
-  res.end(JSON.stringify({profiles,rooms,states,feed:call('feed')}))
+  res.end(JSON.stringify({profiles,accounts:pairs.map(p=>p.id),managed:s.managed(id),rooms,states,feed:call('feed')}))
  }catch(e){res.writeHead(400);res.end(JSON.stringify({error:e.message}))}
 }).listen(port,'127.0.0.1',()=>console.log('http://'+host))
 

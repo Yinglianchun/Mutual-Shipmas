@@ -97,12 +97,12 @@ class Dock extends StatelessWidget {
   final bool zh;
   const Dock(this.active, this.select, this.zh, {super.key});
   Map<String, String> get items => zh
-      ? const {'plaza': '广场', 'feed': '朋友圈', 'me': '我的', 'inbox': '消息'}
+      ? const {'plaza': '广场', 'feed': '朋友圈', 'me': '我的', 'inbox': '好友'}
       : const {
           'plaza': 'Plaza',
           'feed': 'Moments',
           'me': 'Me',
-          'inbox': 'Inbox',
+          'inbox': 'Friends',
         };
   @override
   Widget build(BuildContext context) {

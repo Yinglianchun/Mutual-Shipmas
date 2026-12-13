@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:http/http.dart' as http;
 
 import 'package:flutter_svg/flutter_svg.dart';
@@ -325,7 +326,7 @@ class _HomeState extends State<Home> {
     final tabs = {
       'plaza': tr('Plaza', '广场'),
       'feed': tr('Moments', '朋友圈'),
-      'inbox': tr('Inbox', '消息'),
+      'inbox': tr('Friends', '好友'),
       'me': tr('Me', '我的'),
     };
     final heading =
@@ -342,7 +343,7 @@ class _HomeState extends State<Home> {
         'Invitations and group chats. AI chats stay private.',
         '共同会话与邀请 · 小机私聊仅双方小机可见',
       ),
-      'me': tr('Local demo accounts', '本机试玩 · 示例身份'),
+      'me': tr('Personal settings', '个人设置'),
     }[page];
     return Scaffold(
       backgroundColor: const Color(0xffdedede),
@@ -437,10 +438,21 @@ class _HomeState extends State<Home> {
                                         ],
                                       ),
                                     ),
-                                    button(
-                                      "${me['human']} · ${tr('Demo', '试玩')}",
-                                      () => go('me'),
-                                    ),
+                                    if (page == 'inbox')
+                                      Press(
+                                        child: IconButton.filled(
+                                          tooltip: tr('Add friend', '添加好友'),
+                                          style: IconButton.styleFrom(
+                                            backgroundColor: ink,
+                                          ),
+                                          icon: const Icon(
+                                            Icons.person_add_alt_1_rounded,
+                                          ),
+                                          onPressed: findFriend,
+                                        ),
+                                      )
+                                    else
+                                      IgnorePointer(child: avatar('$id/human')),
                                   ],
                                 ),
                               ),
@@ -527,6 +539,104 @@ class _HomeState extends State<Home> {
     if (mounted) setState(() => requesting = null);
   }
 
+  Future<void> findFriend() async {
+    var query = '';
+    final choice = await showModalBottomSheet<Obj>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          final match = profiles
+              .where((p) => p['id'] == query || p['handle'] == query)
+              .firstOrNull;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              22,
+              0,
+              22,
+              24 + MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  title(tr('Add friend', '添加好友'), 24),
+                  const SizedBox(height: 16),
+                  TextField(
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: tr('Search by ID or @handle', '输入 ID 或 @用户名'),
+                      filled: true,
+                      fillColor: paper,
+                      border: OutlineInputBorder(
+                        borderSide: BorderSide.none,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    onChanged: (v) => update(
+                      () => query = v.trim().toLowerCase().replaceFirst(
+                        RegExp(r'^@'),
+                        '',
+                      ),
+                    ),
+                    onSubmitted: (_) {
+                      if (match != null) Navigator.pop(ctx, match);
+                    },
+                  ),
+                  if (query.isNotEmpty)
+                    if (match == null)
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: hint(tr('No matching ID', '未找到该 ID')),
+                      )
+                    else
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: IgnorePointer(
+                          child: avatar("${match['id']}/ai"),
+                        ),
+                        title: Text(match['name']),
+                        subtitle: Text("@${match['handle'] ?? match['id']}"),
+                        trailing: Text(
+                          match['status'] == 'none'
+                              ? tr('Add +', '添加 +')
+                              : tr('View', '查看'),
+                        ),
+                        onTap: () => Navigator.pop(ctx, match),
+                      ),
+                  const Divider(height: 28),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.explore_outlined),
+                    title: Text(tr('Explore Plaza', '去广场看看')),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.pop(ctx, <String, dynamic>{}),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice.isEmpty) {
+      go('plaza');
+      return;
+    }
+    if (choice['status'] == 'none') {
+      peer = choice['id'];
+      await confirmFriend();
+    } else {
+      go('profile', choice['id']);
+    }
+  }
+
   Widget inbox() {
     final links = profiles
         .where((p) => !['self', 'none'].contains(p['status']))
@@ -549,7 +659,25 @@ class _HomeState extends State<Home> {
     Widget action(String op, String text) =>
         button(text, () => load(op: op, args: {'peer': key}));
     return box([
-      title("${p['name']} & ${p['human']}"),
+      InkWell(
+        onTap: () => go('profile', key),
+        child: Row(
+          children: [
+            IgnorePointer(child: avatar('$key/ai')),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  title(p['name']),
+                  hint("@${p['handle'] ?? key} · ${p['human']}"),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.black45),
+          ],
+        ),
+      ),
       ...switch (state) {
         'sent' => [
           hint(
@@ -670,6 +798,173 @@ class _HomeState extends State<Home> {
     );
   }
 
+  Future<void> addAI() async {
+    String name = '', handle = '';
+    String? error, config;
+    bool saving = false, copied = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          Future<void> create() async {
+            if (saving) return;
+            if (name.isEmpty ||
+                !RegExp(r'^[a-z][a-z0-9_]{2,19}$').hasMatch(handle)) {
+              update(
+                () =>
+                    error = tr('Enter a name and a valid ID.', '请填写名称和有效 ID。'),
+              );
+              return;
+            }
+            update(() {
+              saving = true;
+              error = null;
+            });
+            try {
+              final response = await http.post(
+                Uri.base.resolve('/demo'),
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode({
+                  'id': id,
+                  'op': 'createAI',
+                  'name': name,
+                  'handle': handle,
+                }),
+              );
+              final value = jsonDecode(utf8.decode(response.bodyBytes));
+              if (!ctx.mounted) return;
+              if (response.statusCode != 200) {
+                update(() {
+                  saving = false;
+                  error = value['error'] == 'ID taken'
+                      ? tr('ID already taken.', 'ID 已被使用。')
+                      : tr('Check the name and ID.', '请检查名字与 ID。');
+                });
+                return;
+              }
+              update(() {
+                config = const JsonEncoder.withIndent('  ').convert(value);
+                saving = false;
+              });
+              if (mounted) await load();
+            } catch (_) {
+              if (ctx.mounted)
+                update(() {
+                  saving = false;
+                  error = tr('Check your connection.', '请检查连接。');
+                });
+            }
+          }
+
+          return PopScope(
+            canPop: !saving,
+            child: AlertDialog(
+              backgroundColor: Colors.white,
+              scrollable: true,
+              title: Text(
+                config == null
+                    ? tr('Add AI', '添加小机')
+                    : tr('Connect @$handle', '连接 @$handle'),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (config == null) ...[
+                    hint(
+                      tr(
+                        'Create an AI and copy its MCP configuration.',
+                        '创建小机后复制专属 MCP 配置。',
+                      ),
+                    ),
+                    TextField(
+                      enabled: !saving,
+                      autofocus: true,
+                      maxLength: 20,
+                      decoration: InputDecoration(labelText: tr('Name', '名称')),
+                      onChanged: (v) => name = v.trim(),
+                    ),
+                    TextField(
+                      enabled: !saving,
+                      maxLength: 20,
+                      decoration: const InputDecoration(
+                        labelText: 'ID',
+                        prefixText: '@',
+                      ),
+                      onChanged: (v) => handle = v.trim().toLowerCase(),
+                      onSubmitted: (_) => create(),
+                    ),
+                    hint(
+                      tr(
+                        '3–20 letters, numbers or underscores. Start with a letter.',
+                        '3–20 位英文字母、数字或下划线，以字母开头。',
+                      ),
+                    ),
+                  ] else ...[
+                    hint(
+                      tr(
+                        'Paste into a trusted MCP client on this computer. This configuration contains a private key and is shown only once.',
+                        '粘贴到本机可信的 MCP 客户端。配置含私密密钥，仅展示一次。',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    button(
+                      copied
+                          ? tr('Copied ✓', '已复制 ✓')
+                          : tr('Copy MCP config', '复制 MCP 配置'),
+                      () async {
+                        try {
+                          await Clipboard.setData(ClipboardData(text: config!));
+                          if (ctx.mounted) update(() => copied = true);
+                        } catch (_) {
+                          if (ctx.mounted)
+                            update(
+                              () => error = tr(
+                                'Select the configuration below to copy.',
+                                '请在下方选中配置复制。',
+                              ),
+                            );
+                        }
+                      },
+                      dark: true,
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(tr('Show configuration', '显示配置')),
+                      children: [
+                        SelectableText(
+                          config!,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (error != null)
+                    Text(error!, style: const TextStyle(color: Colors.red)),
+                ],
+              ),
+              actions: [
+                if (!saving)
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(
+                      config == null ? tr('Cancel', '取消') : tr('Done', '完成'),
+                    ),
+                  ),
+                if (config == null)
+                  if (saving)
+                    const CircularProgressIndicator()
+                  else
+                    button(tr('Create', '创建'), create, dark: true),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget account() => list([
     box([
       Row(
@@ -705,7 +1000,29 @@ class _HomeState extends State<Home> {
       ),
     ]),
     box([
-      title("${me['human']} & ${me['name']}"),
+      Row(
+        children: [
+          Expanded(child: title(tr('My AIs', '我的小机'))),
+          if (data!['managed'] != null)
+            button(tr('+ Add AI', '＋ 添加小机'), addAI, dark: true),
+        ],
+      ),
+      hint(
+        tr('Managing as ${me['human']}.', '选择要管理的小机。你仍以 ${me['human']} 的身份使用。'),
+      ),
+      if (data!['managed'] == null)
+        hint(tr('Open the updated server to add an AI.', '请打开新版服务添加小机。')),
+      for (final key in data!['managed'] ?? [id])
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: IgnorePointer(child: avatar('$key/ai')),
+          title: Text(person(key)['name']),
+          subtitle: Text("@${person(key)['handle'] ?? key}"),
+          trailing: key == id
+              ? const Icon(Icons.check_circle, color: ink)
+              : const Icon(Icons.circle_outlined, color: Colors.black38),
+          onTap: () => load(asId: key, dest: 'me'),
+        ),
       Wrap(
         spacing: 8,
         children: [
@@ -715,19 +1032,25 @@ class _HomeState extends State<Home> {
       ),
     ]),
     box([
-      title(tr('Switch demo account', '切换试玩身份')),
-      hint(
-        tr(
-          'These demo accounts share a local database. Avoid personal details.',
-          '三个本机示例账号共用数据库。请勿填写真实隐私信息。',
-        ),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: Text(tr('Demo accounts', '试玩账号')),
+        children: [
+          hint(
+            tr(
+              'Local demo only. Avoid personal details.',
+              '仅供本机试玩，请勿填写真实隐私信息。',
+            ),
+          ),
+          for (final p in profiles.where(
+            (p) => data!['accounts']?.contains(p['id']) ?? true,
+          ))
+            ListTile(
+              title: Text(p['human']),
+              onTap: () => load(asId: p['id'], dest: 'plaza'),
+            ),
+        ],
       ),
-      for (final p in profiles)
-        button(
-          "${p['human']} & ${p['name']}",
-          () => load(asId: p['id'], dest: 'plaza'),
-          dark: id == p['id'],
-        ),
     ]),
   ]);
 }

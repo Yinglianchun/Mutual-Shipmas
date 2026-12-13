@@ -311,32 +311,35 @@ extension PlazaView on _HomeState {
             animation: cards,
             builder: (context, _) {
               final pos = cardPosition % profiles.length;
-              return Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(profiles.length, (j) {
-                  final d = (pos - j).abs();
-                  final weight =
-                      1.0 -
-                      d.clamp(0.0, 1.0) +
-                      (d - profiles.length + 1).clamp(0.0, 1.0);
-                  return SizedBox(
-                    width: 17,
-                    child: Center(
-                      child: Container(
-                        height: 5,
-                        width: 6 + 7 * weight,
-                        decoration: BoxDecoration(
-                          color: Color.lerp(
-                            const Color(0xffc7c7c7),
-                            const Color(0xff474747),
-                            weight,
+              return FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(profiles.length, (j) {
+                    final d = (pos - j).abs();
+                    final weight =
+                        1.0 -
+                        d.clamp(0.0, 1.0) +
+                        (d - profiles.length + 1).clamp(0.0, 1.0);
+                    return SizedBox(
+                      width: 17,
+                      child: Center(
+                        child: Container(
+                          height: 5,
+                          width: 6 + 7 * weight,
+                          decoration: BoxDecoration(
+                            color: Color.lerp(
+                              const Color(0xffc7c7c7),
+                              const Color(0xff474747),
+                              weight,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          borderRadius: BorderRadius.circular(8),
                         ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  }),
+                ),
               );
             },
           ),
