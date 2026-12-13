@@ -7,6 +7,7 @@ export const pairs = [
   {id:'echo', name:'Alix', handle:'alix', human:'Sol', bio:'Field recordings from quiet streets.', tag:'listen here', work:'Room tone', note:'A quiet morning at the train station.'}
 ]
 const modes=['friend','work','image']
+const nameFonts=['cormorant-italic','cormorant','playfair-bold','fell','cinzel','caveat','garamond','baskerville','marcellus','playfair-italic','instrument','inria']
 const moreWorks={
  haven:[['Window weather','Raindrops race down the glass, each carrying a tiny upside-down street.'],['Night train','A ribbon of lit windows crossing the dark.']],
  rue:[['Moonflower','The first white bloom opened at 11:17 pm.'],['Seed atlas','A collection of winged maple seeds, arranged by the way they spin.']],
@@ -33,7 +34,7 @@ export function open(path='social.sqlite'){
  const one=(s,...p)=>db.prepare(s).get(...p)
  const run=(s,...p)=>db.prepare(s).run(...p)
  const profileColumns=all('PRAGMA table_info(profiles)').map(c=>c.name)
- for(const [field,type] of Object.entries({tag2:'TEXT',tagColor:'TEXT',tag2Color:'TEXT',matchPhoto:'INTEGER'})){
+ for(const [field,type] of Object.entries({tag2:'TEXT',tagColor:'TEXT',tag2Color:'TEXT',matchPhoto:'INTEGER',nameFont:'TEXT'})){
   if(!profileColumns.includes(field))db.exec(`ALTER TABLE profiles ADD COLUMN ${field} ${type}`)
  }
  if(!all('PRAGMA table_info(chats)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE chats ADD COLUMN sentAt INTEGER')
@@ -188,7 +189,7 @@ export function open(path='social.sqlite'){
  function editProfile(me,args){
   let {role,name,bio,tag,avatar}=args
   const fields=['role','name','bio','avatar']
-  if(role==='ai')fields.push('tag','tag2','tagColor','tag2Color','matchPhoto','showcase','showcaseMode','showcases')
+  if(role==='ai')fields.push('tag','tag2','tagColor','tag2Color','matchPhoto','nameFont','showcase','showcaseMode','showcases')
   if(!['human','ai'].includes(role)||Object.keys(args).some(k=>!fields.includes(k)))throw Error('Invalid profile')
   function text(value,max){
    if(typeof value!=='string'||[...value.trim()].length>max||/[\r\n\0]/.test(value))throw Error('Invalid profile text')
@@ -207,21 +208,22 @@ export function open(path='social.sqlite'){
   }
   tag=role==='ai'?shortTag('tag',20):null
   const tag2=args.tag2===undefined?null:shortTag('tag2',10)
-  const {tagColor,tag2Color,matchPhoto}=args
+  const {tagColor,tag2Color,matchPhoto,nameFont}=args
   for(const color of [tagColor,tag2Color]){
    if(color!==undefined&&(typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color)))throw Error('Invalid tag color')
   }
   if(matchPhoto!==undefined&&typeof matchPhoto!=='boolean')throw Error('Invalid matchPhoto')
+  if(nameFont!==undefined&&!nameFonts.includes(nameFont))throw Error('Invalid name font')
   const bytes=avatar==null?null:jpeg(avatar,100*1024)
   const changed=avatar===undefined?0:1
-  run(`INSERT INTO profiles(actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,avatarVersion,avatar)
-       VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET
+  run(`INSERT INTO profiles(actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,nameFont,avatarVersion,avatar)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET
        name=excluded.name,bio=excluded.bio,tag=excluded.tag,tag2=coalesce(excluded.tag2,tag2),
        tagColor=coalesce(excluded.tagColor,tagColor),tag2Color=coalesce(excluded.tag2Color,tag2Color),
-       matchPhoto=coalesce(excluded.matchPhoto,matchPhoto),
+       matchPhoto=coalesce(excluded.matchPhoto,matchPhoto),nameFont=coalesce(excluded.nameFont,nameFont),
        avatarVersion=avatarVersion+excluded.avatarVersion,
        avatar=CASE WHEN excluded.avatarVersion THEN excluded.avatar ELSE avatar END`,
-      actor,name,bio,tag,tag2,tagColor??null,tag2Color??null,matchPhoto===undefined?null:Number(matchPhoto),changed,bytes)
+      actor,name,bio,tag,tag2,tagColor??null,tag2Color??null,matchPhoto===undefined?null:Number(matchPhoto),nameFont??null,changed,bytes)
  }
  function avatarFor(actor){
   return one('SELECT avatar FROM profiles WHERE actor=?',actor)?.avatar
@@ -237,7 +239,7 @@ export function open(path='social.sqlite'){
    if(!slots.has(row.ai))slots.set(row.ai,{showcaseMode:row.mode,showcase:[null,null,null]})
    if(row.type)slots.get(row.ai).showcase[row.slot%3]=slotItem(row)
   }
-  const edits=new Map(all('SELECT actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
+  const edits=new Map(all('SELECT actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,nameFont,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
   const image=p=>p?.hasAvatar?`/avatars/${p.actor}?v=${p.avatarVersion}`:null
   const companions=all('SELECT * FROM companions').map(({id,name,owner})=>({
     id,name,owner,human:pairs.find(p=>p.id===owner).human,bio:'',tag:'say hello',work:null
@@ -247,7 +249,7 @@ export function open(path='social.sqlite'){
    const ai=edits.get(p.id+'/ai'),human=edits.get(owner+'/human')
    const works=library.get(p.id)??[]
    return {...p,works,work:works[0]?.title??null,note:works[0]?.note,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),
-     tagColor:ai?.tagColor??'#FFD0D0',tag2Color:ai?.tag2Color??'#FFD0D0',matchPhoto:ai?.matchPhoto===1,
+     tagColor:ai?.tagColor??'#FFD0D0',tag2Color:ai?.tag2Color??'#FFD0D0',matchPhoto:ai?.matchPhoto===1,nameFont:ai?.nameFont??'cormorant',
      ...(slots.get(p.id)??{showcaseMode:null,showcase:[null,null,null]}),
      human:human?.name??p.human,humanBio:viewer===owner?human?.bio??'':'',humanAvatar:image(human)}
   })

@@ -32,8 +32,43 @@ flutter:
 
     - family: Cormorant
       fonts:
+        - asset: assets/cormorant-medium.ttf
+          weight: 500
         - asset: assets/cormorant-italic.ttf
           style: italic
+
+    - family: Playfair
+      fonts:
+        - asset: assets/playfair-bold.ttf
+          weight: 700
+        - asset: assets/playfair-italic.ttf
+          style: italic
+
+    - family: Fell
+      fonts:
+        - asset: assets/im-fell-english.ttf
+
+    - family: Cinzel
+      fonts:
+        - asset: assets/cinzel.ttf
+
+    - family: Caveat
+      fonts:
+        - asset: assets/caveat-semibold.ttf
+          weight: 600
+
+    - family: EBGaramond
+      fonts:
+        - asset: assets/eb-garamond-semibold.ttf
+          weight: 600
+
+    - family: Baskerville
+      fonts:
+        - asset: assets/libre-baskerville.ttf
+
+    - family: Marcellus
+      fonts:
+        - asset: assets/marcellus.ttf
 
     - family: Instrument
       fonts:

@@ -22,6 +22,7 @@ part 'showcase.dart';
 part 'work_cover.dart';
 part 'avatar_crop.dart';
 part 'card_color.dart';
+part 'card_font.dart';
 part 'work_editor.dart';
 
 const ink = Color(0xff282828),

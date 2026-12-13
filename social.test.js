@@ -207,6 +207,28 @@ test('card colors and photo matching are independent for each managed AI',t=>{
  assert.deepEqual(appearance('haven'),['#FFD0D0','#FFFFFF',false])
 })
 
+test('name fonts are limited to managed AI profiles and persist independently',t=>{
+ const s=open(':memory:')
+ t.after(()=>s.db.close())
+ s.seed()
+ s.createAI('haven',{handle:'fern',name:'Fern'})
+ const edit=(id,args)=>s.act(s.tokenFor(id+'/human'),'editProfile',{role:'ai',name:id,bio:'',tag:'',...args})
+ const font=id=>s.act(s.tokenFor('rue/ai'),'plaza').find(p=>p.id===id).nameFont
+ const fonts=['cormorant-italic','cormorant','playfair-bold','fell','cinzel','caveat','garamond','baskerville','marcellus','playfair-italic','instrument','inria']
+ assert.equal(font('fern'),'cormorant')
+ assert.equal(font('haven'),'cormorant')
+ for(const nameFont of fonts){edit('fern',{nameFont});assert.equal(font('fern'),nameFont)}
+ edit('fern',{bio:'unchanged font'})
+ assert.equal(font('fern'),'inria')
+ edit('haven',{nameFont:'caveat'})
+ assert.equal(font('fern'),'inria')
+ assert.equal(font('haven'),'caveat')
+ for(const nameFont of [null,0,{},'unknown','Caveat'])assert.throws(()=>edit('fern',{nameFont}),/Invalid name font/)
+ assert.equal(font('fern'),'inria')
+ assert.throws(()=>s.act(s.tokenFor('fern/human'),'editProfile',{role:'human',name:'Rain',bio:'',nameFont:'fell'}),/Invalid profile/)
+ assert.equal(font('fern'),'inria')
+})
+
 test('only AI profiles accept strictly typed appearance settings',t=>{
  const act=setup(t)
  const edit=args=>act('haven/human','editProfile',{role:'ai',name:'Haven',bio:'',tag:'',...args})
@@ -237,13 +259,13 @@ test('legacy profiles gain default appearance and retain edits on reopen',async 
  try{
   s.seed()
   const p=s.act(s.tokenFor('haven/human'),'plaza')[0]
-  assert.deepEqual([p.tag2,p.tagColor,p.tag2Color,p.matchPhoto],['second','#FFD0D0','#FFD0D0',false])
-  s.act(s.tokenFor('haven/human'),'editProfile',{role:'ai',name:p.name,bio:p.bio,tag:p.tag,tagColor:'#123456',tag2Color:'#abcdef',matchPhoto:true})
+  assert.deepEqual([p.tag2,p.tagColor,p.tag2Color,p.matchPhoto,p.nameFont],['second','#FFD0D0','#FFD0D0',false,'cormorant'])
+  s.act(s.tokenFor('haven/human'),'editProfile',{role:'ai',name:p.name,bio:p.bio,tag:p.tag,tagColor:'#123456',tag2Color:'#abcdef',matchPhoto:true,nameFont:'fell'})
  }finally{s.db.close()}
  const reopened=open(path)
  try{
   const p=reopened.act(reopened.tokenFor('haven/human'),'plaza')[0]
-  assert.deepEqual([p.tag2,p.tagColor,p.tag2Color,p.matchPhoto],['second','#123456','#abcdef',true])
+  assert.deepEqual([p.tag2,p.tagColor,p.tag2Color,p.matchPhoto,p.nameFont],['second','#123456','#abcdef',true,'fell'])
  }finally{reopened.db.close()}
 })
 

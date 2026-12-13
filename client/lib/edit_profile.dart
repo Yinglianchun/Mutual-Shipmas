@@ -124,6 +124,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   bool get ai => widget.ai;
   String tr(String en, String zh) => widget.tr(en, zh);
   late String name = widget.profile[ai ? 'name' : 'human'];
+  late _CardFont nameFont = _CardFont.fromId(widget.profile['nameFont']);
   late String bio = widget.profile[ai ? 'bio' : 'humanBio'] ?? '';
   late String tag = widget.profile['tag'] ?? '';
   late String tag2 = widget.profile['tag2'] ?? '';
@@ -236,6 +237,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       await widget.save({
         'role': ai ? 'ai' : 'human',
         'name': name.trim(),
+        if (ai) 'nameFont': nameFont.id,
         'bio': bio.trim(),
         if (ai) 'tag': tag.trim(),
         if (ai) 'tag2': tag2.trim(),
@@ -404,6 +406,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                         {
                                           ...widget.profile,
                                           'name': name.trim(),
+                                          'nameFont': nameFont.id,
                                           'bio': bio.trim(),
                                           'avatar': photo,
                                           'tag': tag.trim(),
@@ -519,6 +522,15 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                         name,
                         20,
                         (v) => setState(() => name = v),
+                        suffix: ai
+                            ? _NameFontMenu(
+                                selected: nameFont,
+                                enabled: !busy,
+                                tr: tr,
+                                onSelected: (font) =>
+                                    setState(() => nameFont = font),
+                              )
+                            : null,
                       ),
                       field(
                         tr('Bio', '一句话简介'),

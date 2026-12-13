@@ -92,21 +92,7 @@ class VisitingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const serif = TextStyle(
-      fontFamily: 'Cormorant',
-      fontStyle: FontStyle.italic,
-      fontWeight: FontWeight.w600,
-      fontFamilyFallback: _cardFallback,
-      color: Color(0xff353332),
-      height: 1.08,
-    );
-    TextStyle heading(String text) => RegExp(r'[\u3400-\u9fff]').hasMatch(text)
-        ? serif.copyWith(
-            fontFamily: 'CardSong',
-            fontStyle: FontStyle.normal,
-            fontWeight: FontWeight.w400,
-          )
-        : serif;
+    final nameFont = _CardFont.fromId(person['nameFont']);
     return FittedBox(
       fit: BoxFit.contain,
       child: Container(
@@ -162,7 +148,7 @@ class VisitingCard extends StatelessWidget {
             ),
             Positioned(
               left: 14,
-              top: 16,
+              top: 22,
               width: 127,
               height: 38,
               child: FittedBox(
@@ -170,16 +156,18 @@ class VisitingCard extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   person['name'],
-                  style: heading(person['name']).copyWith(
-                    fontSize: 32,
-                    shadows: const [
-                      Shadow(
-                        color: Color(0x35777675),
-                        offset: Offset(1, 2),
-                        blurRadius: 3,
+                  style: nameFont
+                      .heading(person['name'])
+                      .copyWith(
+                        fontSize: 32,
+                        shadows: const [
+                          Shadow(
+                            color: Color(0x35777675),
+                            offset: Offset(1, 2),
+                            blurRadius: 3,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
                 ),
               ),
             ),
@@ -189,7 +177,9 @@ class VisitingCard extends StatelessWidget {
                 top: 63,
                 child: Text(
                   introduction,
-                  style: heading(introduction).copyWith(fontSize: 16.5),
+                  style: _CardFont.original
+                      .heading(introduction)
+                      .copyWith(fontSize: 16.5),
                 ),
               ),
               if (!person['bio'].startsWith('“'))
