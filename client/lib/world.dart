@@ -376,51 +376,50 @@ class _WindowHomeState extends State<_WindowHome>
         )
         .toList();
     final seen = lib.entries('history').map((e) => e['articleId']).toSet();
+    Widget inset(Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 21),
+      child: child,
+    );
     return ListView(
-      padding: const EdgeInsets.fromLTRB(21, 17, 21, 20),
+      padding: const EdgeInsets.only(top: 17, bottom: 20),
       key: PageStorageKey('list-$explore'),
       children: [
         if (explore) ...[
-          TextField(
-            controller: search,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: tr('Search stories or topics', '搜索标题、来源或关键词'),
-              prefixIcon: const Icon(Icons.search_rounded, size: 21),
-              suffixIcon: search.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: tr('Clear search', '清除搜索'),
-                      onPressed: () => setState(search.clear),
-                      icon: const Icon(Icons.close, size: 18),
-                    ),
-              isDense: true,
-              filled: true,
-              fillColor: const Color(0xfff0f0ef),
-              border: OutlineInputBorder(
-                borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(16),
+          inset(
+            TextField(
+              controller: search,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: tr('Search stories or topics', '搜索标题、来源或关键词'),
+                prefixIcon: const Icon(Icons.search_rounded, size: 21),
+                suffixIcon: search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: tr('Clear search', '清除搜索'),
+                        onPressed: () => setState(search.clear),
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                isDense: true,
+                filled: true,
+                fillColor: const Color(0xfff0f0ef),
+                border: OutlineInputBorder(
+                  borderSide: BorderSide.none,
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 7,
-            runSpacing: 1,
-            children: [
-              for (final t in [null, ..._topics.keys])
-                _topicChip(
-                  t == null ? tr('All', '全部') : lib.topic(t),
-                  filter == t,
-                  () => setState(() => filter = t),
-                ),
-            ],
+          const SizedBox(height: 10),
+          _TopicStrip(
+            lib: lib,
+            selected: filter,
+            select: (topic) => setState(() => filter = topic),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 6),
         ],
         if (records.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 60),
+            padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 21),
             child: Text(
               tr('No matches. Try another topic.', '没有匹配的内容，换个主题试试。'),
               textAlign: TextAlign.center,
@@ -428,38 +427,42 @@ class _WindowHomeState extends State<_WindowHome>
           ),
         for (final (i, a) in records.indexed)
           if (i == 0 && !explore)
-            Press(
-              scale: .98,
-              child: InkWell(
-                onTap: () => read(a['id']),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _StoryArt(a, height: 158),
-                    const SizedBox(height: 16),
-                    Text(
-                      '${lib.topic(a['topic']).toUpperCase()}  /  ${a['source']}',
-                      style: _type,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(lib.text(a, 'title'), style: _book(lib.zh, 38)),
-                    const SizedBox(height: 9),
-                    Text(
-                      lib.text(a, 'summary'),
-                      style: const TextStyle(height: 1.45, fontSize: 15),
-                    ),
-                    const SizedBox(height: 20),
-                    const Divider(height: 1, color: _rule),
-                  ],
+            inset(
+              Press(
+                scale: .98,
+                child: InkWell(
+                  onTap: () => read(a['id']),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _StoryArt(a, height: 158),
+                      const SizedBox(height: 16),
+                      Text(
+                        '${lib.topic(a['topic']).toUpperCase()}  /  ${a['source']}',
+                        style: _type,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(lib.text(a, 'title'), style: _book(lib.zh, 38)),
+                      const SizedBox(height: 9),
+                      Text(
+                        lib.text(a, 'summary'),
+                        style: const TextStyle(height: 1.45, fontSize: 15),
+                      ),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1, color: _rule),
+                    ],
+                  ),
                 ),
               ),
             )
           else
-            _StoryTile(
-              lib,
-              a,
-              () => read(a['id']),
-              seen: seen.contains(a['id']),
+            inset(
+              _StoryTile(
+                lib,
+                a,
+                () => read(a['id']),
+                seen: seen.contains(a['id']),
+              ),
             ),
       ],
     );
@@ -502,7 +505,7 @@ class _WindowHomeState extends State<_WindowHome>
               Tab(
                 child: Badge(
                   isLabelVisible: lib.hasGift,
-                  backgroundColor: const Color(0xffd28580),
+                  backgroundColor: ink,
                   offset: const Offset(13, -2),
                   child: Text(tr('Random', '随机')),
                 ),
@@ -566,16 +569,165 @@ class _WindowHomeState extends State<_WindowHome>
   }
 }
 
+class _TopicStrip extends StatefulWidget {
+  const _TopicStrip({
+    required this.lib,
+    required this.selected,
+    required this.select,
+  });
+  final _Library lib;
+  final String? selected;
+  final ValueChanged<String?> select;
+
+  @override
+  State<_TopicStrip> createState() => _TopicStripState();
+}
+
+class _TopicStripState extends State<_TopicStrip> {
+  final scroll = ScrollController();
+  bool before = false, after = false;
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  bool updateEdges(Notification notice) {
+    final m = switch (notice) {
+      ScrollMetricsNotification n => n.metrics,
+      ScrollUpdateNotification n => n.metrics,
+      _ => null,
+    };
+    if (m != null && m.axis == Axis.horizontal) {
+      final left = m.extentBefore > .5, right = m.extentAfter > .5;
+      if (before != left || after != right)
+        setState(() {
+          before = left;
+          after = right;
+        });
+    }
+    return false;
+  }
+
+  Widget arrow(bool next) {
+    final edge = next ? Alignment.centerRight : Alignment.centerLeft;
+    final tr = widget.lib.tr;
+    return Align(
+      alignment: edge,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: edge,
+            end: -edge,
+            colors: [
+              _paperWhite,
+              _paperWhite,
+              _paperWhite.withValues(alpha: 0),
+            ],
+            stops: const [0, .7, 1],
+          ),
+        ),
+        child: IconButton(
+          tooltip: next
+              ? tr('More topics', '更多主题')
+              : tr('Previous topics', '前面的主题'),
+          style: IconButton.styleFrom(hoverColor: Colors.transparent),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+          icon: Icon(
+            next ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+            size: 20,
+          ),
+          onPressed: () {
+            final p = scroll.position;
+            final to = (p.pixels + (next ? 1 : -1) * (p.viewportDimension - 86))
+                .clamp(0.0, p.maxScrollExtent);
+            final duration = motion(context, 235);
+            if (duration == Duration.zero) {
+              scroll.jumpTo(to);
+            } else {
+              scroll.animateTo(to, duration: duration, curve: glide);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final behavior = ScrollConfiguration.of(context);
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        NotificationListener<Notification>(
+          onNotification: updateEdges,
+          child: ScrollConfiguration(
+            behavior: behavior.copyWith(
+              dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
+              scrollbars: false,
+            ),
+            child: SingleChildScrollView(
+              key: const PageStorageKey('explore-topics'),
+              controller: scroll,
+              padding: const EdgeInsets.symmetric(horizontal: 21),
+              scrollDirection: Axis.horizontal,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: ClampingScrollPhysics(),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 10,
+                children: [
+                  for (final t in [null, ..._topics.keys])
+                    Builder(
+                      builder: (ctx) => _topicChip(
+                        t == null
+                            ? widget.lib.tr('All', '全部')
+                            : widget.lib.topic(t),
+                        widget.selected == t,
+                        () {
+                          scroll.position.ensureVisible(
+                            ctx.findRenderObject()!,
+                            alignment: .5,
+                            duration: motion(context, 220),
+                            curve: glide,
+                          );
+                          widget.select(t);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (before) arrow(false),
+        if (after) arrow(true),
+      ],
+    );
+  }
+}
+
 Widget _topicChip(String label, bool active, VoidCallback press) => FilterChip(
   label: Text(label),
   onSelected: (_) => press(),
   selected: active,
+  materialTapTargetSize: MaterialTapTargetSize.padded,
+  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
   showCheckmark: false,
   shape: const StadiumBorder(),
   side: BorderSide(color: active ? ink : _rule),
   backgroundColor: Colors.white,
   selectedColor: ink,
-  labelStyle: TextStyle(color: active ? Colors.white : ink, fontSize: 13.5),
+  labelStyle: TextStyle(
+    color: active ? Colors.white : ink,
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    fontFamily: 'DM',
+    fontFamilyFallback: const ['NotoSC'],
+  ),
 );
 
 class _StoryTile extends StatelessWidget {

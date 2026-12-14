@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <radialGradient id="shadow">
+      <stop stop-color="#171717" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#171717" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#fff" stop-opacity=".2"/>
+      <stop offset=".46" stop-color="#e4e4e4" stop-opacity=".45"/>
+      <stop offset=".8" stop-color="#c8c8c8" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#838383" stop-opacity=".8"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".22" stop-color="#fbfbfb"/>
+      <stop offset=".77" stop-color="#e8e8e8"/>
+      <stop offset="1" stop-color="#a9a9a9"/>
+    </linearGradient>
+    <radialGradient id="ink" cx=".24" cy=".08" r=".82">
+      <stop stop-color="#565656"/>
+      <stop offset=".56" stop-color="#292929"/>
+      <stop offset=".91" stop-color="#161616"/>
+      <stop offset="1" stop-color="#303030"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="60" cy="110" rx="50" ry="7" fill="url(#shadow)"/>
+  <g transform="rotate(-16 60 57)">
+    <circle cx="60" cy="57" r="51.5" fill="url(#glass)" stroke="#292929" stroke-width="3"/>
+    <ellipse cx="60" cy="57" rx="50.5" ry="10.5" fill="#919191" stroke="#4a4a4a" stroke-width="1.7"/>
+    <g transform="rotate(33 60 52)" stroke="#545454" stroke-width="2">
+      <path d="M34 38q-7 0-7 11t7 11h52V38Z" fill="url(#paper)"/>
+      <path d="M44 38q-6 10 0 22M49 38q-6 10 0 22" stroke="#aaa" stroke-width="1.4"/>
+      <ellipse cx="86" cy="49" rx="6.4" ry="11" fill="#eee"/>
+      <path d="M87 53c-4 0-4-10 0-9 3 1 1 6 0 6" stroke-width="1.7"/>
+    </g>
+    <path d="M12 52a48 48 0 0 1 94-8" stroke="#fff" stroke-opacity=".68" stroke-width="3"/>
+    <path d="M25 37Q36 18 59 16" stroke="#fff" stroke-width="6"/>
+    <path d="M101 37q3 6 3 11" stroke="#fff" stroke-width="3.5"/>
+    <path d="M8.5 57a51.5 51.5 0 0 0 103 0c-5 14-98 14-103 0Z" fill="url(#ink)" stroke="#222" stroke-width="3"/>
+    <path d="M11 60c11 12 87 12 98 0" stroke="#1f1f1f" stroke-width="6"/>
+    <path d="M11 60c11 12 87 12 98 0" stroke="#efefef" stroke-width="2.3"/>
+    <path d="M18 72q3 9 12 16" stroke="#fff" stroke-opacity=".45" stroke-width="3"/>
+    <path d="M60 73c1 8 3 11 11 12-8 1-10 4-11 12-1-8-3-11-11-12 8-1 10-4 11-12Z" fill="#fff"/>
+  </g>
+</svg>

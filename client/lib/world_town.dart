@@ -259,45 +259,11 @@ class _CandyBall extends StatelessWidget {
   const _CandyBall(this.size);
   final double size;
   @override
-  Widget build(BuildContext context) => Container(
-    height: size,
+  Widget build(BuildContext context) => SvgPicture.asset(
+    'assets/reading-capsule.svg',
     width: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0x3ac3877b),
-          blurRadius: size * .13,
-          offset: Offset(0, size * .07),
-        ),
-      ],
-      gradient: const SweepGradient(
-        colors: [
-          Color(0xffda736f),
-          Color(0xfff5a8a4),
-          Color(0xfffff1dd),
-          Color(0xffffedde),
-          Color(0xffda736f),
-        ],
-        stops: [0, .45, .48, .96, 1],
-        tileMode: TileMode.repeated,
-        endAngle: math.pi / 3,
-      ),
-    ),
-    foregroundDecoration: const BoxDecoration(
-      shape: BoxShape.circle,
-      gradient: RadialGradient(
-        center: Alignment(-.32, -.46),
-        radius: .78,
-        colors: [
-          Color(0xdfffffff),
-          Color(0x48ffffff),
-          Color(0x00ffffff),
-          Color(0x44613728),
-        ],
-        stops: [0, .14, .65, 1],
-      ),
-    ),
+    height: size,
+    excludeFromSemantics: true,
   );
 }
 
