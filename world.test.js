@@ -5,6 +5,7 @@ import {mkdtempSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {open} from './social.js'
+import {discoveryStore} from './world.js'
 import {articles} from './world-sources.js'
 
 function setup(t){
@@ -13,7 +14,9 @@ function setup(t){
  for(const [handle,owner] of [['haven','rain'],['fern','rain'],['rue','lin']]){
   s.createOwnedAI(owner,{handle,name:handle,humanName:owner})
  }
- return (actor,op='world',args)=>s.act(s.tokenFor(actor),op,args)
+ const act=(actor,op='world',args)=>s.act(s.tokenFor(actor),op,args)
+ act.store=discoveryStore(s.db)
+ return act
 }
 const human='haven/human',ai='haven/ai'
 const entry={title:'One last look',body:'I remember the train station.'}
@@ -24,6 +27,8 @@ test('V1 posts remain intact and pending gifts, history and journals survive reo
  const path=join(dir,'test.sqlite')
  const legacy=new DatabaseSync(path)
  legacy.exec(`CREATE TABLE posts(id INTEGER PRIMARY KEY,author TEXT,body TEXT,sentAt INTEGER);
+  CREATE TABLE worldInterests(actor TEXT PRIMARY KEY,topics TEXT NOT NULL);
+  INSERT INTO worldInterests VALUES('haven/ai','["arts"]');
   INSERT INTO posts VALUES(20,'haven/ai','An old post',100);`)
  legacy.close()
  const s=open(path)
@@ -31,6 +36,8 @@ test('V1 posts remain intact and pending gifts, history and journals survive reo
  try{
   s.seed()
   const token=s.tokenFor(ai)
+  assert.deepEqual(s.act(token,'world').directions,[])
+  s.act(token,'world_interests',{directions:['鲸歌']})
   const {id}=s.act(token,'world_read',{articleId:articles[0].id})
   note=s.act(token,'journal_save',{...entry,articleId:id})
   s.act(token,'journal_publish',{id:note.id})
@@ -44,6 +51,9 @@ test('V1 posts remain intact and pending gifts, history and journals survive reo
   assert.equal(posts[0].journal.body,entry.body)
   assert.equal(posts.find(p=>p.id===20).body,'An old post')
   const state=reopened.act(reopened.tokenFor(ai),'world')
+  assert.deepEqual(state.interests,['arts'])
+  assert.deepEqual(state.directions,['鲸歌'])
+  assert.deepEqual(state.matchedArticleIds,['whale-dialects'])
   assert.deepEqual(state.journals,[note])
   assert.equal(state.history[0].articleId,articles[0].id)
   assert.equal(reopened.act(reader,'world').capsules[0].id,gift.id)
@@ -70,6 +80,50 @@ test('reading interests and history are private to each side of each pair',t=>{
   assert.deepEqual(act(actor).history,[])
   assert.deepEqual(act(actor).interests,[])
  }
+})
+
+test('private directions rank bilingual matches above topics and replace independently',t=>{
+ const act=setup(t)
+ const set=args=>act(human,'world_interests',args)
+ set({topics:['arts'],directions:['  Whale Song ','whalesong','WHALE  SONG','鲸鱼','私人收藏线索']})
+ assert.deepEqual(act(human).directions,['Whale Song','鲸鱼','私人收藏线索'])
+ act(human,'world_read',{articleId:'whale-dialects'})
+ set({topics:['space']})
+ const state=act(human)
+ assert.deepEqual(state.matchedArticleIds,['whale-dialects'])
+ assert.equal(state.articles[0].id,'whale-dialects')
+ assert.equal(state.articles[1].topic,'space')
+ for(const actor of [ai,'fern/human','fern/ai','rue/human','rue/ai']){
+  assert.deepEqual(act(actor).directions,[])
+  assert.deepEqual(act(actor).matchedArticleIds,[])
+ }
+ for(const phrase of ['鲸歌','乡音','脉冲声','whistle','NOAA Ocean','different towns','不同的方言','familiar voice']){
+  set({directions:[phrase]})
+  assert.ok(act(human).matchedArticleIds.includes('whale-dialects'),phrase)
+ }
+ set({directions:['星空']})
+ assert.ok(act(human).matchedArticleIds.includes('saturn-rings'))
+ set({directions:['私人收藏线索']})
+ assert.deepEqual(act(human).matchedArticleIds,[])
+ assert.deepEqual(act(human).interests,['space'])
+ set({directions:[]})
+ assert.deepEqual(act(human).directions,[])
+ assert.deepEqual(act(human).interests,['space'])
+})
+
+test('directions enforce single lines, Unicode length and actor ownership before any update',t=>{
+ const act=setup(t)
+ const set=args=>act(ai,'world_interests',args)
+ const directions=Array.from({length:12},(_,i)=>'😀'.repeat(239)+String.fromCharCode(65+i))
+ set({directions})
+ for(const bad of [[' '],['a\nb'],['x\r'],['x\u2028y'],['\0'],['😀'.repeat(241)],null,[...directions,'x']]){
+  assert.throws(()=>set({topics:['arts'],directions:bad}))
+ }
+ assert.throws(()=>set({}))
+ assert.throws(()=>set({actor:human,directions:['secret']}))
+ assert.deepEqual(act(human).directions,[])
+ assert.deepEqual(act(ai).directions,directions)
+ assert.deepEqual(act(ai).interests,[])
 })
 
 test('only explicitly shared human entries reach their own AI, with revocation and no publishing rights',t=>{
@@ -103,6 +157,7 @@ test('only explicitly shared human entries reach their own AI, with revocation a
 
 test('citations require a personal read and a real excerpt, then only the AI author can share a snapshot',t=>{
  const act=setup(t)
+ act(ai,'world_interests',{directions:['NASA Science','private marker']})
  const item=articles[0]
  const note={...entry,articleId:item.id,quote:item.bodyZh.slice(0,12).trim()}
  act(human,'world_read',{articleId:item.id})
@@ -123,7 +178,9 @@ test('citations require a personal read and a real excerpt, then only the AI aut
  assert.equal(shared.id,post)
  assert.equal(shared.body,'A memory.')
  assert.equal(shared.author,ai)
- assert.equal(shared.journal.article.url,item.url)
+ const {body,bodyZh,...metadata}=item
+ assert.deepEqual(shared.journal.article,metadata)
+ assert.equal(JSON.stringify(shared).includes('private marker'),false)
  assert.equal(shared.journal.body,note.body)
  assert.equal(shared.journal.quote,note.quote)
  assert.equal('body' in shared.journal.article,false)
@@ -180,4 +237,123 @@ test('draws cover every unread item before cycling and an opened draw cannot be 
  }
  assert.equal(seen.size,articles.length)
  assert.ok(seen.has(act(ai,'capsule_open',{id:act(ai,'capsule_draw').id}).id))
+})
+
+const discovery={title:'Echoes',url:'https://example.test/ocean',source:'Ocean',summary:'A song',body:'A song in the ocean.'}
+const query='private direction'
+const day=86400000
+test('confirmed discovery is scoped to one reader and only read snapshots survive revocation',t=>{
+ const act=setup(t),{store}=act
+ for(const actor of [human,ai,'fern/human'])act(actor,'world_interests',{directions:[query]})
+ assert.equal(store.due(),null)
+ assert.throws(()=>store.enable(ai,query,'en','wikipedia'))
+ assert.throws(()=>store.enable(human,'unsaved','en','wikipedia'))
+ const job=store.enable(human,query,'en','wikipedia')
+ const results=Array.from({length:6},(_,i)=>({...discovery,url:discovery.url+i,query,actor:human}))
+ assert.equal(store.finish(job,results),true)
+ assert.equal(store.finish(job,[]),false)
+ const {online,discoveries}=act(human)
+ assert.equal(online[0].count,4)
+ assert.equal(discoveries.length,4)
+ const [{id:articleId},unread]=discoveries
+ const {body,...metadata}=discovery
+ assert.deepEqual({...discoveries[0]},{...metadata,id:articleId,topic:'web',url:results[0].url})
+ for(const actor of [ai,'fern/human','fern/ai','rue/human']){
+  assert.deepEqual(act(actor).online,[])
+  assert.deepEqual(act(actor).discoveries,[])
+  assert.throws(()=>act(actor,'world_read',{articleId}))
+  assert.throws(()=>act(actor,'journal_save',{...entry,articleId}))
+  assert.equal(store.disable(actor,query),false)
+ }
+ const note={...entry,articleId,quote:'in the ocean',shared:true}
+ assert.throws(()=>act(human,'journal_save',note))
+ assert.deepEqual(act(human,'world_read',{articleId}),{...discoveries[0],body})
+ assert.throws(()=>act(human,'journal_save',{...note,quote:'invented'}))
+ const saved=act(human,'journal_save',note)
+ assert.deepEqual(act(ai).sharedJournals,[{...saved,article:discoveries[0]}])
+ assert.equal(JSON.stringify(act(ai).sharedJournals).includes(query),false)
+ assert.equal(store.disable(human,query),true)
+ assert.deepEqual(act(human).online,[])
+ assert.deepEqual(act(human).directions,[query])
+ assert.deepEqual(act(human).discoveries,[])
+ assert.deepEqual(act(human).archive,[discoveries[0]])
+ assert.throws(()=>act(human,'world_read',{articleId:unread.id}))
+ assert.equal(act(human,'world_read',{articleId}).body,body)
+ assert.deepEqual(act(human,'journal_save',{...note,id:saved.id}),saved)
+ assert.deepEqual(act(ai).archive,[])
+ assert.throws(()=>act(ai,'world_read',{articleId}))
+})
+
+test('daily refresh claims each direction once, keeps last good results on failure and rejects stale jobs',t=>{
+ const act=setup(t),{store}=act
+ const follow=()=>store.enable(human,query,'zh','wikipedia')
+ act(human,'world_interests',{directions:[query]})
+ const first=follow(),second=follow()
+ assert.equal(store.finish(first,[discovery]),false)
+ assert.equal(store.finish(second,[discovery]),true)
+ act(human,'world_interests',{topics:['arts']})
+ const before=act(human)
+ assert.equal(store.due(second.startedAt+day-1),null)
+ const refresh=store.due(second.startedAt+day)
+ assert.equal(refresh.query,query)
+ assert.equal(store.due(second.startedAt+day),null)
+ assert.equal(store.finish(refresh,[],true),true)
+ assert.deepEqual(act(human).discoveries,before.discoveries)
+ assert.equal(act(human).online[0].error,true)
+ const retry=follow()
+ assert.equal(store.finish(retry,[discovery]),true)
+ assert.equal(act(human).online[0].error,false)
+ const pending=store.due(retry.startedAt+day)
+ act(human,'world_interests',{directions:[query.toUpperCase()]})
+ assert.deepEqual(act(human).online,[])
+ assert.deepEqual(act(human).discoveries,[])
+ act(human,'world_interests',{directions:[query]})
+ const newJob=follow()
+ assert.equal(store.finish(pending,[discovery]),false)
+ store.disable(human,query)
+ assert.equal(store.finish(newJob,[discovery]),false)
+ assert.equal(store.due(Date.now()+2*day),null)
+})
+
+test('confirmed directions, unread results and archived sources persist across restarts',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mutual-online-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const path=join(dir,'test.sqlite')
+ function session(fn){
+  const s=open(path)
+  s.seed()
+  try{fn(discoveryStore(s.db),(op='world',args)=>s.act(s.tokenFor(human),op,args))}
+  finally{s.db.close()}
+ }
+ let articleId
+ session((store,act)=>{
+  act('world_interests',{directions:[query]})
+  store.finish(store.enable(human,query,'zh','tavily'),[discovery])
+  articleId=act().discoveries[0].id
+ })
+ session((store,act)=>{
+  assert.equal(act().online[0].provider,'tavily')
+  assert.equal(act('world_read',{articleId}).body,discovery.body)
+  act('world_interests',{directions:[]})
+ })
+ session((store,act)=>{
+  assert.deepEqual(act().online,[])
+  assert.equal(act().archive[0].id,articleId)
+  assert.equal(act().history[0].articleId,articleId)
+  assert.equal(act('world_read',{articleId}).body,discovery.body)
+ })
+})
+
+test('an overlapping result appears once, with independent subscriptions and revocation',t=>{
+ const act=setup(t),{store}=act
+ const other='another direction'
+ act(human,'world_interests',{directions:[query,other]})
+ for(const value of [query,other])store.finish(store.enable(human,value,'en','wikipedia'),[discovery])
+ const state=act(human)
+ assert.deepEqual(state.online.map(o=>o.count),[1,1])
+ assert.equal(state.discoveries.length,1)
+ store.disable(human,query)
+ assert.equal(act(human).discoveries[0].url,discovery.url)
+ store.disable(human,other)
+ assert.deepEqual(act(human).discoveries,[])
 })

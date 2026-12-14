@@ -26,7 +26,8 @@ class _SourceCard extends StatelessWidget {
         onTap: open ?? () => _openOriginal(a),
         child: Column(
           children: [
-            if (cover) _StoryArt(a, height: 104, section: section),
+            if (cover && !_webStory(a))
+              _StoryArt(a, height: 104, section: section),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
               child: Row(
@@ -104,8 +105,11 @@ class _SharedJournal extends StatelessWidget {
           if (a != null) ...[
             const SizedBox(height: 12),
             Builder(
-              builder: (ctx) =>
-                  _SourceCard(a, zh, open: () => open(a['id'], ctx)),
+              builder: (ctx) => _SourceCard(
+                a,
+                zh,
+                open: _webStory(a) ? null : () => open(a['id'], ctx),
+              ),
             ),
           ],
         ],
@@ -522,10 +526,7 @@ class _JournalEditorState extends State<_JournalEditor> {
         full = await lib.call('world_read', {'articleId': full['id']});
       } catch (_) {
         if (mounted)
-          _windowAlert(
-            context,
-            tr('Could not load the reading note.', '导览载入失败。'),
-          );
+          _windowAlert(context, tr('Could not load the text.', '正文载入失败。'));
         return;
       }
     }
@@ -533,8 +534,7 @@ class _JournalEditorState extends State<_JournalEditor> {
     final sentences = lib
         .text(full, 'body')
         .split(RegExp(r'(?<=[。！？.!?])\s*|\n+'))
-        .map((v) => v.trim())
-        .where((v) => v.isNotEmpty && v.length <= 500);
+        .expand(_quoteParts);
     final picked = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -551,7 +551,9 @@ class _JournalEditorState extends State<_JournalEditor> {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
           children: [
             Text(
-              tr('Quote a reading note', '摘录导览中的句子'),
+              _webStory(full)
+                  ? tr('Quote the web excerpt', '从网页摘录中选句')
+                  : tr('Quote a reading note', '摘录导览中的句子'),
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
             ),
             const SizedBox(height: 14),
@@ -745,4 +747,20 @@ class _JournalEditorState extends State<_JournalEditor> {
       ),
     );
   }
+}
+
+// Web excerpts can be a single unpunctuated paragraph. Keep each selection
+// within the journal's limit without cutting a character in half.
+Iterable<String> _quoteParts(String line) sync* {
+  var rest = line.trim();
+  while (rest.length > 500) {
+    var cut = rest.lastIndexOf(' ', 500);
+    if (cut < 250) {
+      cut = 500;
+      if (RegExp(r'[\uD800-\uDBFF]').hasMatch(rest[cut - 1])) cut--;
+    }
+    yield rest.substring(0, cut).trimRight();
+    rest = rest.substring(cut).trimLeft();
+  }
+  if (rest.isNotEmpty) yield rest;
 }

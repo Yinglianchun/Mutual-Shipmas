@@ -55,6 +55,7 @@ class _Library {
   final bool zh;
   String tr(String en, String cn) => zh ? cn : en;
   String topic(String id) {
+    if (id == 'web') return tr('From the web', '联网发现');
     final labels = _topics[id]!;
     return tr(labels.$1, labels.$2);
   }
@@ -63,7 +64,12 @@ class _Library {
   Obj? state;
   List<Obj> entries(String key) => (state![key] as List).cast<Obj>();
   List<Obj> get articles => entries('articles');
-  Obj article(String id) => articles.firstWhere((x) => x['id'] == id);
+  List<Obj> get discoveries =>
+      (state!['discoveries'] as List? ?? const []).cast<Obj>();
+  Obj article(String id) => articles
+      .followedBy(discoveries)
+      .followedBy((state!['archive'] as List? ?? const []).cast<Obj>())
+      .firstWhere((x) => x['id'] == id);
   Set<String> get interests =>
       (state!['interests'] as List).cast<String>().toSet();
   bool get hasGift => entries('capsules').any((c) => c['from'] == '$id/ai');
@@ -319,82 +325,29 @@ class _WindowHomeState extends State<_WindowHome> {
   }
 
   Future<void> editInterests() async {
-    final picked = lib.interests;
-    final result = await showModalBottomSheet<bool>(
+    final previous = lib.state;
+    await showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       constraints: const BoxConstraints(maxWidth: 460),
       showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, update) => SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 26),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr('Reading interests', '阅读兴趣'),
-                  style: const TextStyle(
-                    fontSize: 23,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  tr(
-                    'Your picks appear first in For you. Leave all off for a mix.',
-                    '优先推荐喜欢的主题。不选也可以，看看各个领域。',
-                  ),
-                  style: const TextStyle(color: _faint, height: 1.5),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  children: [
-                    for (final t in _topics.keys)
-                      _topicChip(
-                        lib.topic(t),
-                        picked.contains(t),
-                        () => update(() {
-                          if (!picked.add(t)) picked.remove(t);
-                        }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                SizedBox(
-                  width: double.infinity,
-                  child: _Pill(
-                    tr('Save interests', '保存兴趣'),
-                    Icons.check_rounded,
-                    () => Navigator.pop(ctx, true),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      builder: (_) => _InterestSheet(lib),
     );
-    if (!mounted || result != true) return;
-    try {
-      await lib.call('world_interests', {'topics': picked.toList()});
-      if (mounted) {
-        setState(() => edition = lib.articles);
-        panes.currentState?.select(0);
-      }
-    } catch (_) {
-      if (mounted)
-        _windowAlert(context, tr('Could not save interests.', '阅读兴趣保存失败。'));
-    }
+    if (!mounted || identical(previous, lib.state)) return;
+    setState(() {
+      edition = lib.articles;
+      if (filter == 'web' && lib.discoveries.isEmpty) filter = null;
+    });
+    panes.currentState?.select(0);
   }
 
   Widget readingList(bool explore) {
     final query = search.text.trim().toLowerCase();
     final section = explore ? 'explore' : 'for-you';
-    final records = edition
+    final records = lib.discoveries
+        .followedBy(edition)
         .where(
           (a) =>
               !explore ||
@@ -403,11 +356,14 @@ class _WindowHomeState extends State<_WindowHome> {
                     a['title'],
                     a['titleZh'],
                     a['source'],
+                    a['url'],
                     a['summary'],
                     a['summaryZh'],
                     a['topic'],
                     lib.topic(a['topic']),
-                  ].any((v) => v.toString().toLowerCase().contains(query))),
+                  ].whereType<String>().any(
+                    (v) => v.toLowerCase().contains(query),
+                  )),
         )
         .toList();
     final seen = lib.entries('history').map((e) => e['articleId']).toSet();
@@ -471,10 +427,12 @@ class _WindowHomeState extends State<_WindowHome> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _StoryArt(a, height: 158, section: section),
-                        const SizedBox(height: 16),
+                        if (!_webStory(a)) ...[
+                          _StoryArt(a, height: 158, section: section),
+                          const SizedBox(height: 16),
+                        ],
                         Text(
-                          '${lib.topic(a['topic']).toUpperCase()}  /  ${a['source']}',
+                          '${lib.topic(a['topic']).toUpperCase()}  /  ${a['source']}${seen.contains(a['id']) ? tr('  ·  Read', '  ·  已读') : ''}',
                           style: _type,
                         ),
                         const SizedBox(height: 8),
@@ -678,7 +636,13 @@ class _TopicStripState extends State<_TopicStrip> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (final t in [null, ..._topics.keys])
+                  for (final t in [
+                    null,
+                    if (widget.lib.discoveries.isNotEmpty ||
+                        widget.selected == 'web')
+                      'web',
+                    ..._topics.keys,
+                  ])
                     Builder(
                       builder: (ctx) => _topicChip(
                         t == null
@@ -708,7 +672,12 @@ class _TopicStripState extends State<_TopicStrip> {
   }
 }
 
-Widget _topicChip(String label, bool active, VoidCallback press) => Builder(
+Widget _topicChip(
+  String label,
+  bool active,
+  VoidCallback press, {
+  double inset = 15,
+}) => Builder(
   builder: (context) => Semantics(
     selected: active,
     button: true,
@@ -722,7 +691,7 @@ Widget _topicChip(String label, bool active, VoidCallback press) => Builder(
           child: AnimatedContainer(
             duration: motion(context, 145),
             curve: glide,
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
+            padding: EdgeInsets.symmetric(horizontal: inset, vertical: 7),
             decoration: BoxDecoration(
               color: active ? ink : Colors.white,
               borderRadius: BorderRadius.circular(22),
@@ -779,7 +748,9 @@ class _StoryTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        detail ?? a['source'],
+                        detail == null
+                            ? a['source']
+                            : '$detail  ·  ${a['source']}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: _type,
@@ -805,11 +776,13 @@ class _StoryTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 14),
-                SizedBox(
-                  width: 86,
-                  child: _StoryArt(a, height: 85, section: section),
-                ),
+                if (!_webStory(a)) ...[
+                  const SizedBox(width: 14),
+                  SizedBox(
+                    width: 86,
+                    child: _StoryArt(a, height: 85, section: section),
+                  ),
+                ],
               ],
             ),
           ),
@@ -834,13 +807,20 @@ class _Reading extends StatelessWidget {
       ListView(
         padding: const EdgeInsets.fromLTRB(22, 7, 22, 29),
         children: [
-          _StoryArt(a, height: 184, section: section),
-          const SizedBox(height: 22),
+          if (!_webStory(a)) ...[
+            _StoryArt(a, height: 184, section: section),
+            const SizedBox(height: 22),
+          ],
           Text(a['source'], style: _type),
           const SizedBox(height: 10),
           Text(lib.text(a, 'title'), style: _book(lib.zh, 40)),
           const SizedBox(height: 17),
-          Text(tr('READING NOTE', '阅读导览'), style: _type),
+          Text(
+            _webStory(a)
+                ? tr('WEB EXCERPT', '网页摘录')
+                : tr('READING NOTE', '阅读导览'),
+            style: _type,
+          ),
           const SizedBox(height: 10),
           SelectableText(
             text,
@@ -890,6 +870,9 @@ class _Reading extends StatelessWidget {
 
 void _openOriginal(Obj a) {
   final url = Uri.tryParse(a['url'] ?? '');
-  if (url != null && url.scheme == 'https' && url.host.isNotEmpty)
+  if (url != null &&
+      url.scheme == 'https' &&
+      url.host.isNotEmpty &&
+      url.userInfo.isEmpty)
     web.window.open(url.toString(), '_blank', 'noopener,noreferrer');
 }

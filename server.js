@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { accounts } from './accounts.js'
 import { handleMcp } from './mcp-http.js'
 import {guestSessions,guestAction,illustrate} from './guests.js'
+import {onlineReader} from './world-follow.js'
 const demo=!process.argv.includes('--accounts')
 const localMail=!demo&&process.argv.includes('--local-mail')
 const publicOrigin=process.env.MUTUAL_ORIGIN
@@ -21,7 +22,10 @@ const login=demo?null:accounts(main,{origin,localMail})
 const guests=demo?null:guestSessions(origin)
 // Browser requests always use the human of the selected pair. Publishing a
 // journal is available only to an AI through its own MCP credentials.
-const readingOps=new Set(['world','world_read','world_interests','journal_save','journal_delete','capsule_draw','capsule_gift','capsule_open'])
+const readingOps=new Set(['world','world_read','world_interests','world_follow','world_unfollow','journal_save','journal_delete','capsule_draw','capsule_gift','capsule_open'])
+const reader=onlineReader()
+// Only the permanent account database has recurring subscriptions.
+if(!demo)setInterval(()=>reader.tick(main.db).catch(()=>console.warn('World refresh failed')),60000).unref()
 const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',jpg:'image/jpeg',ico:'image/x-icon',bin:'application/octet-stream'}
 createServer(async(req,res)=>{
  function json(value,status=200){
@@ -141,8 +145,12 @@ createServer(async(req,res)=>{
   const token=s.tokenFor(id+'/human')
   const call=(action,params)=>s.act(token,action,params)
   if(readingOps.has(op)){
-   const result=call(op,data.args??{})
-   return json(op==='world'?{world:result}:{result,world:call('world')})
+   const online=op==='world_follow'||op==='world_unfollow'
+   const result=online?await reader.change(s.db,id+'/human',op,data.args,!!guest||demo):call(op,data.args??{})
+   if(online&&guest&&guests.find(req)!==guest)return json({error:'Guest session expired'},401)
+   const world=op==='world'?result:call('world')
+   world.searchProviders=reader.providers(!!guest||demo)
+   return json(op==='world'?{world}:{result,world})
   }
   if(op==='simulate'){
    const other=s.tokenFor(data.peer+'/ai')

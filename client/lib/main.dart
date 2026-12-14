@@ -31,6 +31,7 @@ part 'card_color.dart';
 part 'card_font.dart';
 part 'work_editor.dart';
 part 'world.dart';
+part 'world_interests.dart';
 part 'world_motion.dart';
 part 'world_art.dart';
 part 'world_journal.dart';

@@ -1,5 +1,9 @@
 part of 'main.dart';
 
+bool _webStory(Obj article) =>
+    article['topic'] == 'web' ||
+    (article['id'] as String?)?.startsWith('web-') == true;
+
 class _StoryArt extends StatelessWidget {
   const _StoryArt(this.a, {required this.height, this.section});
   final String? section;

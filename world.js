@@ -1,16 +1,34 @@
 import {randomInt} from 'node:crypto'
 import {z} from 'zod'
+import {discoveryStore} from './world-discovery.js'
 import {articles} from './world-sources.js'
+export {discoveryStore}
 
 const library=new Map(articles.map(article=>[article.id,article]))
 const topics=[...new Set(articles.map(article=>article.topic))]
+const keyOf=value=>value.toLowerCase().replace(/\s+/gu,'')
+const direction=z.string().regex(/^[^\0\r\n\u0085\u2028\u2029]*$/u).trim().min(1)
+ .refine(value=>[...value].length<=240)
+const aliases={
+ 'whale-dialects':['鲸鱼','鲸歌','whale song'],
+ 'aurora':['星空','night sky','northern lights'],
+ 'earthshine':['星空','night sky','月相'],
+ 'saturn-rings':['星空','night sky','行星环'],
+ 'voyager':['星空','太空探索','space exploration']
+}
+const searchable=articles.map(a=>({
+ id:a.id,fields:[a.title,a.titleZh,a.summary,a.summaryZh,a.body,a.bodyZh,a.source,...(aliases[a.id]??[])].map(keyOf)
+}))
 const id=z.number().int().positive()
-const articleId=z.string().refine(key=>library.has(key))
+const articleId=z.string().refine(key=>library.has(key)||/^web-[0-9a-f-]{36}$/.test(key))
 const text=max=>z.string().trim().max(max).refine(s=>!s.includes('\0'))
 const required=max=>text(max).refine(s=>s.length>0)
 export const worldInputs={
  world:{},
- world_interests:{topics:z.array(z.enum(topics)).max(topics.length)},
+ world_interests:{
+  topics:z.array(z.enum(topics)).max(topics.length).optional(),
+  directions:z.array(direction).max(12).optional()
+ },
  world_read:{articleId},
  journal_save:{
   id:id.optional(),title:required(100),body:required(2000),
@@ -37,6 +55,10 @@ export function worldWindow(db,{one,all,run}){
     id INTEGER PRIMARY KEY AUTOINCREMENT,sender TEXT NOT NULL,recipient TEXT NOT NULL,
     articleId TEXT NOT NULL,createdAt INTEGER NOT NULL);
  `)
+ if(!all('PRAGMA table_info(worldInterests)').some(c=>c.name==='directions')){
+  db.exec("ALTER TABLE worldInterests ADD COLUMN directions TEXT NOT NULL DEFAULT '[]'")
+ }
+ const discovery=discoveryStore(db)
  const journalFields='id,title,body,articleId,quote,shared,createdAt'
  const journal=row=>({...row,shared:!!row.shared})
  const capsuleFields='id,sender AS "from",recipient AS "to",createdAt'
@@ -48,36 +70,61 @@ export function worldWindow(db,{one,all,run}){
   const ai=role==='ai'
   // Journals belong to a pair's actor, even if several companions have the same owner.
   const partner=me+(ai?'/human':'/ai')
+  const lookup=key=>library.get(key)??discovery.read(actor,key)
   function read(key){
-   const article=library.get(key)
+   const article=lookup(key)
    check(article)
    run('INSERT OR REPLACE INTO worldHistory VALUES(?,?,?)',actor,key,Date.now())
    return {...article}
   }
   switch(op){
    case 'world':{
-    const interests=JSON.parse(one('SELECT topics FROM worldInterests WHERE actor=?',actor)?.topics??'[]')
+    const prefs=one('SELECT topics,directions FROM worldInterests WHERE actor=?',actor)
+    const interests=JSON.parse(prefs?.topics??'[]'),directions=JSON.parse(prefs?.directions??'[]')
+    const keys=directions.map(keyOf)
+    const matches=new Set(searchable.filter(a=>keys.some(k=>a.fields.some(f=>f.includes(k)))).map(a=>a.id))
     const history=all('SELECT articleId,openedAt FROM worldHistory WHERE actor=? ORDER BY openedAt DESC,rowid DESC',actor)
     const seen=new Set(history.map(row=>row.articleId))
-    const rank=a=>(interests.includes(a.topic)?2:0)-(seen.has(a.id)?1:0)
+    const rank=a=>(matches.has(a.id)?4:0)+(interests.includes(a.topic)?2:0)-(seen.has(a.id)?1:0)
+    const sharedJournals=ai?all(`SELECT ${journalFields} FROM journals WHERE actor=? AND shared=1 ORDER BY id DESC`,partner).map(journal):[]
+    for(const note of sharedJournals){
+     if(note.articleId?.startsWith('web-'))note.article=discovery.metadata(partner,note.articleId)
+    }
+    const ranked=metadata.map(a=>({...a})).sort((a,b)=>rank(b)-rank(a))
     return {
-     articles:metadata.map(a=>({...a})).sort((a,b)=>rank(b)-rank(a)),interests,history,
+     articles:ranked,interests,history,directions,...discovery.state(actor,seen),
+     matchedArticleIds:ranked.filter(a=>matches.has(a.id)).map(a=>a.id),
      journals:all(`SELECT ${journalFields} FROM journals WHERE actor=? ORDER BY id DESC`,actor).map(journal),
-     sharedJournals:ai?all(`SELECT ${journalFields} FROM journals WHERE actor=? AND shared=1 ORDER BY id DESC`,partner).map(journal):[],
+     sharedJournals,
      capsules:all(`SELECT ${capsuleFields} FROM capsules WHERE recipient=? ORDER BY id DESC`,actor)
     }
    }
-   case 'world_interests':
-    run('INSERT OR REPLACE INTO worldInterests VALUES(?,?)',actor,JSON.stringify([...new Set(data.topics)]))
+   case 'world_interests':{
+    if(!data.topics&&!data.directions)throw Error('Missing interests')
+    const topicsJson=data.topics?JSON.stringify([...new Set(data.topics)]):null
+    const seen=new Set()
+    const unique=data.directions?.filter(value=>{
+     const key=keyOf(value)
+     if(seen.has(key))return false
+     seen.add(key)
+     return true
+    })
+    const directionsJson=unique?JSON.stringify(unique):null
+    const save=()=>run(`INSERT INTO worldInterests(actor,topics,directions) VALUES(?,coalesce(?,'[]'),coalesce(?,'[]'))
+         ON CONFLICT(actor) DO UPDATE SET topics=coalesce(?,topics),directions=coalesce(?,directions)`,
+         actor,topicsJson,directionsJson,topicsJson,directionsJson)
+    if(unique)discovery.saveInterests(actor,unique,save)
+    else save()
     return true
+   }
    case 'world_read':return read(data.articleId)
    case 'journal_save':{
     const {id,title,body,articleId=null,quote='',shared=false}=data
     check(!shared||!ai)
     if(articleId!==null)check(one('SELECT 1 FROM worldHistory WHERE actor=? AND articleId=?',actor,articleId))
     if(quote){
-     const article=library.get(articleId)
-     check(article&&(article.body.includes(quote)||article.bodyZh.includes(quote)))
+     const article=lookup(articleId)
+     check(article&&(article.body.includes(quote)||article.bodyZh?.includes(quote)))
     }
     const fields=[title,body,articleId,quote,Number(shared),actor]
     const row=id===undefined?
@@ -95,7 +142,7 @@ export function worldWindow(db,{one,all,run}){
     check(ai)
     const snapshot=one('SELECT title,body,articleId,quote FROM journals WHERE actor=? AND id=?',actor,data.id)
     check(snapshot)
-    snapshot.article=metadata.find(article=>article.id===snapshot.articleId)??null
+    snapshot.article=metadata.find(article=>article.id===snapshot.articleId)??discovery.metadata(actor,snapshot.articleId)??null
     return run('INSERT INTO posts(author,body,sentAt,journal) VALUES(?,?,?,?)',
      actor,data.body??'',Date.now(),JSON.stringify(snapshot)).lastInsertRowid
    }
