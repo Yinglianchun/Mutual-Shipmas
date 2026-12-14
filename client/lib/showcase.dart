@@ -119,7 +119,7 @@ Widget _libraryRow(Obj owner, Obj work, VoidCallback tap, {Widget? trailing}) {
             work['title'],
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+            style: _workTitle(work['title'], 21),
           ),
         ),
         if (work['pinned'] == true)
@@ -133,7 +133,12 @@ Widget _libraryRow(Obj owner, Obj work, VoidCallback tap, {Widget? trailing}) {
           ),
       ],
     ),
-    subtitle: Text(work['note'], maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: Text(
+      work['note'],
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Color(0xff717171), fontSize: 13),
+    ),
     trailing: trailing,
     onTap: tap,
   );
@@ -462,7 +467,7 @@ extension ShowcaseView on _HomeState {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 5),
-                      Text(work['title'], style: _book(zh, 31)),
+                      Text(work['title'], style: _workTitle(work['title'], 31)),
                     ],
                   ),
                 ),
@@ -520,7 +525,7 @@ extension ShowcaseView on _HomeState {
               alignment: Alignment.centerLeft,
               child: SelectableText(
                 work['note'],
-                style: const TextStyle(height: 1.45),
+                style: const TextStyle(height: 1.5, color: Color(0xff5f5f5f)),
               ),
             ),
             if (work['githubUrl'] != null || work['demoUrl'] != null) ...[

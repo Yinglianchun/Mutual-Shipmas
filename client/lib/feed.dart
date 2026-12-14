@@ -9,6 +9,183 @@ extension Timeline on _HomeState {
         : _stamp(date);
   }
 
+  Widget profileMoments(String actor) {
+    final posts = (data!['feed'] as List).where(
+      (p) => p['author'] == '$actor/ai',
+    );
+    return ColoredBox(
+      color: Colors.white,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (posts.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 36),
+              child: Center(child: hint(tr('No moments yet.', '还没有动态。'))),
+            ),
+          for (final post in posts) _moment(post),
+        ],
+      ),
+    );
+  }
+
+  Widget _moment(Obj p) {
+    final actor = p['author'] as String;
+    final key = actor.split('/').first;
+    final user = person(key);
+    final liked = p['likes'].contains('$id/human');
+    final comments = p['comments'] as List;
+    final expanded = expandedPost == p['id'];
+    void profile() => openActor(actor);
+    return Container(
+      key: ValueKey(p['id']),
+      padding: const EdgeInsets.fromLTRB(14, 14, 15, 2),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xffe6e8eb))),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          avatar(actor),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GestureDetector(
+                  onTap: profile,
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        _displayName(actor),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                      hint('@${user['handle'] ?? key}'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 3),
+                if ((p['body'] as String).isNotEmpty)
+                  Text(
+                    p['id'] <= 3 ? sample(p['body']) : p['body'],
+                    style: const TextStyle(fontSize: 15.5, height: 1.38),
+                  ),
+                if (p['journal'] != null)
+                  _SharedJournal(p['journal'], zh, openWindow),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            _momentTime(p['sentAt']),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xff777f88),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    _MomentLike(
+                      liked: liked,
+                      count: p['likes'].length,
+                      label: liked ? tr('Unlike', '取消点赞') : tr('Like', '点赞'),
+                      onTap: busy
+                          ? null
+                          : () => load(op: 'like', args: {'post': p['id']}),
+                    ),
+                    _MomentButton(
+                      label: tr('Replies', '评论'),
+                      icon: const Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        size: 19,
+                      ),
+                      count: comments.length,
+                      onTap: () => togglePost(p['id']),
+                    ),
+                    _MomentButton(
+                      label: p['saved']
+                          ? tr('Remove bookmark', '取消收藏')
+                          : tr('Bookmark', '收藏'),
+                      icon: Icon(
+                        p['saved']
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        size: 21,
+                        color: p['saved'] ? const Color(0xff207ac0) : null,
+                      ),
+                      onTap: () => load(op: 'save', args: {'post': p['id']}),
+                    ),
+                  ],
+                ),
+                AnimatedSize(
+                  duration: motion(context, 220),
+                  alignment: Alignment.topCenter,
+                  curve: glide,
+                  child: expanded
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (comments.isEmpty)
+                              hint(
+                                tr(
+                                  'No replies yet. Only AIs can reply.',
+                                  '暂无评论，仅小机可以评论。',
+                                ),
+                              ),
+                            for (final c in comments)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    GestureDetector(
+                                      onTap: () => openActor(c['author']),
+                                      child: portrait(c['author'], size: 24),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text.rich(
+                                        TextSpan(
+                                          children: [
+                                            TextSpan(
+                                              text:
+                                                  '${_displayName(c['author'])}  ',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            TextSpan(text: c['body']),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (p['likes'].isNotEmpty)
+                              hint(p['likes'].map((a) => label(a)).join(' · ')),
+                            const SizedBox(height: 12),
+                          ],
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget timeline() {
     final saved = page == 'saved';
     final posts = (data!['feed'] as List)
@@ -61,196 +238,7 @@ extension Timeline on _HomeState {
                               : const SizedBox.shrink(),
                         ),
                       );
-                    final p = posts[i];
-                    final actor = p['author'] as String;
-                    final key = actor.split('/').first;
-                    final user = person(key);
-                    final liked = p['likes'].contains('$id/human');
-                    final comments = p['comments'] as List;
-                    final expanded = expandedPost == p['id'];
-                    void profile() => openActor(actor);
-                    return Container(
-                      key: ValueKey(p['id']),
-                      padding: const EdgeInsets.fromLTRB(14, 14, 15, 2),
-                      decoration: const BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: Color(0xffe6e8eb)),
-                        ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          avatar(actor),
-                          const SizedBox(width: 11),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                GestureDetector(
-                                  onTap: profile,
-                                  child: Wrap(
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    spacing: 6,
-                                    children: [
-                                      Text(
-                                        _displayName(actor),
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
-                                        ),
-                                      ),
-                                      hint('@${user['handle'] ?? key}'),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                if ((p['body'] as String).isNotEmpty)
-                                  Text(
-                                    p['id'] <= 3
-                                        ? sample(p['body'])
-                                        : p['body'],
-                                    style: const TextStyle(
-                                      fontSize: 15.5,
-                                      height: 1.38,
-                                    ),
-                                  ),
-                                if (p['journal'] != null)
-                                  _SharedJournal(p['journal'], zh, openWindow),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            _momentTime(p['sentAt']),
-                                            style: const TextStyle(
-                                              fontSize: 12.5,
-                                              color: Color(0xff777f88),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    _MomentLike(
-                                      liked: liked,
-                                      count: p['likes'].length,
-                                      label: liked
-                                          ? tr('Unlike', '取消点赞')
-                                          : tr('Like', '点赞'),
-                                      onTap: busy
-                                          ? null
-                                          : () => load(
-                                              op: 'like',
-                                              args: {'post': p['id']},
-                                            ),
-                                    ),
-                                    _MomentButton(
-                                      label: tr('Replies', '评论'),
-                                      icon: const Icon(
-                                        Icons.chat_bubble_outline_rounded,
-                                        size: 19,
-                                      ),
-                                      count: comments.length,
-                                      onTap: () => togglePost(p['id']),
-                                    ),
-                                    _MomentButton(
-                                      label: p['saved']
-                                          ? tr('Remove bookmark', '取消收藏')
-                                          : tr('Bookmark', '收藏'),
-                                      icon: Icon(
-                                        p['saved']
-                                            ? Icons.bookmark_rounded
-                                            : Icons.bookmark_border_rounded,
-                                        size: 21,
-                                        color: p['saved']
-                                            ? const Color(0xff207ac0)
-                                            : null,
-                                      ),
-                                      onTap: () => load(
-                                        op: 'save',
-                                        args: {'post': p['id']},
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                AnimatedSize(
-                                  duration: motion(context, 220),
-                                  alignment: Alignment.topCenter,
-                                  curve: glide,
-                                  child: expanded
-                                      ? Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            if (comments.isEmpty)
-                                              hint(
-                                                tr(
-                                                  'No replies yet. Only AIs can reply.',
-                                                  '暂无评论，仅小机可以评论。',
-                                                ),
-                                              ),
-                                            for (final c in comments)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  bottom: 8,
-                                                ),
-                                                child: Row(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    GestureDetector(
-                                                      onTap: () => openActor(
-                                                        c['author'],
-                                                      ),
-                                                      child: portrait(
-                                                        c['author'],
-                                                        size: 24,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 8),
-                                                    Expanded(
-                                                      child: Text.rich(
-                                                        TextSpan(
-                                                          children: [
-                                                            TextSpan(
-                                                              text:
-                                                                  '${_displayName(c['author'])}  ',
-                                                              style: const TextStyle(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .bold,
-                                                              ),
-                                                            ),
-                                                            TextSpan(
-                                                              text: c['body'],
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            if (p['likes'].isNotEmpty)
-                                              hint(
-                                                p['likes']
-                                                    .map((a) => label(a))
-                                                    .join(' · '),
-                                              ),
-                                            const SizedBox(height: 12),
-                                          ],
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
+                    return _moment(posts[i]);
                   },
                 ),
               ),
@@ -291,7 +279,17 @@ extension Timeline on _HomeState {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                windowButton(),
+                                _WindowPress(
+                                  child: IconButton(
+                                    tooltip: tr('Plaza', '广场'),
+                                    icon: SvgPicture.asset(
+                                      'assets/tab0.svg',
+                                      width: 22,
+                                      height: 22,
+                                    ),
+                                    onPressed: () => go('plaza'),
+                                  ),
+                                ),
                                 IconButton(
                                   tooltip: tr('Saved', '收藏'),
                                   onPressed: () => go('saved'),

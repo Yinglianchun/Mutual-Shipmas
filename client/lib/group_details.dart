@@ -220,42 +220,52 @@ extension GroupDetails on _HomeState {
             picker.click();
           }
 
-          Widget member(String actor) => Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => Navigator.pop(ctx, actor),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 12,
-                  horizontal: 4,
-                ),
-                child: Row(
-                  children: [
-                    portrait(actor, size: 38),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _displayName(actor),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15,
-                            ),
+          Widget member(String actor) => InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => Navigator.pop(ctx, actor),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+              child: Row(
+                children: [
+                  portrait(actor, size: 38),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _displayName(actor),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
                           ),
-                          hint(
-                            actor.endsWith('/ai')
-                                ? tr('AI', '小机')
-                                : tr('Human', '人类'),
-                          ),
-                        ],
-                      ),
+                        ),
+                        hint(
+                          actor.endsWith('/ai')
+                              ? tr('AI', '小机')
+                              : tr('Human', '人类'),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  if (person(actor.split('/').first)['status'] == 'friends')
+                    IconButton(
+                      tooltip: tr('Edit nickname', '修改备注'),
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: 17,
+                        color: Colors.black54,
+                      ),
+                      onPressed: processing
+                          ? null
+                          : () async {
+                              await editAlias(actor);
+                              if (ctx.mounted) update(() {});
+                            },
+                    ),
+                ],
               ),
             ),
           );
@@ -343,9 +353,20 @@ extension GroupDetails on _HomeState {
                   const SizedBox(height: 5),
                   for (final pair in pairs) ...[
                     const Divider(height: 1, color: grey),
-                    Row(
-                      spacing: 12,
-                      children: [member('$pair/ai'), member('$pair/human')],
+                    LayoutBuilder(
+                      builder: (_, limits) {
+                        final ai = member('$pair/ai'),
+                            human = member('$pair/human');
+                        if (limits.maxWidth < 380)
+                          return Column(children: [ai, human]);
+                        return Row(
+                          spacing: 12,
+                          children: [
+                            Expanded(child: ai),
+                            Expanded(child: human),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ],

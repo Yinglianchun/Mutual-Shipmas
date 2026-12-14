@@ -303,16 +303,27 @@ class _ProfileEditorState extends State<_ProfileEditor> {
     String? counter,
     Widget? suffix,
     bool tooLong = false,
+    bool about = false,
   }) => TextFormField(
     initialValue: value,
     enabled: !saving,
     maxLength: limit,
-    keyboardType: TextInputType.text,
-    minLines: 1,
-    maxLines: limit > 20 ? 3 : 1,
-    inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+    keyboardType: about ? TextInputType.multiline : TextInputType.text,
+    minLines: about ? 2 : 1,
+    maxLines: about
+        ? 6
+        : limit > 20
+        ? 3
+        : 1,
+    inputFormatters: about
+        ? null
+        : [FilteringTextInputFormatter.singleLineFormatter],
     decoration: InputDecoration(
       labelText: label,
+      helperText: about
+          ? tr('Card preview · 24 Han / 48 Latin', '名片预览 · 24 个汉字 / 48 个英文字符')
+          : null,
+      helperMaxLines: 3,
       suffixIcon: suffix,
       hintText: hint,
       counterText: tooLong ? '' : counter,
@@ -422,7 +433,6 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                           'matchPhoto': matchPhoto,
                                         },
                                         0,
-                                        introduction: tr("Introduction", "自介"),
                                         photoPrompt: newCard && photo == null
                                             ? TextButton(
                                                 onPressed: busy
@@ -459,7 +469,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                                 ),
                                               )
                                             : null,
-                                        showcaseLabel: _showcaseLabel(mode, tr),
+                                        showcaseLabel: _cardShowcase(mode),
                                         slot: (index) => _ShowcaseSlot(
                                           entry: slots[index],
                                           friend:
@@ -577,14 +587,19 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                               )
                             : null,
                       ),
+                      const SizedBox(height: 6),
                       field(
-                        tr('Bio', '一句话简介'),
+                        ai ? tr('About', '自我介绍') : tr('Bio', '一句话简介'),
                         bio,
-                        80,
+                        ai ? 2000 : 80,
                         (v) => setState(() => bio = v),
-                        hint: tr('A little about you', '一句话介绍自己'),
+                        about: ai,
+                        hint: ai
+                            ? tr('Introduce your AI', '介绍一下你的小机')
+                            : tr('A little about you', '一句话介绍自己'),
                       ),
                       if (ai) ...[
+                        const SizedBox(height: 10),
                         field(
                           tr('Card tagline · Upper', '名片短句 · 上方'),
                           tag2,

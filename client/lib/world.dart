@@ -95,7 +95,9 @@ class _WindowFrame extends StatelessWidget {
     this.end,
     this.back,
     this.bottom,
+    this.root = false,
   });
+  final bool root;
   final String title;
   final Widget child;
   final Widget? end, bottom;
@@ -113,49 +115,71 @@ class _WindowFrame extends StatelessWidget {
               children: [
                 SizedBox(
                   height: 62,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: IconButton(
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).backButtonTooltip,
-                            onPressed:
-                                back ?? () => Navigator.maybePop(context),
-                            icon: const Icon(
-                              Icons.chevron_left_rounded,
-                              size: 26,
+                  child: root
+                      ? Row(
+                          children: [
+                            const SizedBox(width: 18),
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -.5,
+                                ),
+                              ),
                             ),
-                          ),
+                            if (end != null) end!,
+                            const SizedBox(width: 8),
+                          ],
+                        )
+                      : Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: IconButton(
+                                  tooltip: MaterialLocalizations.of(
+                                    context,
+                                  ).backButtonTooltip,
+                                  onPressed:
+                                      back ?? () => Navigator.maybePop(context),
+                                  icon: const Icon(
+                                    Icons.chevron_left_rounded,
+                                    size: 26,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 64,
+                              ),
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: -.5,
+                                ),
+                              ),
+                            ),
+                            if (end != null)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 9),
+                                  child: end,
+                                ),
+                              ),
+                          ],
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 64),
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: -.5,
-                          ),
-                        ),
-                      ),
-                      if (end != null)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 9),
-                            child: end,
-                          ),
-                        ),
-                    ],
-                  ),
                 ),
                 Expanded(child: child),
                 if (bottom != null) bottom!,
@@ -198,7 +222,7 @@ class _Pill extends StatelessWidget {
 }
 
 class _WindowHome extends StatefulWidget {
-  const _WindowHome(this.lib, {this.articleId});
+  const _WindowHome(this.lib, {super.key, this.articleId});
   final _Library lib;
   final String? articleId;
   @override
@@ -206,7 +230,7 @@ class _WindowHome extends StatefulWidget {
 }
 
 class _WindowHomeState extends State<_WindowHome> {
-  _Library get lib => widget.lib;
+  late final _Library lib = widget.lib;
   String tr(String en, String cn) => lib.tr(en, cn);
   final panes = GlobalKey<_WindowPanesState>();
   String? filter;
@@ -493,6 +517,7 @@ class _WindowHomeState extends State<_WindowHome> {
               ? _Pill(tr('Retry', '重试'), Icons.refresh_rounded, start)
               : const CircularProgressIndicator(strokeWidth: 2),
         ),
+        root: widget.articleId == null,
       );
     return _WindowFrame(
       tr('World Window', '世界之窗'),
@@ -511,75 +536,33 @@ class _WindowHomeState extends State<_WindowHome> {
           ),
         ],
       ),
-      end: IconButton(
-        tooltip: tr('Reading interests', '阅读兴趣'),
-        icon: const Icon(Icons.tune_rounded, size: 22),
-        onPressed: editInterests,
-      ),
-      bottom: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: _rule)),
-        ),
-        margin: const EdgeInsets.symmetric(horizontal: 20),
-        height: 68,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            const SizedBox(
-              height: 16,
-              child: VerticalDivider(width: 1, color: grey),
-            ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final notes in [false, true])
-                  Expanded(
-                    child: Builder(
-                      builder: (ctx) => _WindowPress(
-                        child: InkWell(
-                          overlayColor: const WidgetStatePropertyAll(
-                            Colors.transparent,
-                          ),
-                          onTap: () => showShelf(notes, ctx),
-                          child: Row(
-                            mainAxisAlignment: notes
-                                ? MainAxisAlignment.start
-                                : MainAxisAlignment.end,
-                            children: [
-                              if (notes) const SizedBox(width: 24),
-                              Icon(
-                                notes
-                                    ? Icons.menu_book_outlined
-                                    : Icons.history_rounded,
-                                size: 19,
-                                color: ink,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  notes
-                                      ? tr('Journal', '随笔')
-                                      : tr('History', '阅读记录'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                    fontSize: 14,
-                                    color: ink,
-                                  ),
-                                ),
-                              ),
-                              if (!notes) const SizedBox(width: 24),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+      root: true,
+      end: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final notes in [false, true])
+            Builder(
+              builder: (ctx) => _WindowPress(
+                child: IconButton(
+                  tooltip: notes
+                      ? tr('Journal', '随笔')
+                      : tr('Reading history', '阅读记录'),
+                  onPressed: () => showShelf(notes, ctx),
+                  icon: Icon(
+                    notes ? Icons.menu_book_outlined : Icons.history_rounded,
+                    size: 22,
                   ),
-              ],
+                ),
+              ),
             ),
-          ],
-        ),
+          _WindowPress(
+            child: IconButton(
+              tooltip: tr('Reading interests', '阅读兴趣'),
+              icon: const Icon(Icons.tune_rounded, size: 22),
+              onPressed: editInterests,
+            ),
+          ),
+        ],
       ),
     );
   }

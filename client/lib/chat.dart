@@ -1,8 +1,23 @@
 part of 'main.dart';
 
 extension Conversation on _HomeState {
+  bool get inChat => page == 'room' || page == 'private';
+  List get chatMessages =>
+      data?[page == 'private' ? 'privateRooms' : 'rooms']?[peer] as List? ??
+      const [];
+
   Widget room() {
-    final messages = data!['rooms'][peer] as List;
+    final messages = chatMessages;
+    final privateChat = page == 'private';
+    final heading = privateChat ? _displayName('$peer/ai') : chatTitle(peer);
+    void details() {
+      if (privateChat) {
+        _friendDetails(person(peer), data!['states'][peer] ?? 'private');
+      } else {
+        openGroupDetails(peer);
+      }
+    }
+
     // The list paints into the space behind the draft and input. Its hit
     // region stops above them, even while a reply is expanding.
     const overlap = 60.0;
@@ -28,6 +43,8 @@ extension Conversation on _HomeState {
                     itemBuilder: (_, i) => messageLine(messages, i),
                   ),
                 ),
+                if (privateChat && messages.isEmpty)
+                  Center(child: hint(tr('No messages yet', '还没有私聊消息'))),
                 const Positioned(
                   left: 0,
                   right: 0,
@@ -51,10 +68,10 @@ extension Conversation on _HomeState {
                       ),
                       Expanded(
                         child: _RoomControl(
-                          label: chatTitle(peer),
-                          onTap: () => openGroupDetails(peer),
+                          label: heading,
+                          onTap: details,
                           child: Text(
-                            chatTitle(peer),
+                            heading,
                             textAlign: TextAlign.center,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -67,8 +84,10 @@ extension Conversation on _HomeState {
                         ),
                       ),
                       _RoomControl(
-                        label: tr('Group details', '群资料'),
-                        onTap: () => openGroupDetails(peer),
+                        label: privateChat
+                            ? tr('Chat details', '私聊资料')
+                            : tr('Group details', '群资料'),
+                        onTap: details,
                         child: const Icon(Icons.more_horiz_rounded),
                       ),
                     ],
@@ -77,8 +96,19 @@ extension Conversation on _HomeState {
               ],
             ),
           ),
-          draftPanel(),
-          _composer(),
+          if (privateChat)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+              child: Text(
+                tr('AI chat · Read only', '小机私聊 · 仅可查看'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, color: Colors.black54),
+              ),
+            )
+          else ...[
+            draftPanel(),
+            _composer(),
+          ],
         ],
       ),
     );
@@ -292,7 +322,7 @@ extension Conversation on _HomeState {
   Widget messageLine(List messages, int i) {
     final m = messages[i] as Obj;
     final actor = m['author'] as String, mid = m['id'] as int;
-    final mine = actor == '$id/human';
+    final mine = actor == (page == 'private' ? '$id/ai' : '$id/human');
     final sent = _sent(m);
     final group = i == 0 || _separate(_sent(messages[i - 1]), sent);
     final first = group || messages[i - 1]['author'] != actor;
@@ -348,7 +378,7 @@ extension Conversation on _HomeState {
           else
             SizedBox(height: first ? 16 : 5),
           _SwipeMessage(
-            onReply: () => beginReply(m),
+            onReply: page == 'room' ? () => beginReply(m) : null,
             onTime: () {
               if (!expanded) toggleMessage(mid);
             },
@@ -400,10 +430,12 @@ extension Conversation on _HomeState {
                           ),
                         ),
                       Semantics(
-                        hint: tr(
-                          'Swipe left to reply or right to show the time',
-                          '左滑回复，右滑查看时间',
-                        ),
+                        hint: page == 'private'
+                            ? tr('Swipe right to show the time', '右滑查看时间')
+                            : tr(
+                                'Swipe left to reply or right to show the time',
+                                '左滑回复，右滑查看时间',
+                              ),
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => toggleMessage(mid),
@@ -411,7 +443,11 @@ extension Conversation on _HomeState {
                           child: _BubbleArrival(
                             fresh: fresh,
                             source:
-                                mine && fresh && image == null && file == null
+                                page == 'room' &&
+                                    mine &&
+                                    fresh &&
+                                    image == null &&
+                                    file == null
                                 ? _origin(composerField.currentContext)
                                 : null,
                             text: body,
@@ -465,7 +501,7 @@ extension Conversation on _HomeState {
                         onEnd: () {
                           if (expanded &&
                               mounted &&
-                              page == 'room' &&
+                              inChat &&
                               i == messages.length - 1 &&
                               scroll.hasClients &&
                               scroll.position.extentAfter < 48)
@@ -480,7 +516,7 @@ extension Conversation on _HomeState {
                                       _stamp(sent)
                                     else
                                       tr('Time unavailable', '时间未知'),
-                                    if (mine) receipt,
+                                    if (mine && page == 'room') receipt,
                                   ].join(' · '),
                                   style: const TextStyle(
                                     fontSize: 11,
@@ -504,7 +540,8 @@ extension Conversation on _HomeState {
 }
 
 class _SwipeMessage extends StatefulWidget {
-  final VoidCallback onReply, onTime;
+  final VoidCallback? onReply;
+  final VoidCallback onTime;
   final Widget child;
   const _SwipeMessage({
     required this.onReply,
@@ -541,7 +578,7 @@ class _SwipeMessageState extends State<_SwipeMessage>
     );
     if (cancelled || dx.abs() < trigger) return;
     if (dx < 0) {
-      widget.onReply();
+      widget.onReply?.call();
     } else {
       widget.onTime();
     }
@@ -552,7 +589,10 @@ class _SwipeMessageState extends State<_SwipeMessage>
     behavior: HitTestBehavior.opaque,
     dragStartBehavior: DragStartBehavior.down,
     onHorizontalDragStart: (_) => offset.stop(),
-    onHorizontalDragUpdate: (event) => offset.value += event.delta.dx,
+    onHorizontalDragUpdate: (event) {
+      final next = offset.value + event.delta.dx;
+      offset.value = widget.onReply == null && next < 0 ? 0 : next;
+    },
     onHorizontalDragEnd: (_) => release(),
     onHorizontalDragCancel: () => release(cancelled: true),
     child: AnimatedBuilder(

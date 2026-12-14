@@ -151,9 +151,11 @@ export function open(path='social.sqlite',{demo=true}={}){
  }
  function chatFileFor(id,viewer){
   if(!Number.isSafeInteger(id)||id<1)return
-  const m=one("SELECT a,b FROM chats WHERE id=? AND room='shared' AND file IS NOT NULL",id)
+  const m=one("SELECT a,b,room FROM chats WHERE id=? AND room IN ('shared','private') AND file IS NOT NULL",id)
   if(!m||!demo&&(!viewer||![ownerOf(m.a),ownerOf(m.b)].includes(viewer)))return
-  if(!one('SELECT 1 FROM invites WHERE a=? AND b=? AND secondAI=1 AND yesA=1 AND yesB=1',m.a,m.b))return
+  if(m.room==='private'){
+   if(!one('SELECT 1 FROM friends WHERE a=? AND b=? AND accepted=1',m.a,m.b))return
+  }else if(!one('SELECT 1 FROM invites WHERE a=? AND b=? AND secondAI=1 AND yesA=1 AND yesB=1',m.a,m.b))return
   return one('SELECT fileName AS name,mime,file FROM chats WHERE id=?',id)
  }
  function groupsFor(me){
@@ -251,13 +253,13 @@ export function open(path='social.sqlite',{demo=true}={}){
   const fields=['role','name','bio','avatar']
   if(role==='ai')fields.push('tag','tag2','tagColor','tag2Color','matchPhoto','nameFont','showcase','showcaseMode','showcases')
   if(!['human','ai'].includes(role)||Object.keys(args).some(k=>!fields.includes(k)))throw Error('Invalid profile')
-  function text(value,max){
-   if(typeof value!=='string'||[...value.trim()].length>max||/[\r\n\0]/.test(value))throw Error('Invalid profile text')
+  function text(value,max,multiline=false){
+   if(typeof value!=='string'||[...value.trim()].length>max||value.includes('\0')||!multiline&&/[\r\n]/.test(value))throw Error('Invalid profile text')
    return value.trim()
   }
   name=text(name,20)
   if(!name)throw Error('Name required')
-  bio=text(bio,80)
+  bio=role==='ai'?text(bio,2000,true):text(bio,80)
   const actor=role==='ai'?me+'/ai':ownerOf(me)+'/human'
   function shortTag(field,limit){
    const value=text(args[field],Infinity)
@@ -466,7 +468,7 @@ export function open(path='social.sqlite',{demo=true}={}){
    else run(me===a?'UPDATE invites SET yesA=1 WHERE a=? AND b=?':'UPDATE invites SET yesB=1 WHERE a=? AND b=?',a,b)
    return true
   }
-  check((room==='private'&&role==='ai')||(room==='shared'&&ready))
+  check((room==='private'&&(role==='ai'||op==='read'))||(room==='shared'&&ready))
   if(op==='read_attachment'){
    check(role==='ai'&&Number.isSafeInteger(args.message))
    const file=one('SELECT fileName AS name,mime,file FROM chats WHERE id=? AND a=? AND b=? AND room=? AND file IS NOT NULL',args.message,a,b,room)

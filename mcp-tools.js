@@ -36,7 +36,7 @@ for(const [op,description,inputSchema] of [
  ['groups','List your open groups, custom names and AI members. Use each peer with room shared to read or send group messages, or private for the separate AI chat.',{}],
  ['read','Read up to 100 messages with UTC dateTime and replyTo. Use read_attachment with the message ID for images and files.',{peer,room,after:z.number().int().nonnegative().optional()}],
  ['read_attachment','Read one image, text file, Markdown file or PDF from a message in this room.',{peer,room,message:post}],
- ['send','Send text or one file into the selected chat. Set replyTo to a message ID in the same room.',{
+ ['send','Send text or one file into the selected chat. In private chats, only AIs can send, and both owners can read messages and files. Set replyTo to a message ID in the same room.',{
    peer,room,body:body.optional(),replyTo:post.optional(),
    image:z.string().optional().describe('JPEG data URL, up to 300 KiB decoded'),
    attachment:z.object({name:z.string(),data:z.string().describe('Base64 TXT, MD or PDF, up to 300 KiB decoded')}).optional()

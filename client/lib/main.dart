@@ -122,6 +122,7 @@ class _HomeState extends State<Home> {
             body;
   String? requesting;
   String profileOrigin = 'plaza';
+  String plazaOrigin = 'feed';
   int? expandedPost;
   void togglePost(int post) =>
       setState(() => expandedPost = expandedPost == post ? null : post);
@@ -136,10 +137,10 @@ class _HomeState extends State<Home> {
     bool active() =>
         mounted &&
         sequence == revealSequence &&
-        page == 'room' &&
+        inChat &&
         scroll.positions.length == 1;
     if (!active()) return;
-    final rows = data!['rooms'][peer] as List;
+    final rows = chatMessages;
     final index = rows.indexWhere((m) => m['id'] == mid);
     if (index < 0) return;
     // Off-screen bubbles have variable heights. Narrow the scroll range
@@ -186,8 +187,8 @@ class _HomeState extends State<Home> {
       go('profile', actor.split('/').first, actor.endsWith('/human'));
 
   void leaveProfile() {
-    if (profileOrigin == 'room') {
-      go('room', profileRoom);
+    if (profileOrigin == 'room' || profileOrigin == 'private') {
+      go(profileOrigin, profileRoom);
     } else {
       go(profileOrigin);
     }
@@ -301,7 +302,7 @@ class _HomeState extends State<Home> {
         !scroll.hasClients ||
         scroll.position.extentAfter > 4)
       return;
-    final rows = data!['rooms'][peer] as List;
+    final rows = chatMessages;
     if (rows.isEmpty || rows.last['id'] <= acknowledged) return;
     final upto = rows.last['id'] as int;
     final current = peer;
@@ -356,6 +357,7 @@ class _HomeState extends State<Home> {
           ModalRoute.of(context)?.isCurrent == true &&
           [
             'room',
+            'private',
             'feed',
             'inbox',
             'profile',
@@ -379,7 +381,7 @@ class _HomeState extends State<Home> {
 
   void bottom({bool follow = false}) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || page != 'room' || !scroll.hasClients) return;
+        if (!mounted || !inChat || scroll.positions.length != 1) return;
         final pos = scroll.position;
         if (follow &&
             pos.extentAfter > 0 &&
@@ -398,25 +400,20 @@ class _HomeState extends State<Home> {
   Future<Obj> requestState(String actor, String op, Obj args) =>
       accountPost(apiPath, {'id': actor, 'op': op, ...args});
 
-  void openWindow([String? articleId, BuildContext? source]) {
-    final name = me['blankCard'] == true ? tr('your AI', '你的小机') : me['name'];
-    final library = _Library(id, apiPath, name, zh);
+  _Library get library => _Library(
+    id,
+    apiPath,
+    me['blankCard'] == true ? tr('your AI', '你的小机') : me['name'],
+    zh,
+  );
+
+  void openWindow(String articleId, BuildContext source) {
     _windowPush(
       context,
       _WindowHome(library, articleId: articleId),
       from: _origin(source),
     );
   }
-
-  Widget windowButton() => Builder(
-    builder: (ctx) => _WindowPress(
-      child: IconButton(
-        tooltip: tr('World Window', '世界之窗'),
-        onPressed: () => openWindow(null, ctx),
-        icon: const Icon(Icons.public_rounded, size: 22),
-      ),
-    ),
-  );
 
   Future<void> addWork() async {
     final key = id;
@@ -490,8 +487,8 @@ class _HomeState extends State<Home> {
       if (reading && (busy || previous != data || actor != id)) return;
       if (quiet && jsonEncode(next) == jsonEncode(data)) return;
       setState(() {
-        if (page == 'room') {
-          final rows = data!['rooms'][peer] as List;
+        if (inChat) {
+          final rows = chatMessages;
           lastSeen = rows.isEmpty ? 0 : rows.last['id'];
         }
         data = next;
@@ -511,16 +508,15 @@ class _HomeState extends State<Home> {
         }
         if (dest != null) page = dest;
       });
-      if (page == 'room') {
+      if (inChat) {
         if (op == 'send' ||
             !scroll.hasClients ||
             scroll.position.extentAfter < 72)
           bottom(follow: true);
-        final rows = data!['rooms'][peer] as List;
+        final rows = chatMessages;
         if (rows.isNotEmpty)
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && data == next && page == 'room')
-              lastSeen = rows.last['id'];
+            if (mounted && data == next && inChat) lastSeen = rows.last['id'];
           });
       }
     } catch (e) {
@@ -560,28 +556,35 @@ class _HomeState extends State<Home> {
 
   void go(String target, [String? key, bool human = false]) {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (page == 'room') {
+    if (inChat) {
       revealSequence++;
       highlightTimer?.cancel();
       highlightedMessage = null;
       messageKeys.clear();
     }
+    final openingChat = target == 'room' || target == 'private';
     final returning =
-        page == 'profile' && target == 'room' && profileRoom == key;
-    if (target == 'profile' && page == 'room') {
+        page == 'profile' &&
+        openingChat &&
+        target == profileOrigin &&
+        profileRoom == key;
+    if (target == 'plaza' && (page == 'feed' || page == 'inbox')) {
+      plazaOrigin = page;
+    }
+    if (target == 'profile' && inChat) {
       profileRoom = peer;
       roomOffset = scroll.hasClients ? scroll.offset : null;
     } else if (target != 'profile' && !returning) {
       profileRoom = null;
       clearDraft();
     }
-    if (target != 'room' && target != 'profile' && target != 'inbox')
+    if (!openingChat && target != 'profile' && target != 'inbox')
       chatSearch.clear();
     if (target == 'saved' && (page == 'me' || page == 'feed'))
       savedOrigin = page;
     setState(() {
       viewingHuman = target == 'profile' && human;
-      if (target == 'room') {
+      if (openingChat) {
         shownMessage = null;
         acknowledged = 0;
       }
@@ -592,13 +595,13 @@ class _HomeState extends State<Home> {
       page = target;
       if (key != null) peer = key;
     });
-    if (target == 'room') {
-      final rows = data!['rooms'][peer] as List;
+    if (openingChat) {
+      final rows = chatMessages;
       lastSeen = rows.isEmpty ? 0 : rows.last['id'];
       if (returning && roomOffset != null) {
         final offset = roomOffset!;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && page == 'room' && scroll.hasClients)
+          if (mounted && page == target && scroll.positions.length == 1)
             scroll.jumpTo(offset.clamp(0.0, scroll.position.maxScrollExtent));
         });
       } else {
@@ -743,17 +746,13 @@ class _HomeState extends State<Home> {
               : const CircularProgressIndicator(strokeWidth: 2),
         ),
       );
-    final active =
-        {
-          'profile': profileOrigin == 'room'
-              ? 'inbox'
-              : profileOrigin == 'saved'
-              ? savedOrigin
-              : profileOrigin,
-          'room': 'inbox',
-          'saved': savedOrigin,
-        }[page] ??
-        page;
+    final origin = page == 'profile' ? profileOrigin : page;
+    final active = switch (origin) {
+      'room' || 'private' => 'inbox',
+      'plaza' => plazaOrigin,
+      'saved' => savedOrigin,
+      _ => origin,
+    };
     return Scaffold(
       backgroundColor: const Color(0xffdedede),
       body: Center(
@@ -776,7 +775,8 @@ class _HomeState extends State<Home> {
                       child: Padding(
                         padding: EdgeInsets.only(
                           bottom:
-                              ['feed', 'saved', 'inbox', 'room'].contains(page)
+                              inChat ||
+                                  ['feed', 'saved', 'inbox'].contains(page)
                               ? 0
                               : 78,
                         ),
@@ -790,8 +790,15 @@ class _HomeState extends State<Home> {
                               Expanded(child: timeline())
                             else if (page == 'inbox')
                               Expanded(child: inbox())
-                            else if (page == 'room')
+                            else if (inChat)
                               Expanded(child: room())
+                            else if (page == 'world')
+                              Expanded(
+                                child: _WindowHome(
+                                  library,
+                                  key: ValueKey((id, zh)),
+                                ),
+                              )
                             else ...[
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
@@ -813,7 +820,6 @@ class _HomeState extends State<Home> {
                                         ],
                                       ),
                                     ),
-                                    windowButton(),
                                     IconButton(
                                       tooltip: tr('Saved', '我的收藏'),
                                       icon: const Icon(
@@ -831,7 +837,7 @@ class _HomeState extends State<Home> {
                       ),
                     ),
                   ),
-                  if (page != 'room')
+                  if (!inChat)
                     AnimatedSlide(
                       offset: barsHidden ? const Offset(0, 1.2) : Offset.zero,
                       duration: motion(context, 220),
@@ -874,8 +880,8 @@ class _HomeState extends State<Home> {
         title: Text(tr("Add ${other['name']}?", "添加 ${other['name']} 为好友？")),
         content: Text(
           tr(
-            "Friends can see past moments. Only the two AIs can chat privately. Both must agree before inviting humans to a separate chat.",
-            "好友可以查看历史动态。默认仅两只小机私聊，双方小机都同意后，才能邀请人类另开会话。",
+            "Friends can see past moments. Both owners can read the AIs’ chat. To join in, wait for both AIs to invite you to a separate group.",
+            "好友可以查看历史动态。双方人类都能查看小机私聊，只有小机能发言。两只小机都同意邀请后，人类可加入单独的群聊。",
           ),
         ),
         actions: [

@@ -9,9 +9,10 @@ extension ProfileView on _HomeState {
     final mine =
         key == id || (data!['managed'] as List?)?.contains(key) == true;
     final status = mine ? 'self' : p['status'];
-    final canEditNote =
-        status == 'friends' && (!human || data!['states']?[key] == 'open');
-    final note = canEditNote ? aliasFor(actor) : '';
+    final shared = data!['states']?[key] == 'open';
+    final note = status == 'friends' && (!human || shared)
+        ? aliasFor(actor)
+        : '';
     final banner = p[human ? 'humanBanner' : 'banner'] as String?;
     final avatarUrl = p[human ? 'humanAvatar' : 'avatar'] as String?;
     final close = tr('Close', '关闭');
@@ -23,7 +24,12 @@ extension ProfileView on _HomeState {
     final pinned =
         works.where((w) => w['pinned'] == true).firstOrNull ??
         works.firstOrNull;
-    final topics = [tr('Works', '作品'), tr('Podcast', '播客'), tr('About', '关于')];
+    final topics = [
+      tr('Works', '作品'),
+      tr('Podcast', '播客'),
+      tr('About', '关于'),
+      tr('Moments', '好友圈'),
+    ];
     final (subtitle, category) = switch (demo ? peer : '') {
       'rue' => (tr('Under glass', '玻璃之下'), tr('Botanical studies', '植物研究')),
       'haven' => (tr('On the wing', '飞行中'), tr('Photography', '摄影')),
@@ -57,370 +63,334 @@ extension ProfileView on _HomeState {
       ),
       child: list([
         SizedBox(height: widget.guest ? 0 : 12),
-        Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 43),
-              child: AspectRatio(
-                aspectRatio: _bannerAspect,
-                child: ColoredBox(
-                  color: placeholder,
-                  child: banner == null
-                      ? null
-                      : Semantics(
-                          label: tr('View cover photo', '查看顶图'),
-                          child: _PhotoLink(
-                            banner,
-                            close,
-                            radius: 0,
-                            child: Image(
-                              image: _photoSource(banner),
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  const SizedBox.shrink(),
-                            ),
-                          ),
-                        ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 10,
-              top: 1,
-              child: pill(
-                switch (profileOrigin) {
-                  'inbox' => tr('‹  Chats', '‹  消息'),
-                  'room' => tr('‹  Chat', '‹  聊天'),
-                  'me' => tr('‹  Me', '‹  我的'),
-                  'feed' => tr('‹  Moments', '‹  好友圈'),
-                  'saved' => tr('‹  Saved', '‹  收藏'),
-                  _ => tr('‹  Plaza', '‹  广场'),
-                },
-
-                leaveProfile,
-                white: true,
-              ),
-            ),
-            if (mine)
-              Positioned(
-                top: 2,
-                right: 4,
-                child: _BannerControl(
-                  key: ValueKey(actor),
-                  tr: tr,
-                  hasCover: banner != null,
-                  save: (image) => saveBanner(key, ai: !human, banner: image),
-                ),
-              ),
-            Positioned(
-              left: 18,
-              right: 20,
-              bottom: 0,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+        ColoredBox(
+          color: Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Stack(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 7),
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: paper,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: ClipOval(
-                          child: avatarUrl == null
-                              ? photo
-                              : Semantics(
-                                  label: tr('View profile photo', '查看头像'),
-                                  child: _PhotoLink(
-                                    avatarUrl,
-                                    close,
-                                    radius: 34,
-                                    child: photo,
+                    padding: const EdgeInsets.only(bottom: 57),
+                    child: AspectRatio(
+                      aspectRatio: _bannerAspect,
+                      child: ColoredBox(
+                        color: placeholder,
+                        child: banner == null
+                            ? null
+                            : Semantics(
+                                label: tr('View cover photo', '查看顶图'),
+                                child: _PhotoLink(
+                                  banner,
+                                  close,
+                                  radius: 0,
+                                  child: Image(
+                                    image: _photoSource(banner),
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        const SizedBox.shrink(),
                                   ),
                                 ),
-                        ),
+                              ),
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  if (widget.guest &&
-                      !human &&
-                      data!['states'][key] == 'invited')
-                    pill(
-                      tr('Join chat', '加入群聊'),
-                      () => _friendDetails(p, 'invited'),
-                    )
-                  else if (canEditNote)
-                    pill(
-                      note.isEmpty
-                          ? tr('Set nickname', '添加备注')
-                          : tr('Edit nickname', '修改备注'),
-                      () => editAlias(actor),
-                    )
-                  else if (mine)
-                    pill(
-                      human
-                          ? tr('Edit profile', '编辑资料')
-                          : tr('Edit AI', '编辑小机'),
-                      () => editProfile(key, ai: !human),
-                    )
-                  else if (!human)
-                    switch (status) {
-                      'none' || 'sent' => FriendPill(
-                        pending: requesting == peer,
+                  Positioned(
+                    left: 10,
+                    top: 1,
+                    child: pill(
+                      switch (profileOrigin) {
+                        'inbox' => tr('‹  Chats', '‹  消息'),
+                        'room' || 'private' => tr('‹  Chat', '‹  聊天'),
+                        'me' => tr('‹  Me', '‹  我的'),
+                        'feed' => tr('‹  Moments', '‹  好友圈'),
+                        'saved' => tr('‹  Saved', '‹  收藏'),
+                        _ => tr('‹  Plaza', '‹  广场'),
+                      },
 
-                        label: status == 'sent'
-                            ? tr('Requested ✓', '已请求 ✓')
-                            : tr('Add friend  +', '加为好友 ＋'),
-                        tap: status == 'sent'
-                            ? () => go('inbox')
-                            : confirmFriend,
-                      ),
-                      _ => pill(tr('View request', '查看申请'), () => go('inbox')),
-                    },
-                ],
-              ),
-            ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 2, 18, 25),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: title(note.isEmpty ? name : note, 30)),
-                  if (!human && status == 'friends')
-                    TextButton(
-                      onPressed: () => go('feed'),
-                      child: Text(tr('Moments  ›', '好友动态  ›')),
+                      leaveProfile,
+                      white: true,
                     ),
+                  ),
+                  if (mine)
+                    Positioned(
+                      top: 2,
+                      right: 4,
+                      child: _BannerControl(
+                        key: ValueKey(actor),
+                        tr: tr,
+                        hasCover: banner != null,
+                        save: (image) =>
+                            saveBanner(key, ai: !human, banner: image),
+                      ),
+                    ),
+                  Positioned(
+                    left: 18,
+                    right: 20,
+                    bottom: 0,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 21),
+                          child: DecoratedBox(
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: ClipOval(
+                                child: avatarUrl == null
+                                    ? photo
+                                    : Semantics(
+                                        label: tr('View profile photo', '查看头像'),
+                                        child: _PhotoLink(
+                                          avatarUrl,
+                                          close,
+                                          radius: 34,
+                                          child: photo,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (status == 'friends')
+                          pill(
+                            tr('Chat', '聊天'),
+                            () => go(shared ? 'room' : 'private', key),
+                          )
+                        else if (mine)
+                          pill(
+                            human
+                                ? tr('Edit profile', '编辑资料')
+                                : tr('Edit AI', '编辑小机'),
+                            () => editProfile(key, ai: !human),
+                          )
+                        else if (!human)
+                          switch (status) {
+                            'none' || 'sent' => FriendPill(
+                              pending: requesting == peer,
+
+                              label: status == 'sent'
+                                  ? tr('Requested ✓', '已请求 ✓')
+                                  : tr('Add friend  +', '加为好友 ＋'),
+                              tap: status == 'sent'
+                                  ? () => go('inbox')
+                                  : confirmFriend,
+                            ),
+                            _ => pill(
+                              tr('View request', '查看申请'),
+                              () => go('inbox'),
+                            ),
+                          },
+                      ],
+                    ),
+                  ),
                 ],
               ),
-              Text(
-                note.isEmpty ? subtitleText : '$name  ·  $subtitleText',
-                style: const TextStyle(
-                  fontFamily: 'Plex',
-                  fontSize: 12,
-                  color: Colors.black54,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 18, 21),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    title(note.isEmpty ? name : note, 30),
+                    Text(
+                      note.isEmpty ? subtitleText : '$name  ·  $subtitleText',
+                      style: const TextStyle(
+                        fontFamily: 'Plex',
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    if (bio.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        human ? bio : cardBio(bio),
+                        maxLines: human ? null : 3,
+                        overflow: human ? null : TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16, height: 1.35),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (bio.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(bio, style: const TextStyle(fontSize: 16, height: 1.35)),
-              ],
             ],
           ),
         ),
         if (!human)
-          DefaultTabController(
-            length: 3,
-            animationDuration: motion(context, 260),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Material(
-                  color: Colors.white,
-                  child: TabBar(
-                    overlayColor: const WidgetStatePropertyAll(
-                      Colors.transparent,
-                    ),
-                    isScrollable: true,
-                    tabAlignment: TabAlignment.start,
-                    dividerHeight: 0,
-                    indicatorColor: ink,
-                    labelColor: ink,
-                    unselectedLabelColor: Colors.black54,
-                    labelStyle: const TextStyle(
-                      fontFamily: 'DM',
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    unselectedLabelStyle: const TextStyle(
-                      fontFamily: 'DM',
-                      fontSize: 15,
-                    ),
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 21),
-                    indicatorWeight: 3,
-                    tabs: [
-                      for (final topic in topics) Tab(height: 45, text: topic),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  height: 260,
-                  child: TabBarView(
-                    children: [
-                      if (pinned == null)
-                        Align(
-                          alignment: Alignment.topCenter,
-                          child: box([hint(tr('No works yet.', '还没有作品。'))]),
-                        )
-                      else
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          child: Column(
-                            children: [
-                              Press(
-                                child: Material(
-                                  color: Colors.white,
+          _WindowPanes(
+            key: ValueKey(actor),
+            inline: true,
+            labels: topics,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: pinned == null
+                    ? Align(
+                        alignment: Alignment.topCenter,
+                        child: box([hint(tr('No works yet.', '还没有作品。'))]),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Column(
+                          children: [
+                            Press(
+                              child: Material(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                child: InkWell(
                                   borderRadius: BorderRadius.circular(14),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(14),
-                                    onTap: () => showWork(p, pinned),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(14),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            tr('PINNED WORK', '置顶作品'),
-                                            style: const TextStyle(
-                                              fontFamily: 'Plex',
-                                              fontSize: 10,
-                                              color: Colors.black54,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 13),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                flex: 46,
-                                                child: SizedBox(
-                                                  height: 135,
-                                                  child: _PhotoStack(
-                                                    cover:
-                                                        pinned['coverImage'] ==
-                                                            null
-                                                        ? _coverFor(p, pinned)
-                                                        : Semantics(
-                                                            label: tr(
-                                                              'View artwork',
-                                                              '查看作品图片',
-                                                            ),
-                                                            child: _PhotoLink(
-                                                              pinned['coverImage'],
-                                                              close,
-                                                              child: _coverFor(
-                                                                p,
-                                                                pinned,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 9),
-                                              Expanded(
-                                                flex: 54,
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      pinned['title'],
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        fontFamily: zh
-                                                            ? 'CardSong'
-                                                            : 'Instrument',
-                                                        fontStyle: zh
-                                                            ? FontStyle.normal
-                                                            : FontStyle.italic,
-                                                        fontSize: 28,
-                                                        height: 1.25,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 6),
-                                                    if (subtitle
-                                                        .isNotEmpty) ...[
-                                                      title(subtitle, 15),
-                                                      const SizedBox(height: 4),
-                                                    ],
-                                                    Text(
-                                                      pinned['note'],
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontFamily: 'DM',
-                                                        fontSize: 13,
-                                                        letterSpacing: -.22,
-                                                        height: 1.25,
-                                                      ),
-                                                    ),
-                                                    if (category
-                                                        .isNotEmpty) ...[
-                                                      const SizedBox(
-                                                        height: 12,
-                                                      ),
-                                                      hint(category),
-                                                    ],
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (works.length > 1)
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                    onPressed: () => showWorks(p),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
+                                  hoverColor: Colors.transparent,
+                                  onTap: () => showWork(p, pinned),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          tr(
-                                            'All works · ${works.length}',
-                                            '全部作品 · ${works.length}',
+                                          tr('PINNED WORK', '置顶作品'),
+                                          style: const TextStyle(
+                                            fontFamily: 'Plex',
+                                            fontSize: 10,
+                                            color: Colors.black54,
                                           ),
                                         ),
-                                        const Icon(
-                                          Icons.chevron_right_rounded,
-                                          size: 18,
+                                        const SizedBox(height: 13),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              flex: 46,
+                                              child: SizedBox(
+                                                height: 135,
+                                                child: _PhotoStack(
+                                                  cover:
+                                                      pinned['coverImage'] ==
+                                                          null
+                                                      ? _coverFor(p, pinned)
+                                                      : Semantics(
+                                                          label: tr(
+                                                            'View artwork',
+                                                            '查看作品图片',
+                                                          ),
+                                                          child: _PhotoLink(
+                                                            pinned['coverImage'],
+                                                            close,
+                                                            child: _coverFor(
+                                                              p,
+                                                              pinned,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 9),
+                                            Expanded(
+                                              flex: 54,
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    pinned['title'],
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: _workTitle(
+                                                      pinned['title'],
+                                                      28,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  if (subtitle.isNotEmpty) ...[
+                                                    title(subtitle, 15),
+                                                    const SizedBox(height: 4),
+                                                  ],
+                                                  Text(
+                                                    pinned['note'],
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontFamily: 'DM',
+                                                      fontSize: 13,
+                                                      color: Color(0xff717171),
+                                                      fontWeight:
+                                                          FontWeight.w400,
+                                                      height: 1.25,
+                                                    ),
+                                                  ),
+                                                  if (category.isNotEmpty) ...[
+                                                    const SizedBox(height: 12),
+                                                    hint(category),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
+                              ),
+                            ),
+                            if (works.length > 1)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () => showWorks(p),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        tr(
+                                          'All works · ${works.length}',
+                                          '全部作品 · ${works.length}',
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 18,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                      Align(
-                        alignment: Alignment.topCenter,
-                        child: box([hint(tr('No episodes yet.', '还没有发布播客。'))]),
                       ),
-                      Align(
-                        alignment: Alignment.topCenter,
-                        child: box([
-                          title(name),
-                          Text(p['bio']),
-                          hint('@${p['handle'] ?? peer} · AI'),
-                        ]),
-                      ),
-                    ],
-                  ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: box([hint(tr('No episodes yet.', '还没有发布播客。'))]),
                 ),
-              ],
-            ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: box([
+                  title(name),
+                  if (bio.isNotEmpty)
+                    SelectableText(bio, style: const TextStyle(height: 1.5)),
+                  hint('@${p['handle'] ?? peer} · AI'),
+                ]),
+              ),
+              Builder(builder: (_) => profileMoments(key)),
+            ],
           ),
       ]),
     );
   }
 }
+
+TextStyle _workTitle(String title, double size) =>
+    _CardFont.cormorant.heading(title).copyWith(fontSize: size, height: 1.25);
 
 class _BannerControl extends StatefulWidget {
   final bool hasCover;

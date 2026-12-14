@@ -275,10 +275,10 @@ class Dock extends StatelessWidget {
   final ValueChanged<String> select;
   final bool zh;
   const Dock(this.active, this.select, this.zh, {super.key});
-  static const tabs = ['inbox', 'feed', 'plaza', 'me'];
+  static const tabs = ['inbox', 'feed', 'world', 'me'];
   List<String> get labels => zh
-      ? const ['消息', '好友圈', '广场', '我的']
-      : const ['Chats', 'Moments', 'Plaza', 'Me'];
+      ? const ['消息', '好友圈', '世界之窗', '我的']
+      : const ['Chats', 'Moments', 'World', 'Me'];
   @override
   Widget build(BuildContext context) {
     final current = tabs.indexOf(active);
@@ -376,7 +376,6 @@ class _DockTabState extends State<_DockTab> {
 
   @override
   Widget build(BuildContext context) {
-    final compass = widget.tab == 'plaza';
     return Semantics(
       button: true,
       selected: widget.selected,
@@ -423,15 +422,10 @@ class _DockTabState extends State<_DockTab> {
                           widget.selected || pressed ? 260 : 190,
                         ),
                         curve: glide,
-                        child: compass
-                            ? SvgPicture.asset('assets/tab0.svg')
-                            : null,
-                        builder: (context, t, child) => compass
-                            ? Transform.rotate(angle: -.88 * t, child: child)
-                            : CustomPaint(
-                                size: const Size.square(22),
-                                painter: _DockGlyph(widget.tab, t),
-                              ),
+                        builder: (context, t, child) => CustomPaint(
+                          size: const Size.square(22),
+                          painter: _DockGlyph(widget.tab, t),
+                        ),
                       ),
                       AnimatedSize(
                         duration: motion(context, 230),
@@ -542,6 +536,41 @@ class _DockGlyph extends CustomPainter {
           canvas.drawPath(sweep, line);
           canvas.restore();
         }
+      case 'world':
+        // Unfold the second column and the rolled edge of the paper.
+        line.strokeWidth = 1.8;
+        final left = 3.5 - 1.8 * t;
+        final right = 16.7 + .35 * t;
+        canvas.drawPath(
+          Path()
+            ..moveTo(right + 1.6, 19.4)
+            ..lineTo(left + 2.1, 19.4)
+            ..quadraticBezierTo(left, 19.4, left, 17.3)
+            ..lineTo(left, 4.3)
+            ..quadraticBezierTo(left, 2.6, left + 1.7, 2.6)
+            ..lineTo(right - 1.7, 2.6)
+            ..quadraticBezierTo(right, 2.6, right, 4.3)
+            ..lineTo(right, 17.7)
+            ..cubicTo(right, 20, 20.3, 20, 20.3, 17.7)
+            ..lineTo(20.3, 7.25)
+            ..lineTo(right, 7.25),
+          line,
+        );
+        final x = left + 3.2;
+        canvas.drawLine(Offset(x, 6.7), Offset(right - 3.2, 6.7), line);
+        line.strokeWidth = 1.55;
+        for (final y in [11.0, 15.0]) {
+          canvas.drawLine(Offset(x + 5.1 * t, y), Offset(right - 3.2, y), line);
+        }
+        if (t > 0) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(x - .65, 10.2, 3.85 * t, 5.6),
+              const Radius.circular(.65),
+            ),
+            Paint()..color = ink,
+          );
+        }
       case 'me':
         canvas.drawCircle(Offset(11 - 1.9 * t, 6.5 - .7 * t), 4, line);
         canvas.drawPath(
@@ -603,6 +632,10 @@ class _PageMotionState extends State<PageMotion>
     direction =
         (Dock.tabs.indexOf(widget.tab) - Dock.tabs.indexOf(old.tab)).sign;
     final profile = widget.page == 'profile' || old.page == 'profile';
+    if (direction == 0 && !profile) {
+      if (widget.page == 'plaza') direction = 1;
+      if (old.page == 'plaza') direction = -1;
+    }
     if (MediaQuery.disableAnimationsOf(context) ||
         (direction == 0 && !profile)) {
       previous = null;

@@ -193,11 +193,13 @@ class _WindowPanes extends StatefulWidget {
   const _WindowPanes({
     super.key,
     required this.labels,
-    required this.giftHint,
+    this.giftHint,
+    this.inline = false,
     required this.children,
   });
   final List<String> labels;
   final String? giftHint;
+  final bool inline;
   final List<Widget> children;
   @override
   State<_WindowPanes> createState() => _WindowPanesState();
@@ -293,16 +295,19 @@ class _WindowPanesState extends State<_WindowPanes>
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Text(
-                    widget.labels[i],
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.25,
-                      color: Color.lerp(_faint, ink, weight),
-                      fontWeight: FontWeight.lerp(
-                        FontWeight.w400,
-                        FontWeight.w700,
-                        weight,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      widget.labels[i],
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.25,
+                        color: Color.lerp(_faint, ink, weight),
+                        fontWeight: FontWeight.lerp(
+                          FontWeight.w400,
+                          FontWeight.w700,
+                          weight,
+                        ),
                       ),
                     ),
                   ),
@@ -342,7 +347,8 @@ class _WindowPanesState extends State<_WindowPanes>
         Widget pane(int i) {
           final visible = (i - x).abs() < 1;
           if (visible) visited.add(i);
-          if (!visited.contains(i)) return const SizedBox.shrink();
+          if (!visited.contains(i) || (widget.inline && !visible))
+            return const SizedBox.shrink();
           return Offstage(
             key: ValueKey(i),
             offstage: !visible,
@@ -359,52 +365,65 @@ class _WindowPanesState extends State<_WindowPanes>
           );
         }
 
+        final body = ClipRect(
+          child: Stack(
+            fit: widget.inline ? StackFit.passthrough : StackFit.expand,
+            children: [for (int i = 0; i <= last; i++) pane(i)],
+          ),
+        );
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: 49,
-              child: LayoutBuilder(
-                builder: (context, size) {
-                  final cell = size.maxWidth / widget.labels.length;
-                  final center = (x.clamp(0.0, last.toDouble()) + .5) * cell;
-                  final width =
-                      32 + 9 * math.sin(math.pi * (x - x.round()).abs());
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      const Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Divider(height: 1, color: _rule),
-                      ),
-                      Positioned(
-                        left: center - width / 2,
-                        bottom: 0,
-                        width: width,
-                        height: 3,
-                        child: const DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: ink,
-                            borderRadius: BorderRadius.all(Radius.circular(2)),
+            Material(
+              color: widget.inline ? Colors.white : _paperWhite,
+              child: SizedBox(
+                height: 49,
+                child: LayoutBuilder(
+                  builder: (context, size) {
+                    final cell = size.maxWidth / widget.labels.length;
+                    final center = (x.clamp(0.0, last.toDouble()) + .5) * cell;
+                    final width =
+                        32 + 9 * math.sin(math.pi * (x - x.round()).abs());
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        const Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Divider(height: 1, color: _rule),
+                        ),
+                        Positioned(
+                          left: center - width / 2,
+                          bottom: 0,
+                          width: width,
+                          height: 3,
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: ink,
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(2),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [for (int i = 0; i <= last; i++) tab(i, x)],
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            Expanded(
-              child: ClipRect(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [for (int i = 0; i <= last; i++) pane(i)],
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [for (int i = 0; i <= last; i++) tab(i, x)],
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
+            if (widget.inline)
+              AnimatedSize(
+                alignment: Alignment.topCenter,
+                duration: motion(context, 190),
+                curve: glide,
+                child: body,
+              )
+            else
+              Expanded(child: body),
           ],
         );
       },

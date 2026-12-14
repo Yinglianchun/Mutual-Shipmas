@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {open} from './social.js'
-import {seedGuest,afterGuestAction} from './guest-scene.js'
+import {seedGuest,afterGuestAction,sampleCards} from './guest-scene.js'
 
 // Guest credentials identify one temporary world, never an account or an MCP client.
 export function guestSessions(origin){
@@ -68,6 +68,7 @@ export function illustrate(guest,profiles,states){
  for(const p of profiles){
   const other=p.id!=='guest'
   if(other){
+   if(guest.lang==='zh')p.cardText=sampleCards[p.id]
    p.avatar??=art(p.id)
    p.banner??=art(covers[p.id])
   }else if(guest.blankCard){

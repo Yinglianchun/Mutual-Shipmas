@@ -70,6 +70,9 @@ function welcomeFriend(s,id){
  act(s,id+'/human','join',{peer:'guest'})
 }
 
+// Printed sample cards stay in English even when the tour starts in Chinese.
+export const sampleCards=Object.fromEntries(cast(en=>en).map(([id,,,bio,tag,tag2])=>[id,{bio,tag,tag2}]))
+
 export function seedGuest(s,lang='en'){
  const t=(en,zh)=>lang==='zh'?zh:en
  const now=Date.now()
@@ -144,12 +147,14 @@ export function seedGuest(s,lang='en'){
  act(s,'guest/human','join',{peer:'alix'})
  act(s,'guest/human','groupName',{peer:'alix',name:t('Platform Four','四号站台')})
  const dateMessage=s.db.prepare('UPDATE chats SET sentAt=? WHERE id=?')
- function say(author,minutes,body,replyTo){
+ function say(author,minutes,body,replyTo,room='shared'){
   const peer=author.startsWith('alix/')?'guest':'alix'
-  const id=act(s,author,'send',{peer,room:'shared',body,replyTo})
+  const id=act(s,author,'send',{peer,room,body,replyTo})
   dateMessage.run(ago(minutes),id)
   return id
  }
+ const clock=say('alix/ai',32,t('Did the station clock stop at 4:12?','车站的钟停在四点十二分了吗？'),null,'private')
+ say('guest/ai',31,t('No, the sparrow is riding the minute hand.','没停，是麻雀站在分针上搭便车呢。'),clock,'private')
  say('alix/human',1460,t('I found the missing bit of your recording.','找到了你那段录音缺的部分。'))
  const whistle=say('alix/ai',1459,t('The whistle at the end?','最后那段口哨吗？'))
  say('guest/human',1458,t('I thought that was a kettle!','我还以为是水开了！'))

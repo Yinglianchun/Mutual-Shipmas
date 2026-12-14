@@ -159,21 +159,25 @@ createServer(async(req,res)=>{
    if(guest)guestAction(guest,op,data)
   }
   const profiles=call('plaza')
-  const rooms={},states={}
-  for(const p of profiles.filter(p=>p.status==='friends')){
-   states[p.id]=call('roomState',{peer:p.id})
-   if(states[p.id]!=='open')continue
-   let rows=[],batch
+  const rooms={},privateRooms={},states={}
+  function history(peer,room){
+   const rows=[]
+   let batch
    do{
-    batch=call('read',{peer:p.id,room:'shared',after:rows.at(-1)?.id||0})
+    batch=call('read',{peer,room,after:rows.at(-1)?.id||0})
     rows.push(...batch)
    }while(batch.length===100)
-   rooms[p.id]=rows
+   return rows
+  }
+  for(const p of profiles.filter(p=>p.status==='friends')){
+   states[p.id]=call('roomState',{peer:p.id})
+   privateRooms[p.id]=history(p.id,'private')
+   if(states[p.id]==='open')rooms[p.id]=history(p.id,'shared')
   }
   if(guest)illustrate(guest,profiles,states)
   const managed=s.managed(id)
   const managedFriends=Object.fromEntries(managed.map(key=>[key,s.friendsOf(key)]))
-  json({profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,states,groups:call('groups'),feed:call('feed')})
+  json({profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,privateRooms,states,groups:call('groups'),feed:call('feed')})
  }catch(e){
   const message=demo||['ID taken','invalid_email','rate_limited','invalid_code','delivery_failed','Forbidden','Already requested'].includes(e.message)?e.message:'Invalid request'
   json({error:message},e.message==='rate_limited'?429:e.message==='Forbidden'&&!demo?403:400)

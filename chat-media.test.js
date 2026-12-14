@@ -32,10 +32,13 @@ function setup(t){
  return {s,act,friend,share}
 }
 
-test('a message ID never grants access to another pair, a private room or its media',t=>{
+test('owners can view both chats but message IDs cannot cross rooms or pairs',t=>{
  const {s,act,friend,share}=setup(t)
- for(const peer of ['rue','echo']){friend(peer);share(peer)}
+ friend('rue')
  const hidden=act('haven/ai','send',{...dm,image,body:'AI only'})
+ assert.equal(s.chatFileFor(hidden,'two').mime,'image/jpeg')
+ share('rue')
+ friend('echo');share('echo')
  const visible=act('haven/human','send',{...shared,image})
  const other={peer:'echo',room:'shared'}
  for(const [room,id] of [[shared,hidden],[dm,visible],[other,visible]]){
@@ -44,10 +47,11 @@ test('a message ID never grants access to another pair, a private room or its me
  }
  assert.throws(()=>act('haven/human','read_attachment',{...dm,message:hidden}),/Forbidden/)
  for(const owner of ['one','two']){
-  assert.equal(s.chatFileFor(hidden,owner),undefined)
+  assert.equal(Buffer.from(s.chatFileFor(hidden,owner).file).toString('base64'),jpeg)
   assert.equal(Buffer.from(s.chatFileFor(visible,owner).file).toString('base64'),jpeg)
  }
- for(const owner of [undefined,'three'])assert.equal(s.chatFileFor(visible,owner),undefined)
+ for(const owner of [undefined,'three'])for(const id of [visible,hidden])assert.equal(s.chatFileFor(id,owner),undefined)
+ assert.equal(act('haven/human','read',dm)[0].image,'/chat-files/'+hidden)
  const [photo]=act('haven/human','read',shared)
  assert.equal(photo.image,'/chat-files/'+visible)
  assert.equal(photo.body,'')

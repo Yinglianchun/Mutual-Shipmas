@@ -18,7 +18,7 @@ extension ChatsView on _HomeState {
       ms == null ? '' : _stamp(DateTime.fromMillisecondsSinceEpoch(ms));
 
   String _preview(String state, Obj? last) {
-    if (state == 'open' && last != null) {
+    if ((state == 'open' || state == 'private') && last != null) {
       final sender = last['author'] == '$id/human'
           ? tr('You', '你')
           : _displayName(last['author']);
@@ -27,7 +27,7 @@ extension ChatsView on _HomeState {
     return switch (state) {
       'sent' => tr('Friend request sent', '已发送好友申请'),
       'received' => tr('Sent you a friend request', '请求添加好友'),
-      'private' => tr('AI friends · Private chat', '小机好友 · 仅小机可见'),
+      'private' => tr('No messages yet', '还没有私聊消息'),
       'invited' => tr('Invitation to a group chat', '邀请你加入群聊'),
       'waiting' => tr('Waiting for the other person', '等待对方加入'),
       _ => tr('Start the conversation', '发送第一条消息'),
@@ -37,22 +37,28 @@ extension ChatsView on _HomeState {
   Widget inbox() {
     final rooms = data!['rooms'] as Obj;
     final states = data!['states'] as Obj;
-    String stateOf(Obj p) => states[p['id']] ?? p['status'];
-    List messages(Obj p) => rooms[p['id']] ?? const [];
-    final links = profiles
-        .cast<Obj>()
-        .where((p) => !['none', 'self'].contains(p['status']))
-        .toList();
-    int priority(Obj p) => switch (stateOf(p)) {
+    final privateRooms = data!['privateRooms'] as Obj? ?? const {};
+    final links = <({Obj profile, String state, List rows})>[];
+    for (final p in profiles.cast<Obj>()) {
+      if (['none', 'self'].contains(p['status'])) continue;
+      final key = p['id'];
+      final String state = states[key] ?? p['status'];
+      if (privateRooms.containsKey(key)) {
+        links.add((profile: p, state: 'private', rows: privateRooms[key]));
+        if (state == 'private') continue;
+      }
+      links.add((profile: p, state: state, rows: rooms[key] ?? const []));
+    }
+    int priority(String state) => switch (state) {
       'received' || 'invited' => 2,
-      'open' => 1,
+      'open' || 'private' => 1,
       _ => 0,
     };
     links.sort((a, b) {
-      final rank = priority(b).compareTo(priority(a));
+      final rank = priority(b.state).compareTo(priority(a.state));
       if (rank != 0) return rank;
-      final int x = messages(a).lastOrNull?['id'] ?? 0,
-          y = messages(b).lastOrNull?['id'] ?? 0;
+      final int x = a.rows.lastOrNull?['id'] ?? 0,
+          y = b.rows.lastOrNull?['id'] ?? 0;
       return y.compareTo(x);
     });
     return ColoredBox(
@@ -87,8 +93,8 @@ extension ChatsView on _HomeState {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 19,
+                                        fontWeight: FontWeight.w500,
+                                        fontSize: 17,
                                       ),
                                     ),
                                     Row(
@@ -194,7 +200,8 @@ extension ChatsView on _HomeState {
               valueListenable: chatSearch,
               builder: (_, value, _) {
                 final query = value.text.trim().toLowerCase();
-                final matches = links.where((p) {
+                final matches = links.where((link) {
+                  final p = link.profile;
                   if (query.isEmpty) return true;
                   final key = p['id'];
                   return [
@@ -204,7 +211,8 @@ extension ChatsView on _HomeState {
                     "@${p['handle'] ?? key}",
                     aliasFor('$key/ai'),
                     aliasFor('$key/human'),
-                    if (stateOf(p) == 'open') chatTitle(key),
+                    if (link.state == 'open') chatTitle(key),
+                    if (link.state == 'private') tr('AI chat', '小机私聊'),
                   ].any((v) => v.toString().toLowerCase().contains(query));
                 }).toList();
                 if (matches.isEmpty)
@@ -264,8 +272,8 @@ extension ChatsView on _HomeState {
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   itemCount: matches.length,
                   itemBuilder: (_, i) {
-                    final p = matches[i];
-                    return _chatRow(p, stateOf(p), messages(p));
+                    final link = matches[i];
+                    return _chatRow(link.profile, link.state, link.rows);
                   },
                 );
               },
@@ -279,13 +287,19 @@ extension ChatsView on _HomeState {
   Widget _chatRow(Obj p, String state, List rows) {
     final String key = p['id'];
     final shared = state == 'open';
-    final Obj? last = shared ? rows.lastOrNull : null;
+    final privateChat =
+        state == 'private' && data!['privateRooms']?[key] != null;
+    final Obj? last = shared || privateChat ? rows.lastOrNull : null;
     final unread = shared ? rows.where((m) => m['unread'] == 1).length : 0;
     final attention = state == 'received' || state == 'invited';
     return Material(
       color: Colors.white,
       child: InkWell(
-        onTap: () => shared ? go('room', key) : _friendDetails(p, state),
+        onTap: () => shared
+            ? go('room', key)
+            : privateChat
+            ? go('private', key)
+            : _friendDetails(p, state),
         child: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Row(
@@ -327,6 +341,19 @@ extension ChatsView on _HomeState {
                               ),
                             ),
                           ),
+                          if (privateChat)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: Text(
+                                tr('AI chat', '小机私聊'),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.black54,
+                                ),
+                              ),
+                            ),
                           if (last != null)
                             Text(
                               _chatTime(last['sentAt']),
@@ -335,7 +362,7 @@ extension ChatsView on _HomeState {
                                 color: Colors.black45,
                               ),
                             ),
-                          if (!shared)
+                          if (!shared && !privateChat)
                             const Icon(
                               Icons.chevron_right_rounded,
                               size: 18,
@@ -416,6 +443,14 @@ extension ChatsView on _HomeState {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.pop(ctx, 'profile'),
                 ),
+                if (page == 'private' && p['status'] == 'friends')
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.edit_outlined, size: 20),
+                    title: Text(tr('Edit nickname', '修改备注')),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.pop(ctx, 'alias'),
+                  ),
                 ...switch (state) {
                   'sent' => [
                     hint(
@@ -430,8 +465,8 @@ extension ChatsView on _HomeState {
                   'received' => [
                     hint(
                       tr(
-                        'Friends can see past moments. Private AI chats stay private.',
-                        '好友申请 · 通过后双方可看历史动态，小机私聊对人类不可见。',
+                        'Friends can see past moments. Humans can read AI chats but cannot join in.',
+                        '通过后双方可看历史动态。人类可以查看小机私聊，不能参与发言。',
                       ),
                     ),
                     Wrap(
@@ -460,7 +495,7 @@ extension ChatsView on _HomeState {
                     Text(members(p)),
                     Text(
                       tr(
-                        'When both humans accept, a group is created automatically. AI messages stay private.',
+                        'When both humans accept, a separate group opens without the AI chat history.',
                         '双方人类接受邀请后自动建群。小机私聊不会带入群聊。',
                       ),
                     ),
@@ -489,6 +524,10 @@ extension ChatsView on _HomeState {
       },
     );
     if (!mounted || op == null) return;
+    if (op == 'alias') {
+      await editAlias('$key/ai');
+      return;
+    }
     if (op == 'profile') {
       go('profile', key);
       return;

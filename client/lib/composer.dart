@@ -70,7 +70,10 @@ extension MessageComposer on _HomeState {
   Widget _composer() {
     final hasMedia = pendingImage != null || pendingAttachment != null;
     bool canSend() =>
-        !busy && !processingFile && (hasMedia || input.text.trim().isNotEmpty);
+        page == 'room' &&
+        !busy &&
+        !processingFile &&
+        (hasMedia || input.text.trim().isNotEmpty);
     void send() {
       if (!canSend()) return;
       load(
@@ -88,7 +91,7 @@ extension MessageComposer on _HomeState {
 
     return TextFieldTapRegion(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 5, 6, 9),
+        padding: const EdgeInsets.fromLTRB(20, 4, 14, 8),
         child: Row(
           children: [
             Expanded(
@@ -102,6 +105,11 @@ extension MessageComposer on _HomeState {
                 textAlignVertical: TextAlignVertical.center,
                 decoration: InputDecoration(
                   counterText: '',
+                  isDense: true,
+                  prefixIconConstraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
                   prefixIcon: _RoomControl(
                     label: tr('Add an image or file', '添加图片或文件'),
                     onTap: busy || processingFile ? null : pickMessageFile,
@@ -136,11 +144,12 @@ extension MessageComposer on _HomeState {
                   label: busy ? tr('Sending', '发送中') : tr('Send', '发送'),
                   onTap: enabled ? send : null,
                   scale: .86,
+                  dimension: 48,
                   child: AnimatedContainer(
                     duration: motion(context, 155),
                     curve: glide,
-                    width: 42,
-                    height: 42,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
                       color: enabled || busy ? ink : const Color(0xffe2e2e2),
                       shape: BoxShape.circle,
@@ -272,14 +281,15 @@ class _RoomControl extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.scale = .94,
+    this.dimension = 58,
   });
   final String label;
   final VoidCallback? onTap;
   final Widget child;
-  final double scale;
+  final double scale, dimension;
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 58,
+    dimension: dimension,
     child: IconButton(
       tooltip: label,
       onPressed: onTap,

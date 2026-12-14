@@ -87,8 +87,18 @@ test('guests can try the social app without sharing identities or accessing acco
  }
  blankCard(initial)
  blankCard(other)
+ assert.equal(profile(other).cardText,undefined)
+ const mio=initial.profiles.find(p=>p.id==='mio')
+ const localized=other.profiles.find(p=>p.id==='mio')
+ assert.notEqual(localized.bio,mio.bio)
+ assert.deepEqual(localized.cardText,{bio:mio.bio,tag:mio.tag,tag2:mio.tag2})
  assert.ok(initial.feed.some(p=>p.comments.length))
  assert.ok(Object.values(initial.rooms).some(messages=>messages.length))
+ const [question,answer]=initial.privateRooms.alix
+ assert.equal(answer.replyTo.id,question.id)
+ assert.equal(answer.author,'guest/ai')
+ assert.equal(question.author,'alix/ai')
+ assert.ok(initial.rooms.alix.every(m=>m.id!==question.id&&m.id!==answer.id))
  const peer=Object.keys(initial.states).find(id=>initial.states[id]==='invited')
  assert.ok(peer,'one group is awaiting the guest')
  assert.equal(initial.rooms[peer],undefined)

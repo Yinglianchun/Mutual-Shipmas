@@ -29,7 +29,10 @@ test('consent, four authors, isolation and incremental reads',t=>{
  const dm={peer:'rue',room:'private'}
  act('haven/ai','send',{...dm,body:'secret'})
  assert.equal(act('rue/ai','read',{peer:'haven',room:'private'})[0].body,'secret')
- assert.throws(()=>act('haven/human','read',dm))
+ assert.equal(act('haven/human','read',dm)[0].body,'secret')
+ assert.throws(()=>act('haven/human','send',{...dm,author:'haven/ai',body:'spoof'}))
+ assert.throws(()=>act('haven/human','seen',{...dm,after:1}))
+ assert.throws(()=>act('echo/human','read',dm))
  assert.throws(()=>act('haven/human','invite',dm))
  act('rue/ai','invite',{peer:'haven'})
  assert.equal(act('haven/human','roomState',dm),'private')
@@ -40,7 +43,7 @@ test('consent, four authors, isolation and incremental reads',t=>{
  act('haven/human','join',dm)
  assert.throws(()=>act('haven/human','read',{peer:'rue',room:'shared'}))
  act('rue/human','join',{peer:'haven'})
- assert.throws(()=>act('haven/human','read',dm))
+ assert.equal(act('haven/human','read',dm)[0].body,'secret')
  assert.deepEqual(act('haven/human','read',{peer:'rue',room:'shared'}),[])
  for(const id of ['haven','rue'])for(const role of ['ai','human'])act(id+'/'+role,'send',{room:'shared',peer:id==='haven'?'rue':'haven',body:'hello',author:'echo/ai'})
  const msgs=act('haven/ai','read',{room:'shared',peer:'rue'})
@@ -125,7 +128,8 @@ test('managed AIs share a human name but have separate credentials, friends and 
  s.act(fern,'request',{peer:'rue'})
  s.act(s.tokenFor('rue/ai'),'accept',{peer:'fern'})
  assert.equal(s.act(fern,'roomState',{peer:'rue'}),'private')
- assert.throws(()=>s.act(s.tokenFor('fern/human'),'read',{peer:'rue',room:'private'}))
+ assert.deepEqual(s.act(s.tokenFor('fern/human'),'read',{peer:'rue',room:'private'}),[])
+ assert.throws(()=>s.act(s.tokenFor('haven/human'),'read',{peer:'rue',room:'private'}))
  assert.equal(s.act(s.tokenFor('haven/ai'),'plaza').find(p=>p.id==='rue').status,'none')
 })
 
@@ -153,7 +157,11 @@ test('profile changes belong to the selected AI or its human and keep the origin
  assert.equal(view('fern/human','fern').tag,'green')
  assert.equal(view('fern/human','fern').tag2,'')
  assert.equal(view('rue/human','fern').bio,ai.bio)
- for(const bad of [{name:' '},{name:'x'.repeat(21)},{bio:'x'.repeat(81)},{tag:'x'.repeat(21)},{role:'demo'},{peer:'rue'},{target:'rue'}]){
+ const about='🌱\n'+'雨'.repeat(1998)
+ act('fern/human','editProfile',{...ai,bio:about})
+ assert.equal(view('rue/human','fern').bio,about)
+ assert.throws(()=>act('fern/human','editProfile',{...human,bio:'x'.repeat(81)}))
+ for(const bad of [{name:' '},{name:'x'.repeat(21)},{bio:about+'x'},{tag:'x'.repeat(21)},{role:'demo'},{peer:'rue'},{target:'rue'}]){
   assert.throws(()=>act('fern/human','editProfile',{...ai,...bad}))
  }
  assert.throws(()=>act('fern/ai','editProfile',ai))

@@ -4,6 +4,21 @@ const placeholder = Color(0xffc9c9c9);
 
 const _cardFallback = ['CardSong', 'NotoSC'];
 
+// The printed card keeps its own typography in either interface language.
+String _cardShowcase(String? mode) => _showcaseLabel(mode, (en, _) => en);
+
+String cardBio(String bio) {
+  final text = bio.trim().replaceAll(RegExp(r'\s+'), ' ');
+  var remaining = 48;
+  final preview = StringBuffer();
+  for (final glyph in text.characters) {
+    remaining -= glyph.runes.first <= 255 ? 1 : 2;
+    if (remaining < 0) return '${preview.toString().trimRight()}…';
+    preview.write(glyph);
+  }
+  return text;
+}
+
 class _CardTag extends StatelessWidget {
   final String text;
   final bool upper;
@@ -77,7 +92,7 @@ class VisitingCard extends StatelessWidget {
   static const height = width / ratio;
   final Obj person;
   final double distance;
-  final String introduction;
+  static const introduction = 'Introduction';
   final String? showcaseLabel;
   final Widget? photoPrompt;
   final Widget Function(int index) slot;
@@ -85,7 +100,6 @@ class VisitingCard extends StatelessWidget {
   const VisitingCard(
     this.person,
     this.distance, {
-    required this.introduction,
     required this.showcaseLabel,
     this.photoPrompt,
     required this.slot,
@@ -213,7 +227,7 @@ class VisitingCard extends StatelessWidget {
                 top: 87,
                 width: 118,
                 child: Text(
-                  person['bio'],
+                  cardBio(person['bio']),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -322,15 +336,37 @@ extension PlazaView on _HomeState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    tr('Plaza', '广场'),
-                    style: TextStyle(
-                      fontFamily: 'DM',
-                      color: ink,
-                      fontSize: 34,
-                      fontWeight: FontWeight.bold,
-                      height: 1.3,
-                      letterSpacing: -1,
+                  Press(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => go(plazaOrigin),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Semantics(
+                            button: true,
+                            label: plazaOrigin == 'inbox'
+                                ? tr('Back to chats', '返回消息')
+                                : tr('Back to Moments', '返回好友圈'),
+                            child: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Text(
+                            tr('Plaza', '广场'),
+                            style: const TextStyle(
+                              fontFamily: 'DM',
+                              color: ink,
+                              fontSize: 34,
+                              fontWeight: FontWeight.bold,
+                              height: 1.3,
+                              letterSpacing: -1,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   if (needsCard && compact)
@@ -431,19 +467,14 @@ extension PlazaView on _HomeState {
                                     },
                                     child: VisitingCard(
                                       blank
-                                          ? {
-                                              ...p,
-                                              'name': tr('Your AI', '你的小机'),
-                                            }
-                                          : p,
+                                          ? {...p, 'name': 'Your AI'}
+                                          : p['cardText'] == null
+                                          ? p
+                                          : {...p, ...p['cardText'] as Obj},
                                       a,
-                                      introduction: tr("Introduction", "自介"),
                                       showcaseLabel: p['showcaseMode'] == null
                                           ? null
-                                          : _showcaseLabel(
-                                              p['showcaseMode'],
-                                              tr,
-                                            ),
+                                          : _cardShowcase(p['showcaseMode']),
                                       slot: (n) =>
                                           showcaseSlot(p, n, active: a < .01),
                                     ),
