@@ -1,7 +1,14 @@
 part of 'main.dart';
 
 class _SourceCard extends StatelessWidget {
-  const _SourceCard(this.a, this.zh, {this.open, this.cover = false});
+  const _SourceCard(
+    this.a,
+    this.zh, {
+    this.open,
+    this.cover = false,
+    this.section,
+  });
+  final String? section;
   final Obj a;
   final bool zh, cover;
   final VoidCallback? open;
@@ -19,7 +26,7 @@ class _SourceCard extends StatelessWidget {
         onTap: open ?? () => _openOriginal(a),
         child: Column(
           children: [
-            if (cover) _StoryArt(a, height: 104),
+            if (cover) _StoryArt(a, height: 104, section: section),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
               child: Row(
@@ -64,7 +71,7 @@ class _SharedJournal extends StatelessWidget {
   const _SharedJournal(this.note, this.zh, this.open);
   final Obj note;
   final bool zh;
-  final ValueChanged<String> open;
+  final void Function(String, BuildContext) open;
   @override
   Widget build(BuildContext context) {
     final Obj? a = note['article'];
@@ -96,7 +103,10 @@ class _SharedJournal extends StatelessWidget {
           ),
           if (a != null) ...[
             const SizedBox(height: 12),
-            _SourceCard(a, zh, open: () => open(a['id'])),
+            Builder(
+              builder: (ctx) =>
+                  _SourceCard(a, zh, open: () => open(a['id'], ctx)),
+            ),
           ],
         ],
       ),
@@ -150,22 +160,38 @@ class _Shelf extends StatefulWidget {
 class _ShelfState extends State<_Shelf> {
   _Library get lib => widget.lib;
   String tr(String en, String cn) => lib.tr(en, cn);
-  Future<void> edit([Obj? entry]) async {
-    await _windowPush(context, _JournalEditor(lib, entry: entry));
+  Future<void> edit(BuildContext source, [Obj? entry]) async {
+    await _windowPush(
+      context,
+      _JournalEditor(lib, entry: entry),
+      from: _origin(source),
+    );
     if (mounted) setState(() {});
   }
 
-  Future<void> choose(Obj row) async {
+  bool opening = false;
+  Future<void> choose(Obj row, BuildContext source) async {
     if (widget.picking) {
       Navigator.pop(context, lib.article(row['articleId']));
       return;
     }
+    if (opening) return;
+    opening = true;
+    final from = _origin(source);
     try {
       final a = await lib.call('world_read', {'articleId': row['articleId']});
-      if (mounted) await _windowPush(context, _Reading(lib, a));
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        await _windowPush(
+          context,
+          _Reading(lib, a, section: 'history'),
+          from: from,
+        );
+      }
       if (mounted) setState(() {});
     } catch (_) {
       if (mounted) _windowAlert(context, tr('Try again.', '请重试。'));
+    } finally {
+      opening = false;
     }
   }
 
@@ -250,71 +276,82 @@ class _ShelfState extends State<_Shelf> {
                           _StoryTile(
                             lib,
                             lib.article(row['articleId']),
-                            () => choose(row),
+                            (ctx) => choose(row, ctx),
                             detail: _wDate(row['openedAt'], lib.zh),
                           )
                         else
-                          InkWell(
-                            onTap: () => edit(row),
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 21),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
+                          Builder(
+                            builder: (ctx) => _WindowPress(
+                              scale: .98,
+                              child: InkWell(
+                                onTap: () => edit(ctx, row),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 21),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        _wDate(row['createdAt'], lib.zh),
-                                        style: _type,
-                                      ),
-                                      _visibilityLabel(lib, row['shared']),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    row['title'],
-                                    style: _book(lib.zh, 30),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 7),
-                                  Text(
-                                    row['body'],
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(height: 1.55),
-                                  ),
-                                  if (row['articleId'] != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 12),
-                                      child: Row(
+                                      Row(
                                         children: [
-                                          const Icon(
-                                            Icons.link_rounded,
-                                            size: 16,
-                                            color: _faint,
+                                          Text(
+                                            _wDate(row['createdAt'], lib.zh),
+                                            style: _type,
                                           ),
-                                          const SizedBox(width: 6),
-                                          Expanded(
-                                            child: Text(
-                                              lib.text(
-                                                lib.article(row['articleId']),
-                                                'title',
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: _faint,
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                          ),
+                                          _visibilityLabel(lib, row['shared']),
                                         ],
                                       ),
-                                    ),
-                                  const SizedBox(height: 22),
-                                  const Divider(height: 1, color: _rule),
-                                ],
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        row['title'],
+                                        style: _book(lib.zh, 30),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 7),
+                                      Text(
+                                        row['body'],
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(height: 1.55),
+                                      ),
+                                      if (row['articleId'] != null)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 12,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.link_rounded,
+                                                size: 16,
+                                                color: _faint,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  lib.text(
+                                                    lib.article(
+                                                      row['articleId'],
+                                                    ),
+                                                    'title',
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: _faint,
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      const SizedBox(height: 22),
+                                      const Divider(height: 1, color: _rule),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -324,16 +361,24 @@ class _ShelfState extends State<_Shelf> {
         ],
       ),
       end: notes
-          ? IconButton(
-              tooltip: tr('New note', '写随笔'),
-              icon: const Icon(Icons.edit_square, size: 21),
-              onPressed: edit,
+          ? Builder(
+              builder: (ctx) => IconButton(
+                tooltip: tr('New note', '写随笔'),
+                icon: const Icon(Icons.edit_square, size: 21),
+                onPressed: () => edit(ctx),
+              ),
             )
           : null,
       bottom: notes
           ? Padding(
               padding: const EdgeInsets.only(bottom: 22, top: 7),
-              child: _Pill(tr('New note', '写随笔'), Icons.add_rounded, edit),
+              child: Builder(
+                builder: (ctx) => _Pill(
+                  tr('New note', '写随笔'),
+                  Icons.add_rounded,
+                  () => edit(ctx),
+                ),
+              ),
             )
           : null,
     );
@@ -341,7 +386,8 @@ class _ShelfState extends State<_Shelf> {
 }
 
 class _JournalEditor extends StatefulWidget {
-  const _JournalEditor(this.lib, {this.entry, this.source});
+  const _JournalEditor(this.lib, {this.entry, this.source, this.section});
+  final String? section;
   final _Library lib;
   final Obj? entry, source;
   @override
@@ -614,7 +660,7 @@ class _JournalEditorState extends State<_JournalEditor> {
                   ),
                 ],
               ),
-              _SourceCard(a, lib.zh, cover: true),
+              _SourceCard(a, lib.zh, cover: true, section: widget.section),
             ],
             const SizedBox(height: 20),
             const Divider(height: 1, color: _rule),

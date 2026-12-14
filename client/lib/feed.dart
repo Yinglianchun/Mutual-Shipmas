@@ -291,16 +291,7 @@ extension Timeline on _HomeState {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Press(
-                                  child: IconButton(
-                                    tooltip: tr('World Window', '世界之窗'),
-                                    onPressed: openWindow,
-                                    icon: const Icon(
-                                      Icons.public_rounded,
-                                      size: 22,
-                                    ),
-                                  ),
-                                ),
+                                windowButton(),
                                 IconButton(
                                   tooltip: tr('Saved', '收藏'),
                                   onPressed: () => go('saved'),

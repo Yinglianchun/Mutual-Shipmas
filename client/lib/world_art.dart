@@ -1,19 +1,30 @@
 part of 'main.dart';
 
 class _StoryArt extends StatelessWidget {
-  const _StoryArt(this.a, {required this.height});
+  const _StoryArt(this.a, {required this.height, this.section});
+  final String? section;
   final Obj a;
   final double height;
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(height < 100 ? 11 : 17),
-    child: RepaintBoundary(
-      child: CustomPaint(
-        size: Size(double.infinity, height),
-        painter: _Print(a['id'], a['topic']),
+  Widget build(BuildContext context) {
+    final art = ClipRRect(
+      borderRadius: BorderRadius.circular(height < 100 ? 11 : 17),
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size(double.infinity, height),
+          painter: _Print(a['id'], a['topic']),
+        ),
       ),
-    ),
-  );
+    );
+    if (section == null || MediaQuery.disableAnimationsOf(context)) return art;
+    return Hero(
+      tag: (section, a['id']),
+      curve: const Cubic(.23, .78, .21, 1),
+      reverseCurve: const Cubic(.49, .01, .76, .55),
+      createRectTween: (begin, end) => RectTween(begin: begin, end: end),
+      child: art,
+    );
+  }
 }
 
 // Small procedural bookplates. They are illustrations, never copies of the linked photographs.
@@ -136,17 +147,21 @@ class _Print extends CustomPainter {
         c.drawPath(path, pen..color = color.withValues(alpha: .65));
       }
     }
-    final noise = Paint();
+    // Draw the grain in batches. A cover changes size every frame during a flight.
+    final grain = List.generate(8, (_) => <Offset>[]);
     for (int i = 0; i < (w * h * .028).ceil(); i++) {
-      final bright = random.nextDouble();
-      noise.color = color.withValues(
-        alpha: bright * (topic == 'space' ? .7 : .19),
-      );
-      c.drawCircle(
-        Offset(random.nextDouble() * w, random.nextDouble() * h),
-        random.nextDouble() * (dark ? .61 : .43),
-        noise,
-      );
+      final brightness = (random.nextDouble() * 4).floor();
+      final point = Offset(random.nextDouble() * w, random.nextDouble() * h);
+      grain[brightness * 2 + (random.nextDouble() > .5 ? 1 : 0)].add(point);
+    }
+    final noise = Paint()..strokeCap = StrokeCap.round;
+    for (final (index, points) in grain.indexed) {
+      noise
+        ..strokeWidth = (index.isEven ? .3 : .9) * (dark ? 1 : .7)
+        ..color = color.withValues(
+          alpha: ((index ~/ 2) + .5) * .25 * (topic == 'space' ? .7 : .19),
+        );
+      c.drawPoints(PointMode.points, points, noise);
     }
   }
 }

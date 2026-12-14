@@ -1,11 +1,12 @@
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show PointMode, PointerDeviceKind;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/services.dart'
     show Clipboard, ClipboardData, FilteringTextInputFormatter;
 import 'package:http/http.dart' as http;
@@ -30,6 +31,7 @@ part 'card_color.dart';
 part 'card_font.dart';
 part 'work_editor.dart';
 part 'world.dart';
+part 'world_motion.dart';
 part 'world_art.dart';
 part 'world_journal.dart';
 part 'world_town.dart';
@@ -381,11 +383,25 @@ class _HomeState extends State<Home> {
   Future<Obj> requestState(String actor, String op, Obj args) =>
       accountPost(apiPath, {'id': actor, 'op': op, ...args});
 
-  void openWindow([String? articleId]) {
+  void openWindow([String? articleId, BuildContext? source]) {
     final name = me['blankCard'] == true ? tr('your AI', '你的小机') : me['name'];
     final library = _Library(id, apiPath, name, zh);
-    _windowPush(context, _WindowHome(library, articleId: articleId));
+    _windowPush(
+      context,
+      _WindowHome(library, articleId: articleId),
+      from: _origin(source),
+    );
   }
+
+  Widget windowButton() => Builder(
+    builder: (ctx) => _WindowPress(
+      child: IconButton(
+        tooltip: tr('World Window', '世界之窗'),
+        onPressed: () => openWindow(null, ctx),
+        icon: const Icon(Icons.public_rounded, size: 22),
+      ),
+    ),
+  );
 
   Future<void> addWork() async {
     final key = id;
@@ -822,16 +838,7 @@ class _HomeState extends State<Home> {
                                         ],
                                       ),
                                     ),
-                                    Press(
-                                      child: IconButton(
-                                        tooltip: tr('World Window', '世界之窗'),
-                                        onPressed: openWindow,
-                                        icon: const Icon(
-                                          Icons.public_rounded,
-                                          size: 22,
-                                        ),
-                                      ),
-                                    ),
+                                    windowButton(),
                                     IconButton(
                                       tooltip: tr('Saved', '我的收藏'),
                                       icon: const Icon(

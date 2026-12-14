@@ -74,22 +74,6 @@ class _Library {
   }
 }
 
-Future<T?> _windowPush<T>(BuildContext context, Widget page) =>
-    Navigator.of(context).push<T>(
-      PageRouteBuilder<T>(
-        transitionDuration: motion(context, 315),
-        reverseTransitionDuration: motion(context, 245),
-        pageBuilder: (_, _, _) => page,
-        transitionsBuilder: (_, animation, _, child) => SlideTransition(
-          position: Tween(
-            begin: const Offset(1, 0),
-            end: Offset.zero,
-          ).chain(CurveTween(curve: glide)).animate(animation),
-          child: child,
-        ),
-      ),
-    );
-
 void _windowAlert(BuildContext context, String message) {
   final bar = ScaffoldMessenger.of(context);
   final side = math.max(15.0, (MediaQuery.sizeOf(context).width - 410) / 2);
@@ -191,7 +175,7 @@ class _Pill extends StatelessWidget {
   final VoidCallback? tap;
   final bool light;
   @override
-  Widget build(BuildContext context) => Press(
+  Widget build(BuildContext context) => _WindowPress(
     child: FilledButton.icon(
       onPressed: tap,
       style: FilledButton.styleFrom(
@@ -225,9 +209,15 @@ class _WindowHomeState extends State<_WindowHome>
     with SingleTickerProviderStateMixin {
   _Library get lib => widget.lib;
   String tr(String en, String cn) => lib.tr(en, cn);
-  late final tabs = TabController(length: 3, vsync: this);
+  late final tabs = TabController(
+    length: 3,
+    vsync: this,
+    animationDuration: const Duration(milliseconds: 260),
+  );
   String? filter;
   final search = TextEditingController();
+  // Keep the tapped edition in place until the reader changes interests or reopens the window.
+  late List<Obj> edition;
   Obj? linkedArticle;
   bool failed = false, reading = false;
   @override
@@ -247,6 +237,15 @@ class _WindowHomeState extends State<_WindowHome>
     try {
       if (widget.articleId == null) {
         await lib.call('world');
+        if (!mounted) return;
+        edition = lib.articles;
+        // Warm the two small illustrations without loading the 3D scene.
+        const SvgAssetLoader(
+          'assets/candy-town.svg',
+        ).loadBytes(context).ignore();
+        const SvgAssetLoader(
+          'assets/reading-capsule.svg',
+        ).loadBytes(context).ignore();
       } else {
         linkedArticle = await lib.call('world_read', {
           'articleId': widget.articleId,
@@ -259,12 +258,27 @@ class _WindowHomeState extends State<_WindowHome>
     }
   }
 
-  Future<void> read(String id) async {
+  Future<void> read(String id, String section, BuildContext source) async {
     if (reading) return;
     reading = true;
+    final from = _origin(source);
     try {
       final article = await lib.call('world_read', {'articleId': id});
-      if (mounted) await _windowPush(context, _Reading(lib, article));
+      if (mounted &&
+          source.mounted &&
+          section ==
+              (tabs.index == 0
+                  ? 'for-you'
+                  : tabs.index == 1
+                  ? 'explore'
+                  : '') &&
+          ModalRoute.isCurrentOf(context) == true) {
+        await _windowPush(
+          context,
+          _Reading(lib, article, section: section),
+          from: from,
+        );
+      }
     } catch (_) {
       if (mounted)
         _windowAlert(
@@ -277,8 +291,12 @@ class _WindowHomeState extends State<_WindowHome>
     }
   }
 
-  Future<void> showShelf(bool notes) async {
-    await _windowPush(context, _Shelf(lib, notes: notes));
+  Future<void> showShelf(bool notes, BuildContext source) async {
+    await _windowPush(
+      context,
+      _Shelf(lib, notes: notes),
+      from: _origin(source),
+    );
     if (mounted) setState(() {});
   }
 
@@ -348,7 +366,7 @@ class _WindowHomeState extends State<_WindowHome>
     try {
       await lib.call('world_interests', {'topics': picked.toList()});
       if (mounted) {
-        setState(() {});
+        setState(() => edition = lib.articles);
         tabs.animateTo(0);
       }
     } catch (_) {
@@ -359,7 +377,8 @@ class _WindowHomeState extends State<_WindowHome>
 
   Widget readingList(bool explore) {
     final query = search.text.trim().toLowerCase();
-    final records = lib.articles
+    final section = explore ? 'explore' : 'for-you';
+    final records = edition
         .where(
           (a) =>
               !explore ||
@@ -428,29 +447,31 @@ class _WindowHomeState extends State<_WindowHome>
         for (final (i, a) in records.indexed)
           if (i == 0 && !explore)
             inset(
-              Press(
-                scale: .98,
-                child: InkWell(
-                  onTap: () => read(a['id']),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _StoryArt(a, height: 158),
-                      const SizedBox(height: 16),
-                      Text(
-                        '${lib.topic(a['topic']).toUpperCase()}  /  ${a['source']}',
-                        style: _type,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(lib.text(a, 'title'), style: _book(lib.zh, 38)),
-                      const SizedBox(height: 9),
-                      Text(
-                        lib.text(a, 'summary'),
-                        style: const TextStyle(height: 1.45, fontSize: 15),
-                      ),
-                      const SizedBox(height: 20),
-                      const Divider(height: 1, color: _rule),
-                    ],
+              Builder(
+                builder: (ctx) => _WindowPress(
+                  scale: .977,
+                  child: InkWell(
+                    onTap: () => read(a['id'], section, ctx),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _StoryArt(a, height: 158, section: section),
+                        const SizedBox(height: 16),
+                        Text(
+                          '${lib.topic(a['topic']).toUpperCase()}  /  ${a['source']}',
+                          style: _type,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(lib.text(a, 'title'), style: _book(lib.zh, 38)),
+                        const SizedBox(height: 9),
+                        Text(
+                          lib.text(a, 'summary'),
+                          style: const TextStyle(height: 1.45, fontSize: 15),
+                        ),
+                        const SizedBox(height: 20),
+                        const Divider(height: 1, color: _rule),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -460,7 +481,8 @@ class _WindowHomeState extends State<_WindowHome>
               _StoryTile(
                 lib,
                 a,
-                () => read(a['id']),
+                (ctx) => read(a['id'], section, ctx),
+                section: section,
                 seen: seen.contains(a['id']),
               ),
             ),
@@ -500,20 +522,20 @@ class _WindowHomeState extends State<_WindowHome>
             indicatorColor: ink,
             indicatorSize: TabBarIndicatorSize.label,
             tabs: [
-              Tab(text: tr('For you', '推荐')),
-              Tab(text: tr('Explore', '探索')),
+              Tab(child: _WindowPress(child: Text(tr('For you', '推荐')))),
+              Tab(child: _WindowPress(child: Text(tr('Explore', '探索')))),
               Tab(
                 child: Badge(
                   isLabelVisible: lib.hasGift,
                   backgroundColor: ink,
                   offset: const Offset(13, -2),
-                  child: Text(tr('Random', '随机')),
+                  child: _WindowPress(child: Text(tr('Random', '随机'))),
                 ),
               ),
             ],
           ),
           Expanded(
-            child: TabBarView(
+            child: _WindowPanes(
               controller: tabs,
               children: [
                 readingList(false),
@@ -549,15 +571,17 @@ class _WindowHomeState extends State<_WindowHome>
                   height: 16,
                   child: VerticalDivider(width: 18, color: grey),
                 ),
-              Press(
-                child: TextButton.icon(
-                  onPressed: () => showShelf(notes),
-                  icon: Icon(
-                    notes ? Icons.menu_book_rounded : Icons.history_rounded,
-                    size: 19,
-                  ),
-                  label: Text(
-                    notes ? tr('Journal', '随笔') : tr('History', '阅读记录'),
+              Builder(
+                builder: (ctx) => _WindowPress(
+                  child: TextButton.icon(
+                    onPressed: () => showShelf(notes, ctx),
+                    icon: Icon(
+                      notes ? Icons.menu_book_rounded : Icons.history_rounded,
+                      size: 19,
+                    ),
+                    label: Text(
+                      notes ? tr('Journal', '随笔') : tr('History', '阅读记录'),
+                    ),
                   ),
                 ),
               ),
@@ -710,46 +734,52 @@ class _TopicStripState extends State<_TopicStrip> {
   }
 }
 
-Widget _topicChip(String label, bool active, VoidCallback press) => FilterChip(
-  label: Text(label),
-  onSelected: (_) => press(),
-  selected: active,
-  materialTapTargetSize: MaterialTapTargetSize.padded,
-  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-  showCheckmark: false,
-  shape: const StadiumBorder(),
-  side: BorderSide(color: active ? ink : _rule),
-  backgroundColor: Colors.white,
-  selectedColor: ink,
-  labelStyle: TextStyle(
-    color: active ? Colors.white : ink,
-    fontSize: 14,
-    fontWeight: FontWeight.w500,
-    fontFamily: 'DM',
-    fontFamilyFallback: const ['NotoSC'],
-  ),
-);
+Widget _topicChip(String label, bool active, VoidCallback press) =>
+    _WindowPress(
+      scale: .95,
+      child: FilterChip(
+        label: Text(label),
+        onSelected: (_) => press(),
+        selected: active,
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+        showCheckmark: false,
+        shape: const StadiumBorder(),
+        side: BorderSide(color: active ? ink : _rule),
+        backgroundColor: Colors.white,
+        selectedColor: ink,
+        labelStyle: TextStyle(
+          color: active ? Colors.white : ink,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          fontFamily: 'DM',
+          fontFamilyFallback: const ['NotoSC'],
+        ),
+      ),
+    );
 
 class _StoryTile extends StatelessWidget {
   const _StoryTile(
     this.lib,
     this.a,
     this.open, {
+    this.section = 'history',
     this.seen = false,
     this.detail,
   });
   final _Library lib;
   final Obj a;
-  final VoidCallback open;
+  final ValueChanged<BuildContext> open;
+  final String section;
   final bool seen;
   final String? detail;
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Press(
-        scale: .98,
+      _WindowPress(
+        scale: .973,
         child: InkWell(
-          onTap: open,
+          onTap: () => open(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 17),
             child: Row(
@@ -786,7 +816,10 @@ class _StoryTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 14),
-                SizedBox(width: 86, child: _StoryArt(a, height: 85)),
+                SizedBox(
+                  width: 86,
+                  child: _StoryArt(a, height: 85, section: section),
+                ),
               ],
             ),
           ),
@@ -798,7 +831,8 @@ class _StoryTile extends StatelessWidget {
 }
 
 class _Reading extends StatelessWidget {
-  const _Reading(this.lib, this.a);
+  const _Reading(this.lib, this.a, {this.section = 'reader'});
+  final String section;
   final _Library lib;
   final Obj a;
   @override
@@ -810,7 +844,7 @@ class _Reading extends StatelessWidget {
       ListView(
         padding: const EdgeInsets.fromLTRB(22, 7, 22, 29),
         children: [
-          _StoryArt(a, height: 184),
+          _StoryArt(a, height: 184, section: section),
           const SizedBox(height: 22),
           Text(a['source'], style: _type),
           const SizedBox(height: 10),
@@ -844,10 +878,16 @@ class _Reading extends StatelessWidget {
                 icon: const Icon(Icons.north_east_rounded, size: 17),
               ),
               Flexible(
-                child: _Pill(
-                  tr('Write a note', '写随笔'),
-                  Icons.edit_outlined,
-                  () => _windowPush(context, _JournalEditor(lib, source: a)),
+                child: Builder(
+                  builder: (ctx) => _Pill(
+                    tr('Write a note', '写随笔'),
+                    Icons.edit_outlined,
+                    () => _windowPush(
+                      context,
+                      _JournalEditor(lib, source: a, section: section),
+                      from: _origin(ctx),
+                    ),
+                  ),
                 ),
               ),
             ],
