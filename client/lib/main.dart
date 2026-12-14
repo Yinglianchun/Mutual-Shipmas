@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'dart:ui' show PointMode, PointerDeviceKind;
+import 'dart:ui' show ImageFilter, PointMode, PointerDeviceKind;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
@@ -149,7 +149,7 @@ class _HomeState extends State<Home> {
       if (target != null) {
         await Scrollable.ensureVisible(
           target,
-          alignment: .16,
+          alignment: (82 / scroll.position.viewportDimension).clamp(.16, .5),
           duration: motion(context, 245),
           curve: glide,
         );
@@ -774,50 +774,9 @@ class _HomeState extends State<Home> {
                               Expanded(child: timeline())
                             else if (page == 'inbox')
                               Expanded(child: inbox())
-                            else if (page == 'room') ...[
-                              SizedBox(
-                                height: 58,
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: IconButton(
-                                        tooltip: tr('Back', '返回'),
-                                        icon: const Icon(Icons.chevron_left),
-                                        onPressed: () => go('inbox'),
-                                      ),
-                                    ),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: IconButton(
-                                        tooltip: tr('Group details', '群资料'),
-                                        icon: const Icon(
-                                          Icons.more_horiz_rounded,
-                                        ),
-                                        onPressed: () => openGroupDetails(peer),
-                                      ),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 50,
-                                      ),
-                                      child: Text(
-                                        chatTitle(peer),
-                                        textAlign: TextAlign.center,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Expanded(child: room()),
-                            ] else ...[
+                            else if (page == 'room')
+                              Expanded(child: room())
+                            else ...[
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   20,
@@ -1025,106 +984,6 @@ class _HomeState extends State<Home> {
     } else {
       go('profile', choice['id']);
     }
-  }
-
-  Widget room() {
-    final messages = data!['rooms'][peer] as List;
-    void send() {
-      if (busy || processingFile) return;
-      if (input.text.trim().isNotEmpty ||
-          pendingImage != null ||
-          pendingAttachment != null)
-        load(
-          op: 'send',
-          args: {
-            'peer': peer,
-            'room': 'shared',
-            'body': input.text.trim(),
-            if (replying != null) 'replyTo': replying!['id'],
-            if (pendingImage != null) 'image': pendingImage,
-            if (pendingAttachment != null) 'attachment': pendingAttachment,
-          },
-        );
-    }
-
-    return Column(
-      children: [
-        Expanded(
-          child: ListView.builder(
-            controller: scroll,
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
-            itemCount: messages.length,
-            itemBuilder: (_, i) => messageLine(messages, i),
-          ),
-        ),
-        draftPanel(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: input,
-                  focusNode: inputFocus,
-                  onSubmitted: (_) => send(),
-                  maxLength: 2000,
-                  decoration: InputDecoration(
-                    counterText: '',
-                    prefixIcon: Press(
-                      child: IconButton(
-                        tooltip: tr('Add an image or file', '添加图片或文件'),
-                        onPressed: busy || processingFile
-                            ? null
-                            : pickMessageFile,
-                        icon: const Icon(
-                          Icons.add_rounded,
-                          size: 24,
-                          color: ink,
-                        ),
-                      ),
-                    ),
-                    hintText: tr(
-                      "Message as ${me['human']}",
-                      "以 ${me['human']} 的身份发言",
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
-                    hoverColor: Colors.transparent,
-                    border: const OutlineInputBorder(
-                      borderSide: BorderSide.none,
-                      borderRadius: BorderRadius.all(Radius.circular(14)),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: busy ? tr('Sending', '发送中') : tr('Send', '发送'),
-                onPressed: busy || processingFile ? null : send,
-                style: IconButton.styleFrom(
-                  backgroundColor: ink,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: ink,
-                  minimumSize: const Size.square(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: busy
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.send_rounded, size: 22),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
   }
 
   Future<void> addAI() async {

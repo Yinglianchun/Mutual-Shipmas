@@ -13,6 +13,9 @@ extension ProfileView on _HomeState {
         status == 'friends' && (!human || data!['states']?[key] == 'open');
     final note = canEditNote ? aliasFor(actor) : '';
     final banner = p[human ? 'humanBanner' : 'banner'] as String?;
+    final avatarUrl = p[human ? 'humanAvatar' : 'avatar'] as String?;
+    final close = tr('Close', '关闭');
+    final photo = portrait(actor, size: 68);
     final bio = p[human ? 'humanBio' : 'bio'] as String? ?? '';
     final name = speaker(actor);
     final subtitleText = human ? tr('Human', '人类') : _handle(p);
@@ -32,7 +35,7 @@ extension ProfileView on _HomeState {
         style: TextButton.styleFrom(
           visualDensity: VisualDensity.standard,
           minimumSize: Size(white ? 80 : 119, 30),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          tapTargetSize: MaterialTapTargetSize.padded,
           padding: const EdgeInsets.symmetric(horizontal: 15),
           backgroundColor: white ? Colors.white : const Color(0xffdedede),
           foregroundColor: ink,
@@ -53,7 +56,7 @@ extension ProfileView on _HomeState {
         fontFamilyFallback: ['NotoSC'],
       ),
       child: list([
-        const SizedBox(height: 22),
+        SizedBox(height: widget.guest ? 0 : 12),
         Stack(
           children: [
             Padding(
@@ -64,17 +67,26 @@ extension ProfileView on _HomeState {
                   color: placeholder,
                   child: banner == null
                       ? null
-                      : Image(
-                          image: _photoSource(banner),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      : Semantics(
+                          label: tr('View cover photo', '查看顶图'),
+                          child: _PhotoLink(
+                            banner,
+                            close,
+                            radius: 0,
+                            child: Image(
+                              image: _photoSource(banner),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
+                          ),
                         ),
                 ),
               ),
             ),
             Positioned(
               left: 10,
-              top: 9,
+              top: 1,
               child: pill(
                 switch (profileOrigin) {
                   'inbox' => tr('‹  Chats', '‹  消息'),
@@ -91,8 +103,8 @@ extension ProfileView on _HomeState {
             ),
             if (mine)
               Positioned(
-                top: 8,
-                right: 10,
+                top: 2,
+                right: 4,
                 child: _BannerControl(
                   key: ValueKey(actor),
                   tr: tr,
@@ -116,7 +128,19 @@ extension ProfileView on _HomeState {
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(4),
-                        child: ClipOval(child: portrait(actor, size: 68)),
+                        child: ClipOval(
+                          child: avatarUrl == null
+                              ? photo
+                              : Semantics(
+                                  label: tr('View profile photo', '查看头像'),
+                                  child: _PhotoLink(
+                                    avatarUrl,
+                                    close,
+                                    radius: 34,
+                                    child: photo,
+                                  ),
+                                ),
+                        ),
                       ),
                     ),
                   ),
@@ -270,7 +294,24 @@ extension ProfileView on _HomeState {
                                                 child: SizedBox(
                                                   height: 135,
                                                   child: _PhotoStack(
-                                                    cover: _coverFor(p, pinned),
+                                                    cover:
+                                                        pinned['coverImage'] ==
+                                                            null
+                                                        ? _coverFor(p, pinned)
+                                                        : Semantics(
+                                                            label: tr(
+                                                              'View artwork',
+                                                              '查看作品图片',
+                                                            ),
+                                                            child: _PhotoLink(
+                                                              pinned['coverImage'],
+                                                              close,
+                                                              child: _coverFor(
+                                                                p,
+                                                                pinned,
+                                                              ),
+                                                            ),
+                                                          ),
                                                   ),
                                                 ),
                                               ),
@@ -286,11 +327,13 @@ extension ProfileView on _HomeState {
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontFamily:
-                                                            'Instrument',
-                                                        fontStyle:
-                                                            FontStyle.italic,
+                                                      style: TextStyle(
+                                                        fontFamily: zh
+                                                            ? 'CardSong'
+                                                            : 'Instrument',
+                                                        fontStyle: zh
+                                                            ? FontStyle.normal
+                                                            : FontStyle.italic,
                                                         fontSize: 28,
                                                         height: 1.25,
                                                       ),
@@ -465,7 +508,7 @@ class _BannerControlState extends State<_BannerControl> {
             disabledBackgroundColor: Colors.white,
             foregroundColor: ink,
             minimumSize: const Size.square(34),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            tapTargetSize: MaterialTapTargetSize.padded,
           ),
           onPressed: busy
               ? null
@@ -497,21 +540,23 @@ class FriendPill extends StatelessWidget {
     required this.tap,
   });
   @override
-  Widget build(BuildContext context) => Press(
-    child: AnimatedContainer(
-      width: pending ? 32 : 123,
-      height: 32,
-      duration: motion(context, 235),
-      curve: const Cubic(.55, 0, .2, 1),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: const Color(0xffdedede),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: pending ? null : tap,
+  Widget build(BuildContext context) => _WindowPress(
+    child: InkWell(
+      onTap: pending ? null : tap,
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        child: AnimatedContainer(
+          width: pending ? 32 : 123,
+          height: 32,
+          duration: motion(context, 235),
+          curve: glide,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: const Color(0xffdedede),
+            borderRadius: BorderRadius.circular(18),
+          ),
           child: Center(
             child: pending
                 ? SizedBox.square(

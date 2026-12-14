@@ -1,6 +1,89 @@
 part of 'main.dart';
 
 extension Conversation on _HomeState {
+  Widget room() {
+    final messages = data!['rooms'][peer] as List;
+    // The list paints into the space behind the draft and input. Its hit
+    // region stops above them, even while a reply is expanding.
+    const overlap = 60.0;
+    return ClipRect(
+      child: Column(
+        children: [
+          Expanded(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  bottom: -overlap,
+                  child: ListView.builder(
+                    controller: scroll,
+                    physics: const _RoomPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      18,
+                      60,
+                      18,
+                      overlap + 24,
+                    ),
+                    itemCount: messages.length,
+                    itemBuilder: (_, i) => messageLine(messages, i),
+                  ),
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  child: _FrostEdge(top: true),
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: -overlap,
+                  child: _FrostEdge(top: false),
+                ),
+                SizedBox(
+                  height: 58,
+                  child: Row(
+                    children: [
+                      _RoomControl(
+                        label: tr('Back', '返回'),
+                        onTap: () => go('inbox'),
+                        child: const Icon(Icons.chevron_left_rounded, size: 29),
+                      ),
+                      Expanded(
+                        child: _RoomControl(
+                          label: chatTitle(peer),
+                          onTap: () => openGroupDetails(peer),
+                          child: Text(
+                            chatTitle(peer),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: ink,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                      _RoomControl(
+                        label: tr('Group details', '群资料'),
+                        onTap: () => openGroupDetails(peer),
+                        child: const Icon(Icons.more_horiz_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          draftPanel(),
+          _composer(),
+        ],
+      ),
+    );
+  }
+
   String speaker(String actor) {
     final parts = actor.split('/');
     return person(parts.first)[parts.last == 'ai' ? 'name' : 'human'];
@@ -55,7 +138,7 @@ extension Conversation on _HomeState {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => openActor(actor),
-      child: child,
+      child: Press(child: child),
     ),
   );
 
@@ -85,22 +168,20 @@ extension Conversation on _HomeState {
       : !DateUtils.isSameDay(left, right) ||
             right.difference(left).inMinutes.abs() >= 5;
 
-  Widget _chatPhoto(String url) => MouseRegion(
-    cursor: SystemMouseCursors.zoomIn,
-    child: GestureDetector(
-      onTap: () => showPhoto(url),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(13),
-        child: Image(
-          image: _photoSource(url),
-          width: 212,
-          height: 155,
-          fit: BoxFit.cover,
-          semanticLabel: tr('View image', '查看图片'),
-          errorBuilder: (_, _, _) => const Padding(
-            padding: EdgeInsets.all(8),
-            child: Icon(Icons.broken_image_outlined, color: Colors.black45),
-          ),
+  Widget _chatPhoto(String url) => _PhotoLink(
+    url,
+    tr('Close', '关闭'),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(13),
+      child: Image(
+        image: _photoSource(url),
+        width: 212,
+        height: 155,
+        fit: BoxFit.cover,
+        semanticLabel: tr('View image', '查看图片'),
+        errorBuilder: (_, _, _) => const Padding(
+          padding: EdgeInsets.all(8),
+          child: Icon(Icons.broken_image_outlined, color: Colors.black45),
         ),
       ),
     ),
@@ -176,7 +257,10 @@ extension Conversation on _HomeState {
             borderRadius: BorderRadius.circular(6),
             onTap: () => revealMessage(quote['id']),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              padding: EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: draft ? 14 : 8,
+              ),
               child: Text.rich(
                 TextSpan(
                   children: [
@@ -273,8 +357,26 @@ extension Conversation on _HomeState {
               textDirection: mine ? TextDirection.rtl : TextDirection.ltr,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                first ? avatar(actor) : const SizedBox(width: 34),
-                const SizedBox(width: 10),
+                first
+                    ? Semantics(
+                        button: true,
+                        label:
+                            '${tr("View profile", "查看主页")} · ${speaker(actor)}',
+                        child: _profileLink(
+                          actor,
+                          SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Align(
+                              alignment: mine
+                                  ? Alignment.topRight
+                                  : Alignment.topLeft,
+                              child: portrait(actor),
+                            ),
+                          ),
+                        ),
+                      )
+                    : const SizedBox(width: 44),
                 Flexible(
                   child: Column(
                     crossAxisAlignment: mine
@@ -304,6 +406,7 @@ extension Conversation on _HomeState {
                           '左滑回复，右滑查看时间',
                         ),
                         child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
                           onTap: () => toggleMessage(mid),
                           onLongPress: () => toggleMessage(mid),
                           child: Stack(
@@ -517,4 +620,82 @@ class _SwipeMessageState extends State<_SwipeMessage>
       },
     ),
   );
+}
+
+// Pin a conversation already at its end when the keyboard or a draft
+// changes the viewport. Leave people reading older messages in place.
+class _RoomPhysics extends ScrollPhysics {
+  const _RoomPhysics({super.parent});
+  @override
+  _RoomPhysics applyTo(ScrollPhysics? ancestor) =>
+      _RoomPhysics(parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    if (!isScrolling &&
+        oldPosition.extentAfter < 1 &&
+        oldPosition.viewportDimension != newPosition.viewportDimension) {
+      return newPosition.maxScrollExtent;
+    }
+    return super.adjustPositionForNewDimensions(
+      oldPosition: oldPosition,
+      newPosition: newPosition,
+      isScrolling: isScrolling,
+      velocity: velocity,
+    );
+  }
+}
+
+class _FrostEdge extends StatelessWidget {
+  const _FrostEdge({required this.top});
+  final bool top;
+  @override
+  Widget build(BuildContext context) {
+    final edge = top ? Alignment.topCenter : Alignment.bottomCenter;
+    return IgnorePointer(
+      child: SizedBox(
+        height: 80,
+        child: Stack(
+          alignment: edge,
+          children: [
+            // Each narrower strip blurs the result of the wider one.
+            for (final (height, sigma) in const [
+              (80.0, .6),
+              (74.0, 1.25),
+              (67.0, 2.3),
+              (58.0, 5.2),
+            ])
+              ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                  child: SizedBox(width: double.infinity, height: height),
+                ),
+              ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: edge,
+                    end: -edge,
+                    colors: const [
+                      paper,
+                      Color(0xe0f5f5f5),
+                      Color(0x99f5f5f5),
+                      Color(0x00f5f5f5),
+                    ],
+                    stops: const [0, .48, .78, 1],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

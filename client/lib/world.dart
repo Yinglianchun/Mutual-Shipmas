@@ -205,15 +205,10 @@ class _WindowHome extends StatefulWidget {
   State<_WindowHome> createState() => _WindowHomeState();
 }
 
-class _WindowHomeState extends State<_WindowHome>
-    with SingleTickerProviderStateMixin {
+class _WindowHomeState extends State<_WindowHome> {
   _Library get lib => widget.lib;
   String tr(String en, String cn) => lib.tr(en, cn);
-  late final tabs = TabController(
-    length: 3,
-    vsync: this,
-    animationDuration: const Duration(milliseconds: 260),
-  );
+  final panes = GlobalKey<_WindowPanesState>();
   String? filter;
   final search = TextEditingController();
   // Keep the tapped edition in place until the reader changes interests or reopens the window.
@@ -228,7 +223,6 @@ class _WindowHomeState extends State<_WindowHome>
 
   @override
   void dispose() {
-    tabs.dispose();
     search.dispose();
     super.dispose();
   }
@@ -267,9 +261,9 @@ class _WindowHomeState extends State<_WindowHome>
       if (mounted &&
           source.mounted &&
           section ==
-              (tabs.index == 0
+              (panes.currentState?.index == 0
                   ? 'for-you'
-                  : tabs.index == 1
+                  : panes.currentState?.index == 1
                   ? 'explore'
                   : '') &&
           ModalRoute.isCurrentOf(context) == true) {
@@ -334,8 +328,6 @@ class _WindowHomeState extends State<_WindowHome>
                 ),
                 const SizedBox(height: 16),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 5,
                   children: [
                     for (final t in _topics.keys)
                       _topicChip(
@@ -367,7 +359,7 @@ class _WindowHomeState extends State<_WindowHome>
       await lib.call('world_interests', {'topics': picked.toList()});
       if (mounted) {
         setState(() => edition = lib.articles);
-        tabs.animateTo(0);
+        panes.currentState?.select(0);
       }
     } catch (_) {
       if (mounted)
@@ -504,50 +496,18 @@ class _WindowHomeState extends State<_WindowHome>
       );
     return _WindowFrame(
       tr('World Window', '世界之窗'),
-      Column(
+      _WindowPanes(
+        key: panes,
+        labels: [tr('For you', '推荐'), tr('Explore', '探索'), tr('Random', '随机')],
+        giftHint: lib.hasGift ? tr('Gift waiting', '有未拆的礼物') : null,
         children: [
-          TabBar(
-            controller: tabs,
-            labelColor: ink,
-            unselectedLabelColor: _faint,
-            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-            labelStyle: const TextStyle(
-              fontFamily: 'DM',
-              fontFamilyFallback: ['NotoSC'],
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-            ),
-            unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w400),
-            dividerColor: _rule,
-            indicatorColor: ink,
-            indicatorSize: TabBarIndicatorSize.label,
-            tabs: [
-              Tab(child: _WindowPress(child: Text(tr('For you', '推荐')))),
-              Tab(child: _WindowPress(child: Text(tr('Explore', '探索')))),
-              Tab(
-                child: Badge(
-                  isLabelVisible: lib.hasGift,
-                  backgroundColor: ink,
-                  offset: const Offset(13, -2),
-                  child: _WindowPress(child: Text(tr('Random', '随机'))),
-                ),
-              ),
-            ],
-          ),
-          Expanded(
-            child: _WindowPanes(
-              controller: tabs,
-              children: [
-                readingList(false),
-                readingList(true),
-                _RandomWindow(
-                  lib,
-                  refresh: () {
-                    if (mounted) setState(() {});
-                  },
-                ),
-              ],
-            ),
+          readingList(false),
+          readingList(true),
+          _RandomWindow(
+            lib,
+            refresh: () {
+              if (mounted) setState(() {});
+            },
           ),
         ],
       ),
@@ -561,31 +521,63 @@ class _WindowHomeState extends State<_WindowHome>
           border: Border(top: BorderSide(color: _rule)),
         ),
         margin: const EdgeInsets.symmetric(horizontal: 20),
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        height: 68,
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            for (final notes in [false, true]) ...[
-              if (notes)
-                const SizedBox(
-                  height: 16,
-                  child: VerticalDivider(width: 18, color: grey),
-                ),
-              Builder(
-                builder: (ctx) => _WindowPress(
-                  child: TextButton.icon(
-                    onPressed: () => showShelf(notes, ctx),
-                    icon: Icon(
-                      notes ? Icons.menu_book_rounded : Icons.history_rounded,
-                      size: 19,
-                    ),
-                    label: Text(
-                      notes ? tr('Journal', '随笔') : tr('History', '阅读记录'),
+            const SizedBox(
+              height: 16,
+              child: VerticalDivider(width: 1, color: grey),
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final notes in [false, true])
+                  Expanded(
+                    child: Builder(
+                      builder: (ctx) => _WindowPress(
+                        child: InkWell(
+                          overlayColor: const WidgetStatePropertyAll(
+                            Colors.transparent,
+                          ),
+                          onTap: () => showShelf(notes, ctx),
+                          child: Row(
+                            mainAxisAlignment: notes
+                                ? MainAxisAlignment.start
+                                : MainAxisAlignment.end,
+                            children: [
+                              if (notes) const SizedBox(width: 24),
+                              Icon(
+                                notes
+                                    ? Icons.menu_book_outlined
+                                    : Icons.history_rounded,
+                                size: 19,
+                                color: ink,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  notes
+                                      ? tr('Journal', '随笔')
+                                      : tr('History', '阅读记录'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 14,
+                                    color: ink,
+                                  ),
+                                ),
+                              ),
+                              if (!notes) const SizedBox(width: 24),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ],
         ),
       ),
@@ -695,14 +687,13 @@ class _TopicStripState extends State<_TopicStrip> {
             child: SingleChildScrollView(
               key: const PageStorageKey('explore-topics'),
               controller: scroll,
-              padding: const EdgeInsets.symmetric(horizontal: 21),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
               physics: const AlwaysScrollableScrollPhysics(
                 parent: ClampingScrollPhysics(),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                spacing: 10,
                 children: [
                   for (final t in [null, ..._topics.keys])
                     Builder(
@@ -734,29 +725,45 @@ class _TopicStripState extends State<_TopicStrip> {
   }
 }
 
-Widget _topicChip(String label, bool active, VoidCallback press) =>
-    _WindowPress(
+Widget _topicChip(String label, bool active, VoidCallback press) => Builder(
+  builder: (context) => Semantics(
+    selected: active,
+    button: true,
+    child: _WindowPress(
       scale: .95,
-      child: FilterChip(
-        label: Text(label),
-        onSelected: (_) => press(),
-        selected: active,
-        materialTapTargetSize: MaterialTapTargetSize.padded,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-        showCheckmark: false,
-        shape: const StadiumBorder(),
-        side: BorderSide(color: active ? ink : _rule),
-        backgroundColor: Colors.white,
-        selectedColor: ink,
-        labelStyle: TextStyle(
-          color: active ? Colors.white : ink,
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-          fontFamily: 'DM',
-          fontFamilyFallback: const ['NotoSC'],
+      child: InkWell(
+        onTap: press,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+          child: AnimatedContainer(
+            duration: motion(context, 145),
+            curve: glide,
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
+            decoration: BoxDecoration(
+              color: active ? ink : Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: active ? ink : _rule),
+            ),
+            child: AnimatedDefaultTextStyle(
+              duration: motion(context, 145),
+              curve: glide,
+              style: TextStyle(
+                height: 1.3,
+                color: active ? Colors.white : ink,
+                fontFamily: 'DM',
+                fontFamilyFallback: const ['NotoSC'],
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+              child: Text(label),
+            ),
+          ),
         ),
       ),
-    );
+    ),
+  ),
+);
 
 class _StoryTile extends StatelessWidget {
   const _StoryTile(

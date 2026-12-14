@@ -393,10 +393,10 @@ extension ShowcaseView on _HomeState {
         work['title'] as String,
         () => showWork(p, work),
       ),
-      'image' => (tr('View photo', '查看图片'), () => showPhoto(entry!['url'])),
+      'image' => (tr('View photo', '查看图片'), null),
       _ => ('', null),
     };
-    return _ShowcaseSlot(
+    final slot = _ShowcaseSlot(
       entry: entry,
       friend: friend,
       owner: p,
@@ -404,6 +404,13 @@ extension ShowcaseView on _HomeState {
       friendPortrait: (key) => portrait('$key/ai', size: 31),
       onTap: active ? action : null,
     );
+    if (active && entry?['type'] == 'image') {
+      return Semantics(
+        label: label,
+        child: _PhotoLink(entry!['url'], tr('Close', '关闭'), child: slot),
+      );
+    }
+    return slot;
   }
 
   Future<void> showWorks(Obj p) async {
@@ -442,11 +449,51 @@ extension ShowcaseView on _HomeState {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            title(work['title']),
-            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _handle(p),
+                        style: _type,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 5),
+                      Text(work['title'], style: _book(zh, 31)),
+                    ],
+                  ),
+                ),
+                _WindowPress(
+                  child: IconButton(
+                    tooltip: tr('Close', '关闭'),
+                    onPressed: () => Navigator.pop(ctx),
+                    style: IconButton.styleFrom(
+                      overlayColor: Colors.transparent,
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size.square(48),
+                    ),
+                    icon: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: grey,
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.all(7),
+                        child: Icon(Icons.close_rounded, size: 17),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
             if (work['coverImage'] != null)
-              GestureDetector(
-                onTap: () => showPhoto(work['coverImage']),
+              _PhotoLink(
+                work['coverImage'],
+                tr('Close', '关闭'),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: ConstrainedBox(
@@ -503,34 +550,275 @@ extension ShowcaseView on _HomeState {
                     ),
                   ),
             ],
-            const SizedBox(height: 12),
-            button(tr('Close', '关闭'), () => Navigator.pop(ctx)),
+            const SizedBox(height: 5),
           ],
         ),
       ),
     ),
   );
+}
 
-  void showPhoto(String url) => showDialog<void>(
-    context: context,
-    barrierColor: Colors.black87,
-    builder: (ctx) => Stack(
-      children: [
-        Positioned.fill(
-          child: InteractiveViewer(
-            child: Image(image: _photoSource(url), fit: BoxFit.contain),
-          ),
-        ),
-        Positioned(
-          top: 12,
-          right: 12,
-          child: IconButton.filled(
-            tooltip: tr('Close', '关闭'),
-            onPressed: () => Navigator.pop(ctx),
-            icon: const Icon(Icons.close_rounded),
-          ),
-        ),
-      ],
+// Keep the original slot laid out but let only one copy of the image travel.
+class _PhotoLink extends StatefulWidget {
+  const _PhotoLink(
+    this.url,
+    this.close, {
+    this.radius = 8,
+    required this.child,
+  });
+  final double radius;
+  final String url, close;
+  final Widget child;
+
+  @override
+  State<_PhotoLink> createState() => _PhotoLinkState();
+}
+
+class _PhotoLinkState extends State<_PhotoLink> {
+  bool lifted = false;
+
+  Future<void> open() async {
+    if (lifted) return;
+    final box = context.findRenderObject()! as RenderBox;
+    final axis =
+        box.localToGlobal(Offset(box.size.width, 0)) -
+        box.localToGlobal(Offset.zero);
+    final scale = axis.distance / box.size.width;
+    final from = Rect.fromCenter(
+      center: box.localToGlobal(box.size.center(Offset.zero)),
+      width: axis.distance,
+      height: box.size.height * scale,
+    );
+    final route = PageRouteBuilder<void>(
+      opaque: false,
+      barrierDismissible: true,
+      barrierLabel: widget.close,
+      transitionDuration: motion(context, 350),
+      reverseTransitionDuration: motion(context, 265),
+      pageBuilder: (_, animation, _) => _PhotoViewer(
+        image: _photoSource(widget.url),
+        from: from,
+        radius: widget.radius * scale,
+        angle: axis.direction,
+        animation: animation,
+        close: widget.close,
+      ),
+    );
+    setState(() => lifted = true);
+    try {
+      await Navigator.of(context, rootNavigator: true).push(route);
+      await route.completed;
+    } finally {
+      if (mounted) setState(() => lifted = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: SystemMouseCursors.zoomIn,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: open,
+      child: Opacity(opacity: lifted ? 0 : 1, child: widget.child),
     ),
   );
+}
+
+class _PhotoViewer extends StatefulWidget {
+  const _PhotoViewer({
+    required this.image,
+    required this.from,
+    required this.radius,
+    required this.angle,
+    required this.animation,
+    required this.close,
+  });
+
+  final ImageProvider image;
+  final Rect from;
+  final double radius, angle;
+  final Animation<double> animation;
+  final String close;
+
+  @override
+  State<_PhotoViewer> createState() => _PhotoViewerState();
+}
+
+class _PhotoViewerState extends State<_PhotoViewer>
+    with SingleTickerProviderStateMixin {
+  final zoom = TransformationController();
+  late final pull = AnimationController.unbounded(vsync: this);
+  late final progress = CurvedAnimation(
+    parent: widget.animation,
+    curve: const Cubic(.22, .78, .22, 1),
+    reverseCurve: const Cubic(.38, 0, .68, .24),
+  );
+  late final stream = widget.image.resolve(ImageConfiguration.empty);
+  late final listener = ImageStreamListener((info, _) {
+    final size = Size(
+      info.image.width.toDouble(),
+      info.image.height.toDouble(),
+    );
+    info.dispose();
+    if (size != natural) setState(() => natural = size);
+  }, onError: (_, _) {});
+  Size? natural;
+  Offset? startAt;
+  double tilt = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    stream.addListener(listener);
+  }
+
+  @override
+  void dispose() {
+    stream.removeListener(listener);
+    progress.dispose();
+    pull.dispose();
+    zoom.dispose();
+    super.dispose();
+  }
+
+  void start(ScaleStartDetails details) {
+    if (details.pointerCount != 1 || zoom.value.getMaxScaleOnAxis() > 1.001)
+      return;
+    pull.stop();
+    startAt = details.focalPoint - Offset(tilt * pull.value, pull.value);
+  }
+
+  void update(ScaleUpdateDetails details) {
+    if (startAt == null) return;
+    if (details.pointerCount != 1 || details.scale != 1) {
+      startAt = null;
+      pull.value = 0;
+      return;
+    }
+    final delta = details.focalPoint - startAt!;
+    tilt = (delta.dx / math.max(1.0, delta.dy)).clamp(-1.0, 1.0);
+    pull.value = math.max(0.0, delta.dy);
+  }
+
+  void end(ScaleEndDetails details) {
+    if (startAt == null) return;
+    startAt = null;
+    if (pull.value <= 0) return;
+    final velocity = details.velocity.pixelsPerSecond.dy;
+    final threshold = math.min(155.0, MediaQuery.sizeOf(context).height * .19);
+    if (details.pointerCount == 0 &&
+        (pull.value > threshold || (pull.value > 18 && velocity > 850))) {
+      Navigator.pop(context);
+    } else if (MediaQuery.disableAnimationsOf(context)) {
+      pull.value = 0;
+    } else {
+      pull.animateWith(
+        SpringSimulation(
+          const SpringDescription(mass: 1, stiffness: 365, damping: 32),
+          pull.value,
+          0,
+          velocity.clamp(-1300.0, 1300.0),
+          snapToEnd: true,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final center = screen.center(Offset.zero);
+    final size = applyBoxFit(
+      BoxFit.contain,
+      natural ?? screen,
+      screen,
+    ).destination;
+    return AnimatedBuilder(
+      animation: Listenable.merge([progress, pull]),
+      child: Image(
+        image: widget.image,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) =>
+            const Icon(Icons.broken_image_outlined, color: Colors.white),
+      ),
+      builder: (_, image) {
+        final t = progress.value;
+        final drag = (pull.value / screen.height * 2).clamp(0.0, 1.0);
+        final scale = 1 - .22 * drag;
+        var target = Rect.fromCenter(
+          center: center.translate(tilt * pull.value, pull.value),
+          width: size.width * scale,
+          height: size.height * scale,
+        );
+        // Preserve the current pan and magnification when closing a zoomed photo.
+        if (widget.animation.status == AnimationStatus.reverse) {
+          target = MatrixUtils.transformRect(zoom.value, target);
+        }
+        final photo = Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fromRect(
+              rect: Rect.lerp(widget.from, target, t)!,
+              child: Transform.rotate(
+                angle: widget.angle * (1 - t),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(
+                    widget.radius * (1 - t) + 14 * drag * t,
+                  ),
+                  child: image,
+                ),
+              ),
+            ),
+          ],
+        );
+        return ColoredBox(
+          color: Colors.black.withValues(alpha: t * (1 - .8 * drag)),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (widget.animation.isCompleted)
+                InteractiveViewer(
+                  transformationController: zoom,
+                  onInteractionStart: start,
+                  onInteractionUpdate: update,
+                  onInteractionEnd: end,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (e) {
+                      if (!target.contains(e.localPosition) &&
+                          zoom.value.getMaxScaleOnAxis() <= 1.001 &&
+                          widget.animation.isCompleted)
+                        Navigator.pop(context);
+                    },
+                    child: photo,
+                  ),
+                )
+              else
+                photo,
+              Positioned(
+                top: 12 + MediaQuery.paddingOf(context).top,
+                right: 12,
+                child: Opacity(
+                  opacity: t * (1 - drag),
+                  child: IconButton(
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(52),
+                      foregroundColor: Colors.white,
+                      backgroundColor: const Color(0x36000000),
+                      overlayColor: const Color(0x25ffffff),
+                    ),
+                    tooltip: widget.close,
+                    onPressed: widget.animation.isCompleted
+                        ? () => Navigator.pop(context)
+                        : null,
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }

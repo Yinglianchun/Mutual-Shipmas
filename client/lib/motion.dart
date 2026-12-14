@@ -109,7 +109,7 @@ class Dock extends StatelessWidget {
       child: Container(
         width: 286,
         height: 52,
-        padding: const EdgeInsets.all(6),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(26),
@@ -130,8 +130,8 @@ class Dock extends StatelessWidget {
                   duration: duration,
                   curve: glide,
                   left: 53 * current * unit,
-                  top: 0,
-                  bottom: 0,
+                  top: 6,
+                  bottom: 6,
                   width: 115 * unit,
                   child: const DecoratedBox(
                     decoration: BoxDecoration(
@@ -243,7 +243,7 @@ class _DockTabState extends State<_DockTab> {
                           context,
                           widget.selected || pressed ? 260 : 190,
                         ),
-                        curve: Curves.easeInOutCubic,
+                        curve: glide,
                         child: compass
                             ? SvgPicture.asset('assets/tab0.svg')
                             : null,

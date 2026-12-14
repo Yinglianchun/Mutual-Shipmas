@@ -70,6 +70,7 @@ class _WindowPressState extends State<_WindowPress>
       child: widget.child,
       builder: (_, child) => Transform.scale(
         scale: 1 - (1 - widget.scale) * force.value,
+        transformHitTests: false,
         child: child,
       ),
     ),
@@ -186,11 +187,17 @@ class _WindowClip extends CustomClipper<Path> {
       old.t != t || old.start != start || old.panel != panel;
 }
 
-// A tap unfolds the next pane from its tab. A horizontal drag stays attached
-// to the pointer and carries its release velocity into the nearest page.
+// Content and underline share one position. Tapping sets a destination;
+// a drag can take over the current motion without first jumping to a tab.
 class _WindowPanes extends StatefulWidget {
-  const _WindowPanes({required this.controller, required this.children});
-  final TabController controller;
+  const _WindowPanes({
+    super.key,
+    required this.labels,
+    required this.giftHint,
+    required this.children,
+  });
+  final List<String> labels;
+  final String? giftHint;
   final List<Widget> children;
   @override
   State<_WindowPanes> createState() => _WindowPanesState();
@@ -198,189 +205,209 @@ class _WindowPanes extends StatefulWidget {
 
 class _WindowPanesState extends State<_WindowPanes>
     with SingleTickerProviderStateMixin {
-  TabController get tabs => widget.controller;
-  late final AnimationController spring =
-      AnimationController.unbounded(vsync: this)..addListener(() {
-        if (!tabs.indexIsChanging) tabs.offset = clampOffset(spring.value);
-      });
-  bool dragging = false;
-  late int target;
-  final visited = <int>{};
-  double begin = 0;
-  @override
-  void initState() {
-    super.initState();
-    target = tabs.index;
-    tabs.addListener(changed);
-  }
-
-  void changed() {
-    if (target == tabs.index) return;
-    target = tabs.index;
-    if (tabs.indexIsChanging) {
-      spring.stop();
-      dragging = false;
-      begin = tabs.animation!.value;
-    }
-    FocusScope.of(context).unfocus();
-  }
+  late final position = AnimationController.unbounded(vsync: this);
+  final visited = <int>{0};
+  int index = 0;
+  int? draggingFrom;
+  double raw = 0;
+  int get last => widget.children.length - 1;
 
   @override
   void dispose() {
-    tabs.removeListener(changed);
-    spring.dispose();
+    position.dispose();
     super.dispose();
   }
 
-  void start(DragStartDetails d) {
-    if (tabs.indexIsChanging) return;
-    spring.stop();
-    dragging = true;
+  void select(int to, {double? velocity}) {
+    draggingFrom = null;
+    if (index != to) {
+      FocusScope.of(context).unfocus();
+      setState(() => index = to);
+    }
+    final delta = (to - position.value).abs();
+    if (MediaQuery.disableAnimationsOf(context) || delta < .0001) {
+      position.value = to.toDouble();
+    } else if (velocity != null) {
+      position.animateWith(
+        SpringSimulation(
+          const SpringDescription(mass: 1, stiffness: 470, damping: 40),
+          position.value,
+          to.toDouble(),
+          velocity,
+          snapToEnd: true,
+        ),
+      );
+    } else {
+      position.animateTo(
+        to.toDouble(),
+        duration: Duration(milliseconds: (192 + 106 * delta).round()),
+        curve: const Cubic(.24, .78, .26, 1),
+      );
+    }
   }
 
-  double clampOffset(double offset) => offset.clamp(
-    tabs.index == 0 ? 0.0 : -1.0,
-    tabs.index == tabs.length - 1 ? 0.0 : 1.0,
-  );
-  void move(DragUpdateDetails d) {
-    if (!dragging) return;
-    tabs.offset = clampOffset(tabs.offset - d.delta.dx / context.size!.width);
+  void start(DragStartDetails details) {
+    position.stop();
+    final x = position.value;
+    draggingFrom = x.round().clamp(0, last);
+    final edge = x.clamp(0.0, last.toDouble());
+    raw = edge + (x - edge) / .19;
   }
 
-  void finish(double velocity) {
-    if (!dragging) return;
-    dragging = false;
+  void move(DragUpdateDetails details) {
+    if (draggingFrom == null) return;
+    raw -= details.delta.dx / context.size!.width;
+    final edge = raw.clamp(0.0, last.toDouble());
+    position.value = edge + .19 * (raw - edge);
+  }
+
+  void finish(double velocity, {bool cancel = false}) {
+    final from = draggingFrom;
+    if (from == null) return;
     final v = (-velocity / context.size!.width).clamp(-5.0, 5.0);
-    final d = tabs.offset;
-    final step = (d.abs() > .32 || (v.abs() > 1.1 && d * v > 0)) && d * v > -.28
+    final d = position.value - from;
+    final step = cancel
+        ? 0
+        : v.abs() > 1.1
+        ? v.sign.toInt()
+        : d.abs() > .32
         ? d.sign.toInt()
         : 0;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      tabs.offset = 0;
-      tabs.index += step;
-      return;
-    }
-    spring
-        .animateWith(
-          SpringSimulation(
-            const SpringDescription(mass: 1, stiffness: 490, damping: 42),
-            d,
-            step.toDouble(),
-            v,
-          ),
-        )
-        .then((_) {
-          if (!mounted) return;
-          if (step != 0) tabs.index += step;
-          tabs.offset = 0;
-        });
+    final to = (from + step).clamp(0, last);
+    final outside = position.value < 0 || position.value > last;
+    select(to, velocity: outside ? v * .19 : v);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      dragStartBehavior: DragStartBehavior.down,
-      onHorizontalDragStart: start,
-      onHorizontalDragUpdate: move,
-      onHorizontalDragEnd: (d) => finish(d.velocity.pixelsPerSecond.dx),
-      onHorizontalDragCancel: () => finish(0),
-      child: AnimatedBuilder(
-        animation: Listenable.merge([tabs, tabs.animation!]),
-        builder: (_, _) {
-          final active = tabs.index;
-          final swapping = tabs.indexIsChanging && !reduced;
-          final x = tabs.animation!.value;
-          final delta = active - begin;
-          final t = swapping && delta.abs() > .001
-              ? ((x - begin) / delta).clamp(0.0, 1.0)
-              : 1.0;
-          // Changing the stacking order never recreates a list or its scroll state.
-          Widget pane(int i) {
-            final front = active == i;
-            final show =
-                front ||
-                (swapping ? i == tabs.previousIndex : (i - x).abs() < 1);
-            if (show) visited.add(i);
-            if (!visited.contains(i)) return const SizedBox.shrink();
-            final travel = tabs.indexIsChanging ? 0.0 : i - x;
-            final lift = swapping && front ? 1 - t : 0.0;
-            final scale = swapping && !front ? 1 - .024 * t : 1 - .021 * lift;
-            return Offstage(
-              key: ValueKey(i),
-              offstage: !show,
-              child: TickerMode(
-                enabled: show,
-                child: IgnorePointer(
-                  ignoring: !front,
-                  child: ClipPath(
-                    clipBehavior: lift > 0 ? Clip.antiAlias : Clip.none,
-                    clipper: _TabPaper(i, t),
-                    child: FractionalTranslation(
-                      translation: Offset(travel, 0),
-                      child: ColoredBox(
-                        color: _paperWhite,
-                        child: Transform.translate(
-                          offset: Offset(0, -11 * lift),
-                          child: DecoratedBox(
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(
-                                alpha: !front && swapping ? .095 * t : 0,
-                              ),
-                            ),
-                            child: Transform.scale(
-                              scale: scale,
-                              alignment: Alignment.topCenter,
-                              child: widget.children[i],
-                            ),
-                          ),
-                        ),
+  Widget tab(int i, double x) {
+    final weight = (1 - (i - x).abs()).clamp(0.0, 1.0);
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: index == i,
+        label: i == last ? widget.giftHint : null,
+        child: _WindowPress(
+          child: InkWell(
+            onTap: () => select(i),
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            child: Center(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Text(
+                    widget.labels[i],
+                    style: TextStyle(
+                      fontSize: 15,
+                      height: 1.25,
+                      color: Color.lerp(_faint, ink, weight),
+                      fontWeight: FontWeight.lerp(
+                        FontWeight.w400,
+                        FontWeight.w700,
+                        weight,
                       ),
                     ),
                   ),
-                ),
+                  if (i == last && widget.giftHint != null)
+                    const Positioned(
+                      right: -8,
+                      top: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: ink,
+                        ),
+                        child: SizedBox.square(dimension: 5),
+                      ),
+                    ),
+                ],
               ),
-            );
-          }
-
-          return ClipRect(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                for (int i = 0; i < tabs.length; i++)
-                  if (i != active) pane(i),
-                pane(active),
-              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
-}
-
-class _TabPaper extends CustomClipper<Path> {
-  const _TabPaper(this.index, this.progress);
-  final int index;
-  final double progress;
-  @override
-  Path getClip(Size size) {
-    final p = Curves.easeOut.transform(progress);
-    final x = size.width * (index + .5) / 3;
-    final w = Curves.easeOutCubic.transform(progress);
-    final rect = Rect.fromLTRB(
-      (x - 26) * (1 - w),
-      0,
-      size.width - (size.width - x - 26) * (1 - w),
-      size.height * p,
-    );
-    return Path()
-      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(28 * (1 - p))));
-  }
 
   @override
-  bool shouldReclip(_TabPaper old) =>
-      old.index != index || old.progress != progress;
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    dragStartBehavior: DragStartBehavior.down,
+    onHorizontalDragStart: start,
+    onHorizontalDragUpdate: move,
+    onHorizontalDragEnd: (d) => finish(d.velocity.pixelsPerSecond.dx),
+    onHorizontalDragCancel: () => finish(0, cancel: true),
+    child: AnimatedBuilder(
+      animation: position,
+      builder: (_, _) {
+        final x = position.value;
+        Widget pane(int i) {
+          final visible = (i - x).abs() < 1;
+          if (visible) visited.add(i);
+          if (!visited.contains(i)) return const SizedBox.shrink();
+          return Offstage(
+            key: ValueKey(i),
+            offstage: !visible,
+            child: TickerMode(
+              enabled: visible,
+              child: IgnorePointer(
+                ignoring: i != index || (i - x).abs() > .05,
+                child: FractionalTranslation(
+                  translation: Offset(i - x, 0),
+                  child: RepaintBoundary(child: widget.children[i]),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          children: [
+            SizedBox(
+              height: 49,
+              child: LayoutBuilder(
+                builder: (context, size) {
+                  final cell = size.maxWidth / widget.labels.length;
+                  final center = (x.clamp(0.0, last.toDouble()) + .5) * cell;
+                  final width =
+                      32 + 9 * math.sin(math.pi * (x - x.round()).abs());
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Divider(height: 1, color: _rule),
+                      ),
+                      Positioned(
+                        left: center - width / 2,
+                        bottom: 0,
+                        width: width,
+                        height: 3,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: ink,
+                            borderRadius: BorderRadius.all(Radius.circular(2)),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [for (int i = 0; i <= last; i++) tab(i, x)],
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            Expanded(
+              child: ClipRect(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [for (int i = 0; i <= last; i++) pane(i)],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
