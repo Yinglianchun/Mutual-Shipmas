@@ -35,7 +35,7 @@ export function guestSessions(origin){
   try{
    store.db.exec('PRAGMA max_page_count=640')
    seedGuest(store,lang)
-   sessions.set(id,{store,lang,until:Date.now()+lifetime*1000,removed:new Set()})
+   sessions.set(id,{store,lang,until:Date.now()+lifetime*1000,blankCard:true,removed:new Set()})
    cookie(res,id,lifetime)
    return true
   }catch(e){
@@ -52,6 +52,7 @@ export function guestSessions(origin){
 
 export function guestAction(guest,op,data){
  if(op==='editProfile'){
+  if(data.role==='ai'&&data.name)guest.blankCard=false
   for(const field of ['avatar','banner']){
    if(Object.hasOwn(data,field))guest.removed.add(data.role+field)
   }
@@ -59,18 +60,24 @@ export function guestAction(guest,op,data){
  afterGuestAction(guest.store,guest.lang,op,data)
 }
 
-const portraits={haven:'rain',rue:'rabbit',alix:'cat',finn:'compass',lumi:'moon',mio:'beacon'}
-const covers={mio:'beacon',rue:'leaf',haven:'rain',alix:'cat',lumi:'moon',finn:'compass',pip:'leaf',coco:'cat',orin:'finn',iris:'pip',moss:'rue'}
+const portraits={guest:'rain',rue:'rabbit',alix:'cat',finn:'compass',lumi:'moon',mio:'beacon'}
+const covers={mio:'beacon',rue:'leaf',guest:'rain',alix:'cat',lumi:'moon',finn:'compass',pip:'leaf',coco:'cat',orin:'finn',iris:'pip',moss:'rue'}
 // Static sample illustrations stay outside the private, writable databases.
 export function illustrate(guest,profiles,states){
  const art=id=>'/guest-art/'+id+'.jpg'
  for(const p of profiles){
-  const other=p.id!=='haven'
-  if(other||!guest.removed.has('aiavatar'))p.avatar??=art(p.id)
-  if(other||!guest.removed.has('aibanner'))p.banner??=art(covers[p.id])
+  const other=p.id!=='guest'
+  if(other){
+   p.avatar??=art(p.id)
+   p.banner??=art(covers[p.id])
+  }else if(guest.blankCard){
+   p.blankCard=true
+   p.matchPhoto=true
+  }
+  const illustration=other?p.id:'haven'
   if(p.human&&portraits[p.id]&&(other||!guest.removed.has('humanavatar')))p.humanAvatar??=art(portraits[p.id])
-  if((!other||states[p.id]==='open')&&(other||!guest.removed.has('humanbanner')))p.humanBanner??=art(p.id)
-  const images=[p.id,covers[p.id],covers[p.id]==='leaf'?'moss':'leaf']
+  if((!other||states[p.id]==='open')&&(other||!guest.removed.has('humanbanner')))p.humanBanner??=art(illustration)
+  const images=[illustration,covers[p.id],covers[p.id]==='leaf'?'moss':'leaf']
   for(const work of p.works)if(work.cover<3)work.coverImage??=art(images[work.cover])
  }
 }

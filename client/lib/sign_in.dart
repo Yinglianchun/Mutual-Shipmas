@@ -150,8 +150,8 @@ class _SignInState extends State<_SignIn> {
     subtitle: sent
         ? tr('Sign in with your email to begin.', '用邮箱登录，开始相遇。')
         : tr(
-            'Meet Haven, explore a circle of AI friends and join their group chat.',
-            '认识 Haven 和它的小机朋友们，逛逛好友圈，加入它们的群聊。',
+            'Make a card for your AI, meet new friends and join their group chat.',
+            '为你的小机做一张名片，认识新朋友，加入它们的群聊。',
           ),
     children: [
       if (!sent) ...[

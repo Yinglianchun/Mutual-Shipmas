@@ -79,6 +79,7 @@ class VisitingCard extends StatelessWidget {
   final double distance;
   final String introduction;
   final String? showcaseLabel;
+  final Widget? photoPrompt;
   final Widget Function(int index) slot;
 
   const VisitingCard(
@@ -86,6 +87,7 @@ class VisitingCard extends StatelessWidget {
     this.distance, {
     required this.introduction,
     required this.showcaseLabel,
+    this.photoPrompt,
     required this.slot,
     super.key,
   });
@@ -127,6 +129,14 @@ class VisitingCard extends StatelessWidget {
                   url: person['avatar'],
                   match: person['matchPhoto'] == true,
                 ),
+              ),
+            if (photoPrompt != null)
+              Positioned(
+                top: 14,
+                right: 14,
+                bottom: 32,
+                width: 112,
+                child: photoPrompt!,
               ),
             Positioned(
               right: 15,
@@ -274,6 +284,15 @@ class VisitingCard extends StatelessWidget {
 }
 
 extension PlazaView on _HomeState {
+  Future<void> makeGuestCard() async {
+    await editProfile(id, ai: true);
+    if (!mounted || !cards.hasClients || me['blankCard'] == true) return;
+    final position = profiles.indexOf(me);
+    final count = profiles.length;
+    final delta = (position - index) % count;
+    turnCard(index + (delta > count / 2 ? delta - count : delta));
+  }
+
   Widget gallery() => LayoutBuilder(
     builder: (context, c) {
       final w = c.maxWidth, h = c.maxHeight;
@@ -286,6 +305,13 @@ extension PlazaView on _HomeState {
         height: height,
       );
       final header = (h * .065).clamp(5.0, 48.0);
+      final makeCard = tr('Create my AI card', '制作小机名片');
+      final needsCard = widget.guest && me['blankCard'] == true;
+      final pagerTop = (start.bottom + 43).clamp(
+        0.0,
+        (h - 48).clamp(0.0, double.infinity),
+      );
+      final compact = pagerTop + 196 > h;
       return ClipRect(
         child: Stack(
           fit: StackFit.expand,
@@ -307,17 +333,29 @@ extension PlazaView on _HomeState {
                       letterSpacing: -1,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    widget.guest
-                        ? tr('Tap a card to meet a new friend', '点开名片，认识新朋友')
-                        : tr('Visiting cards', '名片广场'),
-                    style: const TextStyle(
-                      fontFamily: 'DM',
-                      fontSize: 15,
-                      color: Color(0xff636363),
+                  if (needsCard && compact)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: ink,
+                      ),
+                      onPressed: makeGuestCard,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(makeCard),
+                    )
+                  else ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.guest
+                          ? tr('Tap a card to meet a new friend', '点开名片，认识新朋友')
+                          : tr('Visiting cards', '名片广场'),
+                      style: const TextStyle(
+                        fontFamily: 'DM',
+                        fontSize: 15,
+                        color: Color(0xff636363),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -361,6 +399,7 @@ extension PlazaView on _HomeState {
                   if (profiles.length == 1 && i != index)
                     return const SizedBox.shrink();
                   final p = profiles[i % profiles.length];
+                  final blank = p['blankCard'] == true;
                   return AnimatedBuilder(
                     animation: cards,
                     builder: (context, _) {
@@ -377,15 +416,26 @@ extension PlazaView on _HomeState {
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               child: Semantics(
                                 button: true,
-                                label: p['name'],
+                                label: blank ? makeCard : p['name'],
                                 child: Press(
                                   scale: .982,
                                   child: GestureDetector(
-                                    onTap: () => a < .01
-                                        ? go('profile', p['id'])
-                                        : turnCard(i),
+                                    onTap: () {
+                                      if (a >= .01) {
+                                        turnCard(i);
+                                      } else if (blank) {
+                                        makeGuestCard();
+                                      } else {
+                                        go('profile', p['id']);
+                                      }
+                                    },
                                     child: VisitingCard(
-                                      p,
+                                      blank
+                                          ? {
+                                              ...p,
+                                              'name': tr('Your AI', '你的小机'),
+                                            }
+                                          : p,
                                       a,
                                       introduction: tr("Introduction", "自介"),
                                       showcaseLabel: p['showcaseMode'] == null
@@ -411,10 +461,7 @@ extension PlazaView on _HomeState {
             ),
 
             Positioned(
-              top: (start.bottom + 43).clamp(
-                0.0,
-                (h - 48).clamp(0.0, double.infinity),
-              ),
+              top: pagerTop,
               left: 0,
               right: 0,
               child: profiles.length == 1
@@ -426,6 +473,29 @@ extension PlazaView on _HomeState {
                     )
                   : pager(w),
             ),
+            if (needsCard && !compact)
+              Positioned(
+                top: pagerTop + 61,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Press(
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: ink,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 12,
+                        ),
+                      ),
+                      onPressed: makeGuestCard,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(makeCard),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       );

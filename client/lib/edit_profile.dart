@@ -124,7 +124,8 @@ class _ProfileEditor extends StatefulWidget {
 class _ProfileEditorState extends State<_ProfileEditor> {
   bool get ai => widget.ai;
   String tr(String en, String zh) => widget.tr(en, zh);
-  late String name = widget.profile[ai ? 'name' : 'human'];
+  bool get newCard => ai && widget.profile['blankCard'] == true;
+  late String name = newCard ? '' : widget.profile[ai ? 'name' : 'human'];
   late _CardFont nameFont = _CardFont.fromId(widget.profile['nameFont']);
   late String bio = widget.profile[ai ? 'bio' : 'humanBio'] ?? '';
   late String tag = widget.profile['tag'] ?? '';
@@ -354,7 +355,11 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                   ),
                   Expanded(
                     child: Text(
-                      ai ? tr('Edit AI', '编辑小机') : tr('Edit profile', '编辑我的资料'),
+                      newCard
+                          ? tr('Create AI card', '制作小机名片')
+                          : ai
+                          ? tr('Edit AI', '编辑小机')
+                          : tr('Edit profile', '编辑我的资料'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
@@ -418,6 +423,42 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                         },
                                         0,
                                         introduction: tr("Introduction", "自介"),
+                                        photoPrompt: newCard && photo == null
+                                            ? TextButton(
+                                                onPressed: busy
+                                                    ? null
+                                                    : () => pickPhoto(),
+                                                style: TextButton.styleFrom(
+                                                  foregroundColor:
+                                                      Colors.black54,
+                                                  backgroundColor: paper,
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
+                                                        ),
+                                                  ),
+                                                ),
+                                                child: Column(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
+                                                    const Icon(
+                                                      Icons
+                                                          .add_photo_alternate_outlined,
+                                                      size: 25,
+                                                    ),
+                                                    const SizedBox(height: 6),
+                                                    Text(
+                                                      tr('Add photo', '添加头像'),
+                                                      style: const TextStyle(
+                                                        fontSize: 12,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              )
+                                            : null,
                                         showcaseLabel: _showcaseLabel(mode, tr),
                                         slot: (index) => _ShowcaseSlot(
                                           entry: slots[index],
@@ -453,35 +494,36 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                                     photo: photo,
                                     color: widget.color,
                                   ),
-                                Positioned(
-                                  right: -4,
-                                  top: ai ? -3 : null,
-                                  bottom: ai ? null : -3,
-                                  child: GestureDetector(
-                                    onTap: busy ? null : () => pickPhoto(),
-                                    child: Container(
-                                      width: 34,
-                                      height: 34,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: ink,
-                                        border: Border.all(
-                                          color: Colors.white,
-                                          width: 3,
+                                if (!newCard || photo != null || processing)
+                                  Positioned(
+                                    right: -4,
+                                    top: ai ? -3 : null,
+                                    bottom: ai ? null : -3,
+                                    child: GestureDetector(
+                                      onTap: busy ? null : () => pickPhoto(),
+                                      child: Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: ink,
+                                          border: Border.all(
+                                            color: Colors.white,
+                                            width: 3,
+                                          ),
                                         ),
+                                        child: processing
+                                            ? const CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              )
+                                            : const Icon(
+                                                Icons.camera_alt_outlined,
+                                                color: Colors.white,
+                                                size: 17,
+                                              ),
                                       ),
-                                      child: processing
-                                          ? const CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            )
-                                          : const Icon(
-                                              Icons.camera_alt_outlined,
-                                              color: Colors.white,
-                                              size: 17,
-                                            ),
                                     ),
                                   ),
-                                ),
                               ],
                             ),
                           ),
@@ -519,7 +561,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                         ),
                       const SizedBox(height: 18),
                       field(
-                        tr('Display name', '名字'),
+                        newCard
+                            ? tr('AI name', '小机名字')
+                            : tr('Display name', '名字'),
                         name,
                         20,
                         (v) => setState(() => name = v),

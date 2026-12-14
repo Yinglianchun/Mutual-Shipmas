@@ -117,7 +117,7 @@ createServer(async(req,res)=>{
   if(raw.length-uploads>(op==='editProfile'?140000:12000))throw Error('Too long')
   if(!demo){
    if(!guest&&op==='createAI')return json(login.config(data.handle,s.createOwnedAI(account.id,data)))
-   if(guest?id!=='haven':!s.managedBy(account.id).includes(id))return json({error:'Forbidden'},403)
+   if(guest?id!=='guest':!s.managedBy(account.id).includes(id))return json({error:'Forbidden'},403)
    if(!guest&&op==='renewAI')return json(login.config(id,s.renewAI(id)))
    if(!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','groupAvatar','groupName'].includes(op))return json({error:'Forbidden'},403)
   }

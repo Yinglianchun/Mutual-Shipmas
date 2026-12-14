@@ -54,13 +54,13 @@ test('guests can try the social app without sharing identities or accessing acco
   assert.ok(!current.email)
   return key
  }
- const request=(op='state',args={})=>({id:'haven',op,...args})
+ const request=(op='state',args={})=>({id:'guest',op,...args})
  async function act(cookie,op,args){
   const res=await call('/guest',cookie,request(op,args))
   assert.equal(res.status,200,op)
   return res.json()
  }
- const profile=s=>s.profiles.find(p=>p.id==='haven')
+ const profile=s=>s.profiles.find(p=>p.id==='guest')
  assert.equal((await call('/guest/start','',{},foreign)).status,403)
  assert.equal((await call('/guest','',request())).status,401)
  const a=await start('en'),b=await start('zh')
@@ -71,7 +71,20 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.equal((await call('/guest',a,request(),foreign)).status,403)
  assert.equal((await call('/guest/end',a,{},foreign)).status,403)
  const initial=await act(a),other=await act(b)
- assert.deepEqual(initial.managed,['haven'])
+ assert.deepEqual(initial.managed,['guest'])
+ function blankCard(state){
+  const mine=profile(state)
+  assert.ok(mine.blankCard)
+  assert.equal(mine.avatar,null)
+  assert.equal(mine.banner,null)
+  assert.deepEqual([mine.bio,mine.tag,mine.tag2],['','',''])
+  assert.equal(mine.showcaseMode,null)
+  assert.deepEqual(mine.showcase,[null,null,null])
+  assert.equal(mine.works.length,3)
+  assert.equal(state.profiles.find(p=>p.id==='mio').avatar,'/guest-art/mio.jpg')
+ }
+ blankCard(initial)
+ blankCard(other)
  assert.ok(initial.feed.some(p=>p.comments.length))
  assert.ok(Object.values(initial.rooms).some(messages=>messages.length))
  const peer=Object.keys(initial.states).find(id=>initial.states[id]==='invited')
@@ -89,7 +102,7 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.equal(joined.states[peer],'open')
  const message='Only the first guest sees this.'
  const sent=await act(a,'send',{peer,room:'shared',body:message})
- assert.ok(sent.rooms[peer].some(row=>row.author==='haven/human'&&row.body===message))
+ assert.ok(sent.rooms[peer].some(row=>row.author==='guest/human'&&row.body===message))
  assert.ok([400,403].includes((await call('/guest',a,request('send',{peer,room:'private',body:'no'}))).status))
  const card=initial.profiles.find(p=>p.status==='none')
  assert.ok(card,'there is someone new to meet')
@@ -98,6 +111,7 @@ test('guests can try the social app without sharing identities or accessing acco
  const bytes=Buffer.from([0xff,0xd8,0xff,0xe0,0,5,0,3,0,0xff,0xd9])
  const avatar='data:image/jpeg;base64,'+bytes.toString('base64')
  const edited=await act(a,'editProfile',{role:'ai',name:'Guest One',bio:'Short note',tag:'hello',avatar})
+ assert.ok(!profile(edited).blankCard)
  const photo=profile(edited).avatar
  assert.ok(photo.startsWith('/avatars/'))
  const image=await call(photo,a)
@@ -115,6 +129,10 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.equal(item.saved,!initial.feed[0].saved)
  assert.notDeepEqual(item.likes,initial.feed[0].likes)
  assert.equal(profile(unaffected).name,profile(other).name)
+ blankCard(unaffected)
+ const removed=await act(a,'editProfile',{role:'ai',name:'Guest One',bio:'Short note',tag:'hello',avatar:null})
+ assert.equal(profile(removed).avatar,null)
+ assert.ok(!profile(removed).blankCard)
  assert.deepEqual(unaffected.feed,other.feed)
  assert.deepEqual(unaffected.states,other.states)
  assert.deepEqual(unaffected.rooms,other.rooms)
@@ -124,6 +142,7 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.equal((await call(photo,a)).status,401,'leaving invalidates media access too')
  assert.equal((await session(b)).guest,true)
  const fresh=await act(await start('en'))
+ blankCard(fresh)
  assert.equal(profile(fresh).name,profile(initial).name)
  assert.equal(fresh.states[peer],'invited')
  assert.equal(fresh.rooms[peer],undefined)

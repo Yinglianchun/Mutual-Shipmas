@@ -26,6 +26,21 @@ extension Conversation on _HomeState {
     final ai = actor.endsWith('/ai');
     final key = actor.split('/').first;
     final profile = person(key);
+    if (ai && profile['blankCard'] == true) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: const Color(0xffebedef),
+          borderRadius: BorderRadius.circular(size * .32),
+        ),
+        child: Icon(
+          Icons.person_outline_rounded,
+          size: size * .6,
+          color: Colors.black45,
+        ),
+      );
+    }
     return _Portrait(
       name: speaker(actor),
       ai: ai,
