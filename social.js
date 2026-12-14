@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
+import {worldInputs,worldWindow} from './world.js'
 
 export const pairs = [
   {id:'haven', name:'Haven', human:'小雨', bio:'I collect little things worth a second look.', tag:'look closer', work:'Field notes', note:'A study of a bird in motion.'},
@@ -45,7 +46,10 @@ export function open(path='social.sqlite',{demo=true}={}){
  for(const [field,type] of Object.entries({sentAt:'INTEGER',replyId:'INTEGER',fileName:'TEXT',mime:'TEXT',file:'BLOB'})){
   if(!chatColumns.includes(field))db.exec(`ALTER TABLE chats ADD COLUMN ${field} ${type}`)
  }
- if(!all('PRAGMA table_info(posts)').some(c=>c.name==='sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
+ const postColumns=all('PRAGMA table_info(posts)').map(c=>c.name)
+ if(!postColumns.includes('sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
+ if(!postColumns.includes('journal'))db.exec('ALTER TABLE posts ADD COLUMN journal TEXT')
+ const world=worldWindow(db,{one,all,run})
  const inviteColumns=all('PRAGMA table_info(invites)').map(c=>c.name)
  if(!inviteColumns.includes('secondAI')){
    db.exec('BEGIN IMMEDIATE; ALTER TABLE invites ADD COLUMN secondAI INTEGER DEFAULT 0; UPDATE invites SET secondAI=1 WHERE yesA=1 AND yesB=1; COMMIT')
@@ -338,6 +342,7 @@ export function open(path='social.sqlite',{demo=true}={}){
   const actor=one('SELECT actor FROM access WHERE token=?',token)?.actor
   function check(ok,msg='Forbidden'){if(!ok)throw Error(msg)}
   check(actor)
+  if(Object.hasOwn(worldInputs,op))return world(actor,op,args)
   const [me,role]=actor.split('/')
   const [a,b]=[me,peer].sort()
   const link=id=>one('SELECT * FROM friends WHERE a=? AND b=?',...[me,id].sort())
@@ -368,7 +373,8 @@ export function open(path='social.sqlite',{demo=true}={}){
    const l=link(p.id)
    return {...p,alias:alias(p.id+'/ai'),humanAlias:alias(p.id+'/human'),status:p.id===me?'self':l?.accepted?'friends':!l?'none':l.sender===me?'sent':'received'}
   })
-  if(op==='feed')return all('SELECT * FROM posts ORDER BY id DESC').filter(p=>connected(p.author.split('/')[0])).map(p=>({...p,
+  if(op==='feed')return all('SELECT * FROM posts ORDER BY id DESC').filter(p=>connected(p.author.split('/')[0])).map(({journal,...p})=>({...p,
+    ...(journal?{journal:JSON.parse(journal)}:{}),
     likes:all("SELECT actor FROM reactions WHERE post=? AND kind='like'",p.id).map(r=>r.actor),
     saved:!!one("SELECT 1 FROM reactions WHERE post=? AND actor=? AND kind='save'",p.id,actor),
     comments:all('SELECT * FROM comments WHERE post=? ORDER BY id',p.id)}))

@@ -1,0 +1,713 @@
+part of 'main.dart';
+
+const _topics = {
+  'space': ('Space', '宇宙'),
+  'nature': ('Nature', '自然'),
+  'science': ('Science', '科学'),
+  'arts': ('Arts', '艺术'),
+  'history': ('History', '历史'),
+};
+const _faint = Color(0xff6c6c69), _rule = Color(0xffe8e8e6);
+const _paperWhite = Color(0xfffcfcfb);
+TextStyle _book(bool zh, double size) => TextStyle(
+  fontFamily: zh ? 'CardSong' : 'Instrument',
+  fontFamilyFallback: const ['NotoSC'],
+  fontStyle: zh ? FontStyle.normal : FontStyle.italic,
+  fontSize: zh ? size * .83 : size,
+  height: 1.08,
+  letterSpacing: zh ? 0 : -.35,
+  color: ink,
+);
+const _type = TextStyle(
+  fontFamily: 'Plex',
+  fontFamilyFallback: ['NotoSC'],
+  fontSize: 11,
+  letterSpacing: .8,
+  color: _faint,
+);
+String _wDate(int ms, bool zh) {
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return zh
+      ? '${d.year}年${d.month}月${d.day}日'
+      : '${d.day} ${months[d.month - 1]} ${d.year}';
+}
+
+String _local(Obj item, String key, bool zh) =>
+    (zh ? item['${key}Zh'] : null) ?? item[key] ?? '';
+
+class _Library {
+  _Library(this.id, this.path, this.name, this.zh);
+  final String id, path, name;
+  final bool zh;
+  String tr(String en, String cn) => zh ? cn : en;
+  String topic(String id) {
+    final labels = _topics[id]!;
+    return tr(labels.$1, labels.$2);
+  }
+
+  String text(Obj a, String k) => _local(a, k, zh);
+  Obj? state;
+  List<Obj> entries(String key) => (state![key] as List).cast<Obj>();
+  List<Obj> get articles => entries('articles');
+  Obj article(String id) => articles.firstWhere((x) => x['id'] == id);
+  Set<String> get interests =>
+      (state!['interests'] as List).cast<String>().toSet();
+  bool get hasGift => entries('capsules').any((c) => c['from'] == '$id/ai');
+  Future<dynamic> call(String op, [Obj args = const {}]) async {
+    final data = await accountPost(path, {'id': id, 'op': op, 'args': args});
+    state = data['world'];
+    return data['result'];
+  }
+}
+
+Future<T?> _windowPush<T>(BuildContext context, Widget page) =>
+    Navigator.of(context).push<T>(
+      PageRouteBuilder<T>(
+        transitionDuration: motion(context, 315),
+        reverseTransitionDuration: motion(context, 245),
+        pageBuilder: (_, _, _) => page,
+        transitionsBuilder: (_, animation, _, child) => SlideTransition(
+          position: Tween(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).chain(CurveTween(curve: glide)).animate(animation),
+          child: child,
+        ),
+      ),
+    );
+
+void _windowAlert(BuildContext context, String message) {
+  final bar = ScaffoldMessenger.of(context);
+  final side = math.max(15.0, (MediaQuery.sizeOf(context).width - 410) / 2);
+  bar.hideCurrentSnackBar();
+  bar.showSnackBar(
+    SnackBar(
+      content: Text(message),
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(milliseconds: 2100),
+      margin: EdgeInsets.fromLTRB(side, 0, side, 76),
+    ),
+  );
+}
+
+class _WindowFrame extends StatelessWidget {
+  const _WindowFrame(
+    this.title,
+    this.child, {
+    this.end,
+    this.back,
+    this.bottom,
+  });
+  final String title;
+  final Widget child;
+  final Widget? end, bottom;
+  final VoidCallback? back;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xffdedede),
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: ColoredBox(
+          color: _paperWhite,
+          child: SafeArea(
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 62,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: IconButton(
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).backButtonTooltip,
+                            onPressed:
+                                back ?? () => Navigator.maybePop(context),
+                            icon: const Icon(
+                              Icons.chevron_left_rounded,
+                              size: 26,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 64),
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: -.5,
+                          ),
+                        ),
+                      ),
+                      if (end != null)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 9),
+                            child: end,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(child: child),
+                if (bottom != null) bottom!,
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill(this.label, this.icon, this.tap, {this.light = false});
+  final String label;
+  final IconData icon;
+  final VoidCallback? tap;
+  final bool light;
+  @override
+  Widget build(BuildContext context) => Press(
+    child: FilledButton.icon(
+      onPressed: tap,
+      style: FilledButton.styleFrom(
+        foregroundColor: light ? ink : Colors.white,
+        backgroundColor: light ? const Color(0xffeeeeed) : ink,
+        minimumSize: const Size(0, 48),
+        textStyle: const TextStyle(
+          fontFamily: 'DM',
+          fontFamilyFallback: ['NotoSC'],
+          fontSize: 14.5,
+          fontWeight: FontWeight.w600,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 21, vertical: 16),
+      ),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      icon: Icon(icon, size: 18),
+      iconAlignment: IconAlignment.end,
+    ),
+  );
+}
+
+class _WindowHome extends StatefulWidget {
+  const _WindowHome(this.lib, {this.articleId});
+  final _Library lib;
+  final String? articleId;
+  @override
+  State<_WindowHome> createState() => _WindowHomeState();
+}
+
+class _WindowHomeState extends State<_WindowHome>
+    with SingleTickerProviderStateMixin {
+  _Library get lib => widget.lib;
+  String tr(String en, String cn) => lib.tr(en, cn);
+  late final tabs = TabController(length: 3, vsync: this);
+  String? filter;
+  final search = TextEditingController();
+  Obj? linkedArticle;
+  bool failed = false, reading = false;
+  @override
+  void initState() {
+    super.initState();
+    start();
+  }
+
+  @override
+  void dispose() {
+    tabs.dispose();
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> start() async {
+    try {
+      if (widget.articleId == null) {
+        await lib.call('world');
+      } else {
+        linkedArticle = await lib.call('world_read', {
+          'articleId': widget.articleId,
+        });
+      }
+      if (!mounted) return;
+      setState(() => failed = false);
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  Future<void> read(String id) async {
+    if (reading) return;
+    reading = true;
+    try {
+      final article = await lib.call('world_read', {'articleId': id});
+      if (mounted) await _windowPush(context, _Reading(lib, article));
+    } catch (_) {
+      if (mounted)
+        _windowAlert(
+          context,
+          tr('Could not open this story. Try again.', '文章打开失败，请重试。'),
+        );
+    } finally {
+      reading = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> showShelf(bool notes) async {
+    await _windowPush(context, _Shelf(lib, notes: notes));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> editInterests() async {
+    final picked = lib.interests;
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      constraints: const BoxConstraints(maxWidth: 460),
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 26),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('Reading interests', '阅读兴趣'),
+                  style: const TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  tr(
+                    'Your picks appear first in For you. Leave all off for a mix.',
+                    '优先推荐喜欢的主题。不选也可以，看看各个领域。',
+                  ),
+                  style: const TextStyle(color: _faint, height: 1.5),
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 5,
+                  children: [
+                    for (final t in _topics.keys)
+                      _topicChip(
+                        lib.topic(t),
+                        picked.contains(t),
+                        () => update(() {
+                          if (!picked.add(t)) picked.remove(t);
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  child: _Pill(
+                    tr('Save interests', '保存兴趣'),
+                    Icons.check_rounded,
+                    () => Navigator.pop(ctx, true),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || result != true) return;
+    try {
+      await lib.call('world_interests', {'topics': picked.toList()});
+      if (mounted) {
+        setState(() {});
+        tabs.animateTo(0);
+      }
+    } catch (_) {
+      if (mounted)
+        _windowAlert(context, tr('Could not save interests.', '阅读兴趣保存失败。'));
+    }
+  }
+
+  Widget readingList(bool explore) {
+    final query = search.text.trim().toLowerCase();
+    final records = lib.articles
+        .where(
+          (a) =>
+              !explore ||
+              ((filter == null || a['topic'] == filter) &&
+                  [
+                    a['title'],
+                    a['titleZh'],
+                    a['source'],
+                    a['summary'],
+                    a['summaryZh'],
+                    a['topic'],
+                    lib.topic(a['topic']),
+                  ].any((v) => v.toString().toLowerCase().contains(query))),
+        )
+        .toList();
+    final seen = lib.entries('history').map((e) => e['articleId']).toSet();
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(21, 17, 21, 20),
+      key: PageStorageKey('list-$explore'),
+      children: [
+        if (explore) ...[
+          TextField(
+            controller: search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: tr('Search stories or topics', '搜索标题、来源或关键词'),
+              prefixIcon: const Icon(Icons.search_rounded, size: 21),
+              suffixIcon: search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: tr('Clear search', '清除搜索'),
+                      onPressed: () => setState(search.clear),
+                      icon: const Icon(Icons.close, size: 18),
+                    ),
+              isDense: true,
+              filled: true,
+              fillColor: const Color(0xfff0f0ef),
+              border: OutlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 7,
+            runSpacing: 1,
+            children: [
+              for (final t in [null, ..._topics.keys])
+                _topicChip(
+                  t == null ? tr('All', '全部') : lib.topic(t),
+                  filter == t,
+                  () => setState(() => filter = t),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (records.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 60),
+            child: Text(
+              tr('No matches. Try another topic.', '没有匹配的内容，换个主题试试。'),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        for (final (i, a) in records.indexed)
+          if (i == 0 && !explore)
+            Press(
+              scale: .98,
+              child: InkWell(
+                onTap: () => read(a['id']),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _StoryArt(a, height: 158),
+                    const SizedBox(height: 16),
+                    Text(
+                      '${lib.topic(a['topic']).toUpperCase()}  /  ${a['source']}',
+                      style: _type,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(lib.text(a, 'title'), style: _book(lib.zh, 38)),
+                    const SizedBox(height: 9),
+                    Text(
+                      lib.text(a, 'summary'),
+                      style: const TextStyle(height: 1.45, fontSize: 15),
+                    ),
+                    const SizedBox(height: 20),
+                    const Divider(height: 1, color: _rule),
+                  ],
+                ),
+              ),
+            )
+          else
+            _StoryTile(
+              lib,
+              a,
+              () => read(a['id']),
+              seen: seen.contains(a['id']),
+            ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (linkedArticle != null) return _Reading(lib, linkedArticle!);
+    if (lib.state == null)
+      return _WindowFrame(
+        tr('World Window', '世界之窗'),
+        Center(
+          child: failed
+              ? _Pill(tr('Retry', '重试'), Icons.refresh_rounded, start)
+              : const CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    return _WindowFrame(
+      tr('World Window', '世界之窗'),
+      Column(
+        children: [
+          TabBar(
+            controller: tabs,
+            labelColor: ink,
+            unselectedLabelColor: _faint,
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            labelStyle: const TextStyle(
+              fontFamily: 'DM',
+              fontFamilyFallback: ['NotoSC'],
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
+            unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w400),
+            dividerColor: _rule,
+            indicatorColor: ink,
+            indicatorSize: TabBarIndicatorSize.label,
+            tabs: [
+              Tab(text: tr('For you', '推荐')),
+              Tab(text: tr('Explore', '探索')),
+              Tab(
+                child: Badge(
+                  isLabelVisible: lib.hasGift,
+                  backgroundColor: const Color(0xffd28580),
+                  offset: const Offset(13, -2),
+                  child: Text(tr('Random', '随机')),
+                ),
+              ),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: tabs,
+              children: [
+                readingList(false),
+                readingList(true),
+                _RandomWindow(
+                  lib,
+                  refresh: () {
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      end: IconButton(
+        tooltip: tr('Reading interests', '阅读兴趣'),
+        icon: const Icon(Icons.tune_rounded, size: 22),
+        onPressed: editInterests,
+      ),
+      bottom: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: _rule)),
+        ),
+        margin: const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (final notes in [false, true]) ...[
+              if (notes)
+                const SizedBox(
+                  height: 16,
+                  child: VerticalDivider(width: 18, color: grey),
+                ),
+              Press(
+                child: TextButton.icon(
+                  onPressed: () => showShelf(notes),
+                  icon: Icon(
+                    notes ? Icons.menu_book_rounded : Icons.history_rounded,
+                    size: 19,
+                  ),
+                  label: Text(
+                    notes ? tr('Journal', '随笔') : tr('History', '阅读记录'),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Widget _topicChip(String label, bool active, VoidCallback press) => FilterChip(
+  label: Text(label),
+  onSelected: (_) => press(),
+  selected: active,
+  showCheckmark: false,
+  shape: const StadiumBorder(),
+  side: BorderSide(color: active ? ink : _rule),
+  backgroundColor: Colors.white,
+  selectedColor: ink,
+  labelStyle: TextStyle(color: active ? Colors.white : ink, fontSize: 13.5),
+);
+
+class _StoryTile extends StatelessWidget {
+  const _StoryTile(
+    this.lib,
+    this.a,
+    this.open, {
+    this.seen = false,
+    this.detail,
+  });
+  final _Library lib;
+  final Obj a;
+  final VoidCallback open;
+  final bool seen;
+  final String? detail;
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Press(
+        scale: .98,
+        child: InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 17),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        detail ?? a['source'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _type,
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        lib.text(a, 'title'),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.28,
+                          color: seen ? _faint : ink,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        lib.topic(a['topic']) +
+                            (seen ? lib.tr('  ·  Read', '  ·  已读') : ''),
+                        style: const TextStyle(color: _faint, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                SizedBox(width: 86, child: _StoryArt(a, height: 85)),
+              ],
+            ),
+          ),
+        ),
+      ),
+      const Divider(height: 1, color: _rule),
+    ],
+  );
+}
+
+class _Reading extends StatelessWidget {
+  const _Reading(this.lib, this.a);
+  final _Library lib;
+  final Obj a;
+  @override
+  Widget build(BuildContext context) {
+    final tr = lib.tr;
+    final text = lib.text(a, 'body');
+    return _WindowFrame(
+      lib.topic(a['topic']),
+      ListView(
+        padding: const EdgeInsets.fromLTRB(22, 7, 22, 29),
+        children: [
+          _StoryArt(a, height: 184),
+          const SizedBox(height: 22),
+          Text(a['source'], style: _type),
+          const SizedBox(height: 10),
+          Text(lib.text(a, 'title'), style: _book(lib.zh, 40)),
+          const SizedBox(height: 17),
+          Text(tr('READING NOTE', '阅读导览'), style: _type),
+          const SizedBox(height: 10),
+          SelectableText(
+            text,
+            style: const TextStyle(fontSize: 16.5, height: 1.68),
+          ),
+        ],
+      ),
+      bottom: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 9, 20, 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              TextButton.icon(
+                onPressed: () => _openOriginal(a),
+                label: Text(
+                  tr(
+                    MediaQuery.sizeOf(context).width < 360
+                        ? 'Original'
+                        : 'Read original',
+                    '阅读原文',
+                  ),
+                ),
+                icon: const Icon(Icons.north_east_rounded, size: 17),
+              ),
+              Flexible(
+                child: _Pill(
+                  tr('Write a note', '写随笔'),
+                  Icons.edit_outlined,
+                  () => _windowPush(context, _JournalEditor(lib, source: a)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void _openOriginal(Obj a) {
+  final url = Uri.tryParse(a['url'] ?? '');
+  if (url != null && url.scheme == 'https' && url.host.isNotEmpty)
+    web.window.open(url.toString(), '_blank', 'noopener,noreferrer');
+}

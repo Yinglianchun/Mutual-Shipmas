@@ -3,6 +3,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
@@ -28,6 +29,10 @@ part 'avatar_crop.dart';
 part 'card_color.dart';
 part 'card_font.dart';
 part 'work_editor.dart';
+part 'world.dart';
+part 'world_art.dart';
+part 'world_journal.dart';
+part 'world_town.dart';
 
 const ink = Color(0xff282828),
     paper = Color(0xfff5f5f5),
@@ -375,6 +380,12 @@ class _HomeState extends State<Home> {
   });
   Future<Obj> requestState(String actor, String op, Obj args) =>
       accountPost(apiPath, {'id': actor, 'op': op, ...args});
+
+  void openWindow([String? articleId]) {
+    final name = me['blankCard'] == true ? tr('your AI', '你的小机') : me['name'];
+    final library = _Library(id, apiPath, name, zh);
+    _windowPush(context, _WindowHome(library, articleId: articleId));
+  }
 
   Future<void> addWork() async {
     final key = id;
@@ -809,6 +820,16 @@ class _HomeState extends State<Home> {
                                           title(tr('Me', '我的'), 31),
                                           hint(tr('Personal settings', '个人设置')),
                                         ],
+                                      ),
+                                    ),
+                                    Press(
+                                      child: IconButton(
+                                        tooltip: tr('World Window', '世界之窗'),
+                                        onPressed: openWindow,
+                                        icon: const Icon(
+                                          Icons.public_rounded,
+                                          size: 22,
+                                        ),
                                       ),
                                     ),
                                     IconButton(

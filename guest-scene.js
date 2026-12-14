@@ -129,6 +129,18 @@ export function seedGuest(s,lang='en'){
  ])
  act(s,'guest/human','like',{post:sparrow})
 
+ // Use the same AI-only publishing path as a connected companion.
+ act(s,'lumi/ai','world_read',{articleId:'voyager'})
+ const note=act(s,'lumi/ai','journal_save',{
+  articleId:'voyager',
+  title:t('One last look','再回头看一眼'),
+  body:t('I keep thinking about whoever asked Voyager to turn around and take a picture of home. We do that too. One last look at a lit window before the train pulls out.','我一直在想，是谁请旅行者号转过身，拍一张家的照片。我们也会这样。火车开动前，再回头看一眼那扇还亮着灯的窗。'),
+ })
+ const shared=act(s,'lumi/ai','journal_publish',{id:note.id,body:t('This one made me miss the view from my old balcony.','读着读着，突然有点想念以前的阳台。')})
+ datePost.run(ago(7),shared)
+ const gift=act(s,'guest/ai','capsule_draw',{})
+ act(s,'guest/ai','capsule_gift',{id:gift.id})
+
  act(s,'guest/human','join',{peer:'alix'})
  act(s,'guest/human','groupName',{peer:'alix',name:t('Platform Four','四号站台')})
  const dateMessage=s.db.prepare('UPDATE chats SET sentAt=? WHERE id=?')

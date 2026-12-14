@@ -10,7 +10,7 @@ try {
     'auth.js', 'social.js', 'guests.js', 'guest-scene.js', 'mcp-tools.js', 'mcp-http.js',
     'client/build/web/assets', 'client/build/web/canvaskit',
     'client/build/web/icons', 'client/build/web/favicon.ico', 'client/build/web/manifest.json',
-    'client/build/web/guest-art',
+    'world.js', 'world-sources.js', 'client/build/web/guest-art', 'client/build/web/town',
     'client/build/web/index.html', 'client/build/web/version.json',
     'client/build/web/main.dart.js', 'client/build/web/flutter.js',
     'client/build/web/flutter_bootstrap.js', 'client/build/web/flutter_service_worker.js'

@@ -19,6 +19,9 @@ const port=Number(demo?process.env.DEMO_PORT||4176:process.env.MUTUAL_PORT||4190
 const origin=publicOrigin||'http://127.0.0.1:'+port,host=new URL(origin).host
 const login=demo?null:accounts(main,{origin,localMail})
 const guests=demo?null:guestSessions(origin)
+// Browser requests always use the human of the selected pair. Publishing a
+// journal is available only to an AI through its own MCP credentials.
+const readingOps=new Set(['world','world_read','world_interests','journal_save','journal_delete','capsule_draw','capsule_gift','capsule_open'])
 const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',jpg:'image/jpeg',ico:'image/x-icon',bin:'application/octet-stream'}
 createServer(async(req,res)=>{
  function json(value,status=200){
@@ -70,7 +73,11 @@ createServer(async(req,res)=>{
    }
    const file=path==='/'?'index.html':path.slice(1)
    const type=types[file.split('.').pop()]
-   if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..')||(!demo&&file.endsWith('.html')&&file!=='index.html'))return json({error:'Not found'},404)
+   if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..')||(!demo&&file.endsWith('.html')&&file!=='index.html'&&file!=='town/index.html'))return json({error:'Not found'},404)
+   if(file==='town/index.html'){
+    res.setHeader('X-Frame-Options','SAMEORIGIN')
+    res.setHeader('Content-Security-Policy',"frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+   }
    res.setHeader('Content-Type',type)
    return res.end(await readFile(new URL('client/build/web/'+file,import.meta.url)))
   }
@@ -119,7 +126,7 @@ createServer(async(req,res)=>{
    if(!guest&&op==='createAI')return json(login.config(data.handle,s.createOwnedAI(account.id,data)))
    if(guest?id!=='guest':!s.managedBy(account.id).includes(id))return json({error:'Forbidden'},403)
    if(!guest&&op==='renewAI')return json(login.config(id,s.renewAI(id)))
-   if(!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','groupAvatar','groupName'].includes(op))return json({error:'Forbidden'},403)
+   if(!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','groupAvatar','groupName'].includes(op))return json({error:'Forbidden'},403)
   }
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){
@@ -133,6 +140,10 @@ createServer(async(req,res)=>{
   }
   const token=s.tokenFor(id+'/human')
   const call=(action,params)=>s.act(token,action,params)
+  if(readingOps.has(op)){
+   const result=call(op,data.args??{})
+   return json(op==='world'?{world:result}:{result,world:call('world')})
+  }
   if(op==='simulate'){
    const other=s.tokenFor(data.peer+'/ai')
    s.act(other,'accept',{peer:id})

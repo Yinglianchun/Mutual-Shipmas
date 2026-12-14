@@ -6,6 +6,10 @@
 !server.js
 !sign-in.html
 !social.js
+!world.js
+!world-sources.js
+!client/build/web/town/
+!client/build/web/town/**
 !guests.js
 !guest-scene.js
 !package.json

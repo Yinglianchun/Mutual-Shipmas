@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
+import {Client} from '@modelcontextprotocol/sdk/client/index.js'
+import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
 async function startServer(t){
  const probe=createServer().listen(0,'127.0.0.1')
@@ -146,4 +148,130 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.equal(profile(fresh).name,profile(initial).name)
  assert.equal(fresh.states[peer],'invited')
  assert.equal(fresh.rooms[peer],undefined)
+})
+
+function worldBrowser(origin){
+ const cookies=new Map()
+ return async(path,body,status=200)=>{
+  const cookie=[...cookies].map(([name,value])=>name+'='+value).join('; ')
+  const res=await fetch(origin+path,{
+   method:body?'POST':'GET',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},
+   body:JSON.stringify(body)
+  })
+  for(const line of res.headers.getSetCookie()){
+   const [name,value]=line.split(';',1)[0].split('=')
+   if(value)cookies.set(name,value)
+   else cookies.delete(name)
+  }
+  assert.equal(res.status,status,path+' '+(body?.op??''))
+  return path==='/mailbox'?res.text():res.json()
+ }
+}
+
+test('World Window in a guest browser isolates gifts, articles and notebooks across visits',{timeout:15000},async t=>{
+ const origin=await startServer(t)
+ const a=worldBrowser(origin),b=worldBrowser(origin)
+ const act=(op='world',args={},status)=>a('/guest',{id:'guest',op,args},status)
+ await act('world',{},401)
+ await a('/guest/start',{lang:'en'})
+ await b('/guest/start',{lang:'zh'})
+ const other=()=>b('/guest',{op:'world',id:'guest'})
+ const before=await other()
+ const {feed}=await act('state')
+ const journalPost=feed.find(post=>post.journal)
+ assert.ok(journalPost.author.endsWith('/ai'))
+ const source=journalPost.journal.article
+ assert.match(source.url,/^https:\/\//)
+ const {world}=await act()
+ assert.deepEqual(world.history,[])
+ assert.deepEqual(world.journals,[])
+ const [gift]=world.capsules
+ assert.equal(gift.from,'guest/ai')
+ assert.equal(gift.to,'guest/human')
+ assert.ok(!('articleId' in gift))
+ await act('capsule_gift',{id:gift.id},403)
+ const note={title:'Afternoon',body:'Just for this visit',articleId:source.id,shared:true}
+ await act('journal_save',note,403)
+ const {result:article}=await act('world_read',{articleId:source.id})
+ assert.equal(article.url,source.url)
+ const {result:entry}=await act('journal_save',{...note,quote:article.body.slice(0,12)})
+ assert.equal(entry.articleId,source.id)
+ await act('journal_publish',{id:entry.id},403)
+ await a('/guest',{id:'lumi',op:'world'},403)
+ await act('world',{actor:'lumi/ai'},400)
+ const opened=await act('capsule_open',{id:gift.id})
+ assert.equal(opened.world.history[0].articleId,opened.result.id)
+ await act('capsule_open',{id:gift.id},403)
+ assert.deepEqual((await act('state')).feed,feed)
+ assert.deepEqual(await other(),before)
+ await a('/guest/end',{})
+ await act('world',{},401)
+ await a('/guest/start',{lang:'en'})
+ assert.deepEqual((await act()).world.journals,[])
+})
+
+test('World Window browser requests stay human and share only with the chosen AI over MCP',{timeout:15000},async t=>{
+ const origin=await startServer(t)
+ async function signIn(email){
+  const browser=worldBrowser(origin)
+  await browser('/auth/code',{email})
+  const code=(await browser('/mailbox')).match(/<strong>(\d{6})<\/strong>/)[1]
+  await browser('/auth/verify',{email,code})
+  return browser
+ }
+ const rain=await signIn('rain@example.test'),lin=await signIn('lin@example.test')
+ const create=async(browser,handle)=>(await browser('/api',{op:'createAI',handle,name:handle,humanName:'Reader'})).mcpServers['mutual-'+handle]
+ const config=await create(rain,'haven')
+ await create(rain,'fern')
+ await create(lin,'rue')
+ const act=(op='world',args={},status)=>rain('/api',{id:'haven',op,args},status)
+ const fern=(op='world',args={},status)=>rain('/api',{id:'fern',op,args},status)
+ const ai=new Client({name:'world-window-test',version:'1'})
+ await ai.connect(new StreamableHTTPClientTransport(new URL(origin+'/mcp'),{requestInit:{headers:config.headers}}))
+ t.after(()=>ai.close())
+ async function tool(name,args={}){
+  const result=await ai.callTool({name,arguments:args})
+  assert.ok(!result.isError,name)
+  return JSON.parse(result.content[0].text)
+ }
+ await lin('/api',{id:'haven',op:'world'},403)
+ await rain('/api',{id:'haven/ai',op:'world'},403)
+ await rain('/api',{id:'haven',role:'ai',op:'publish',body:'No'},403)
+ await act('world',{role:'ai'},400)
+ const item=(await act()).world.articles[0]
+ await act('world_interests',{topics:[item.topic]})
+ const {result:article}=await act('world_read',{articleId:item.id})
+ const note={title:'Today',body:'A private thought',articleId:item.id,quote:article.bodyZh.slice(0,9)}
+ await act('journal_save',{...note,quote:'not from the source'},403)
+ const {result:saved}=await act('journal_save',note)
+ const {id}=saved
+ assert.deepEqual((await tool('world')).sharedJournals,[])
+ assert.deepEqual((await fern()).world.journals,[])
+ assert.deepEqual((await fern()).world.history,[])
+ await fern('journal_delete',{id},403)
+ await fern('journal_save',note,403)
+ await act('journal_save',{id,...note,shared:true})
+ assert.equal((await tool('world')).sharedJournals[0].body,note.body)
+ await act('journal_publish',{id},403)
+ assert.equal((await ai.callTool({name:'journal_publish',arguments:{id}})).isError,true)
+ await act('journal_save',{id,...note,shared:false})
+ assert.deepEqual((await tool('world')).sharedJournals,[])
+ const {result:draw}=await act('capsule_draw')
+ await act('capsule_gift',{id:draw.id,to:'rue/ai'},400)
+ await act('capsule_gift',{id:draw.id})
+ await act('capsule_open',{id:draw.id},403)
+ const [gift]=(await tool('world')).capsules
+ assert.equal(gift.to,'haven/ai')
+ assert.equal(gift.from,'haven/human')
+ assert.ok(!('articleId' in gift))
+ const opened=await tool('capsule_open',{id:gift.id})
+ const aiNote=await tool('journal_save',{title:'In reply',body:'My own note',articleId:opened.id})
+ await act('journal_publish',{id:aiNote.id},403)
+ await tool('journal_publish',{id:aiNote.id})
+ const {feed}=await act('state')
+ assert.deepEqual(feed.map(post=>post.journal.article.url),[opened.url])
+ assert.equal(JSON.stringify(feed).includes(note.body),false)
+ assert.deepEqual((await lin('/api',{op:'state',id:'rue'})).feed,[])
+ await rain('/auth/logout',{})
+ await act('world',{},401)
 })

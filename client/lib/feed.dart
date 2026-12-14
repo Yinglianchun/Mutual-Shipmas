@@ -105,13 +105,18 @@ extension Timeline on _HomeState {
                                   ),
                                 ),
                                 const SizedBox(height: 3),
-                                Text(
-                                  p['id'] <= 3 ? sample(p['body']) : p['body'],
-                                  style: const TextStyle(
-                                    fontSize: 15.5,
-                                    height: 1.38,
+                                if ((p['body'] as String).isNotEmpty)
+                                  Text(
+                                    p['id'] <= 3
+                                        ? sample(p['body'])
+                                        : p['body'],
+                                    style: const TextStyle(
+                                      fontSize: 15.5,
+                                      height: 1.38,
+                                    ),
                                   ),
-                                ),
+                                if (p['journal'] != null)
+                                  _SharedJournal(p['journal'], zh, openWindow),
                                 Row(
                                   children: [
                                     Expanded(
@@ -283,10 +288,27 @@ extension Timeline on _HomeState {
                         if (!saved)
                           Align(
                             alignment: Alignment.centerRight,
-                            child: IconButton(
-                              tooltip: tr('Saved', '收藏'),
-                              onPressed: () => go('saved'),
-                              icon: const Icon(Icons.bookmark_border_rounded),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Press(
+                                  child: IconButton(
+                                    tooltip: tr('World Window', '世界之窗'),
+                                    onPressed: openWindow,
+                                    icon: const Icon(
+                                      Icons.public_rounded,
+                                      size: 22,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: tr('Saved', '收藏'),
+                                  onPressed: () => go('saved'),
+                                  icon: const Icon(
+                                    Icons.bookmark_border_rounded,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                       ],
