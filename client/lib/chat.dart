@@ -275,45 +275,60 @@ extension Conversation on _HomeState {
   Widget quoteLink(Obj quote, {bool draft = false}) {
     final name = _displayName(quote['author']);
     final text = messagePreview(quote).replaceAll(RegExp(r'\s+'), ' ');
+    final author = !draft && name.characters.length > 7
+        ? '${name.characters.take(7)}…'
+        : name;
+    final line = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: zh ? '$author：' : '$author: ',
+            style: const TextStyle(
+              fontWeight: FontWeight.w500,
+              color: Color(0xff585b60),
+            ),
+          ),
+          TextSpan(text: text),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: draft ? 13 : 11,
+        height: draft ? 1.3 : 1.2,
+        color: const Color(0xff686b70),
+      ),
+    );
     return Semantics(
       button: true,
       hint: tr('Jump to original message', '跳转到原消息'),
-      child: Padding(
-        padding: EdgeInsets.only(top: draft ? 0 : 3),
-        child: Material(
-          color: draft ? Colors.transparent : const Color(0xffe9e9ea),
-          borderRadius: BorderRadius.circular(6),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: () => revealMessage(quote['id']),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: draft ? 14 : 8,
-              ),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: zh ? '$name：' : '$name: ',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xff585b60),
-                      ),
-                    ),
-                    TextSpan(text: text),
-                  ],
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(5),
+          onTap: () => revealMessage(quote['id']),
+          child: draft
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 14,
+                  ),
+                  child: line,
+                )
+              : Container(
+                  // Keep the clear space around the strip tappable.
+                  margin: const EdgeInsets.symmetric(vertical: 4),
+                  constraints: const BoxConstraints(maxWidth: 148),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xffe9e9ea),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: line,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: draft ? 13 : 12,
-                  height: 1.3,
-                  color: const Color(0xff686b70),
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

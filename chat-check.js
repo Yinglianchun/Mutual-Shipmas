@@ -98,7 +98,7 @@ try{
  await p.reload();await pause(1450);await click(146,162,750);await shot('far')
  const target=()=>p.screenshot({clip:{x:16,y:120,width:340,height:96}})
  const before=await target()
- await click(223,661,710);await shot('jump-lin')
+ await click(254,672,710);await shot('jump-lin')
  const highlight=await target()
  assert.notDeepEqual(before,highlight,'Jump to original message')
  await pause(1850)
