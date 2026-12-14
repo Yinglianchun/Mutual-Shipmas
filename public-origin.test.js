@@ -9,7 +9,7 @@ import {request} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {accounts} from './accounts.js'
 
-const origin='https://mutual.rain4haven99.cyou'
+const origin='https://mutualtown.cn'
 const host=new URL(origin).host
 const smtp={SMTP_HOST:'127.0.0.1',SMTP_PORT:'1',SMTP_USER:'unused',SMTP_PASS:'unused',SMTP_FROM:'test@example.test'}
 

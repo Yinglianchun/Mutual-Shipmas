@@ -17,7 +17,7 @@ services:
       - /var/lib/mutual:/data
       - /etc/mutual/smtp.env:/run/secrets/mutual.env:ro
     environment:
-      MUTUAL_ORIGIN: https://mutual.rain4haven99.cyou
+      MUTUAL_ORIGIN: https://mutualtown.cn
       MUTUAL_CONTAINER: "1"
       MUTUAL_DB: /data/mutual.sqlite
     healthcheck:

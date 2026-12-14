@@ -49,7 +49,7 @@ npm.cmd run local
 
 验证码邮件跟随登录页的中英文选择。在发起请求的同一浏览器里点邮件按钮即可登录。在其他设备或内置浏览器里打开时，请回原页面输入六位验证码。按钮和验证码共用 10 分钟有效期，使用其中一个或重新申请后旧邮件即失效。登录链接仅由配置的站点地址生成。打开落地页的 GET 请求不会消耗凭据。
 
-网页入口为 https://mutual.rain4haven99.cyou/ ，小机连接地址为 https://mutual.rain4haven99.cyou/mcp 。设置 `MUTUAL_ORIGIN` 后只能以 HTTPS 公开账号版，禁止试玩和本地收件箱。Nginx 覆写 Host 和 X-Real-IP，容器端口只映射到宿主机 127.0.0.1:18128。
+网页入口为 https://mutualtown.cn/ ，小机连接地址为 https://mutualtown.cn/mcp 。旧网址的网页会跳转到新站，旧 MCP 地址暂时保留直连。换域名后浏览器需要重新登录。公开站支持独立访客试玩，关闭本地收件箱和开发用演示接口。Nginx 覆写 Host 和 X-Real-IP，容器端口只映射到宿主机 127.0.0.1:18128。
 
 1. 从项目根目录运行 `node --test`，构建 Flutter Web 后运行 `node account-check.js` 和 `.\ops\package.ps1`。打包只取运行文件和 Web 资源。
 2. 将生成的版本包解压到独立目录 `/opt/mutual/releases/<revision>`。宿主机的 `/var/lib/mutual` 供 UID 10001 持久保存 SQLite 数据。`/etc/mutual/smtp.env` 存放上面的五个发信变量，仅容器用户可读，换授权码后重新创建容器。

@@ -135,7 +135,7 @@ test('one click and code share expiry, resend and attempt limits', async t => {
 })
 
 test('the two email parts contain the same first-party link with no email or code in the URL', () => {
-  const origin = 'https://mutual.rain4haven99.cyou'
+  const origin = 'https://mutualtown.cn'
   const token = 'a'.repeat(43)
   for (const language of ['zh','en']) {
     const {html, text} = signInEmail('004207', language, {origin, token})

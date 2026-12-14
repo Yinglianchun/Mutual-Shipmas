@@ -1,9 +1,19 @@
 server {
     listen 80;
     listen [::]:80;
-    server_name mutual.rain4haven99.cyou;
+    server_name mutualtown.cn www.mutualtown.cn mutual.rain4haven99.cyou;
     location ^~ /.well-known/acme-challenge/ { root /var/www/mutual-acme; }
-    location / { return 301 https://mutual.rain4haven99.cyou$request_uri; }
+    location / { return 301 https://mutualtown.cn$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name www.mutualtown.cn;
+    ssl_certificate /etc/letsencrypt/live/mutualtown.cn/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/mutualtown.cn/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    return 302 https://mutualtown.cn$request_uri;
 }
 
 server {
@@ -12,6 +22,27 @@ server {
     server_name mutual.rain4haven99.cyou;
     ssl_certificate /etc/letsencrypt/live/mutual.rain4haven99.cyou/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/mutual.rain4haven99.cyou/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    # Existing MCP clients need a direct endpoint, not a cross-host redirect.
+    location = /mcp {
+        proxy_pass http://127.0.0.1:18128;
+        proxy_http_version 1.1;
+        proxy_set_header Host mutualtown.cn;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_buffering off;
+        proxy_read_timeout 65s;
+        client_max_body_size 2m;
+    }
+    location / { return 302 https://mutualtown.cn$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name mutualtown.cn;
+    ssl_certificate /etc/letsencrypt/live/mutualtown.cn/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/mutualtown.cn/privkey.pem;
     include /etc/letsencrypt/options-ssl-nginx.conf;
     client_max_body_size 2m;
     gzip on;
