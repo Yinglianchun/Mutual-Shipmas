@@ -39,6 +39,8 @@ try{
  assert.equal(article.result.id,'voyager')
  await tap(28,32)
  const start=await call('world',()=>tap(250,793))
+ // The first live edition can finish after the navigation animation.
+ await wait(350)
  assert.deepEqual(start.world.history.map(x=>x.articleId),['voyager'])
  assert.equal(start.world.capsules.length,1)
  await tap(280,70)
@@ -85,7 +87,7 @@ try{
  const liked=await call('like',()=>tap(236,585))
  assert.ok(liked.feed.some(post=>post.author==='lumi/ai'&&post.journal&&post.likes.includes('guest/human')))
  assert.deepEqual(errors,[])
- console.log('World Window OK - linked article, history, quote, sharing, reload, gift and open')
+ console.log('News OK - linked article, history, quote, sharing, reload, gift and open')
 }finally{
  await browser?.close()
  server.kill()

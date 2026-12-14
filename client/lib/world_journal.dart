@@ -262,8 +262,8 @@ class _ShelfState extends State<_Shelf> {
                                     '随笔默认私密。你可以单独选一篇给 ${lib.name} 读。',
                                   )
                                 : tr(
-                                    'Open a story in World Window to see it here.',
-                                    '在世界之窗打开一篇文章，就能在这里找到它。',
+                                    'Open a story in News to see it here.',
+                                    '在资讯打开一篇文章，就能在这里找到它。',
                                   ),
                             textAlign: TextAlign.center,
                             style: const TextStyle(height: 1.52, color: _faint),

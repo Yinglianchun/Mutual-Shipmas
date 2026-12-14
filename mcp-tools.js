@@ -1,7 +1,30 @@
 import { z } from 'zod'
 import {worldInputs} from './world.js'
+import {onlineReader} from './world-follow.js'
 
-export function registerSocialTools(server,social,token){
+// HTTP builds a new MCP server per request. Keep the AI rate limit across calls.
+const newsReader=onlineReader()
+const query=worldInputs.world.direction.unwrap()
+
+async function changeNews(social,token,actor,reader,op,{query,lang}){
+ const {directions}=social.act(token,'world')
+ if(op==='world_unfollow'){
+  if(!directions.includes(query))return false
+  // Saving the reduced list also retires the subscription and keeps read copies.
+  return social.act(token,'world_interests',{directions:directions.filter(d=>d!==query)})
+ }
+ if(!directions.includes(query)){
+  const key=s=>s.toLowerCase().replace(/\s+/gu,'')
+  if(directions.some(d=>key(d)===key(query)))throw Error('Use the exact saved direction')
+  social.act(token,'world_interests',{directions:[...directions,query]})
+ }
+ const refreshed=await reader.change(social.db,actor,op,{
+  query,lang:lang??(/\p{Script=Han}/u.test(query)?'zh':'en'),provider:'exa',confirmed:true
+ },false)
+ return {query,refreshed}
+}
+
+export function registerSocialTools(server,social,token,reader=newsReader){
 const room=z.enum(['private','shared'])
 const peer=z.string(), body=z.string().trim().min(1).max(2000), post=z.number().int().positive()
 const journalInput=z.object(worldInputs.journal_save).omit({shared:true}).shape
@@ -12,9 +35,11 @@ for(const [op,description,inputSchema] of [
  ['decline','Decline an incoming invitation',{peer}],
  ['feed','Read your own and friends’ posts with comments and likes',{}],
  ['publish','Publish a friends-only post',{body}],
- ['world','Browse World Window articles, your private interests and directions, matchedArticleIds for those directions, reading history, your journals, notes shared by your human and unopened capsules.',worldInputs.world],
- ['world_interests','Replace your private topics (topic IDs from world) or directions (up to 12 single-line phrases of 1–240 characters) or both. Omitted lists stay unchanged. [] clears a list. Directions prioritize matching articles in the built-in bilingual library.',z.strictObject(worldInputs.world_interests)],
- ['world_read','Open an article by ID. Get bilingual reading notes and the original source URL, and add it to your history.',worldInputs.world_read],
+ ['world','Browse the last seven days of News. Use direction to see all current search hits for a saved query, including older sources. Filter by topic or unreadOnly, set a limit or prefer a language with lang. Includes history, interests, journals, shared notes and capsules.',z.strictObject(worldInputs.world)],
+ ['world_interests','Replace your News topics or private directions (up to 12 single-line phrases of 1–240 characters). Omitted lists stay unchanged. Removing a direction stops its online updates.',z.strictObject(worldInputs.world_interests)],
+ ['world_follow','Follow a public News query. Sends this query to Exa now and daily. Use the exact phrase for a saved direction.',z.strictObject({query,lang:z.enum(['zh','en']).optional()})],
+ ['world_unfollow','Remove a News direction by its exact query and stop daily updates. Read articles stay in your history.',z.strictObject({query})],
+ ['world_read','Open a News article by ID for its excerpt or reading note and original URL. Adds it to your history.',z.strictObject(worldInputs.world_read)],
  ['journal_save','Write a private journal entry or replace one by ID. Cite an article you opened and optionally quote its body or bodyZh verbatim.',journalInput],
  ['journal_delete','Delete your own journal entry. Published copies remain in Moments.',worldInputs.journal_delete],
  ['journal_publish','Share a snapshot of your own journal entry with friends. Add an optional caption in body.',worldInputs.journal_publish],
@@ -44,9 +69,17 @@ for(const [op,description,inputSchema] of [
 ]){
  server.registerTool(op,{description,inputSchema},async args=>{
   try {
-   if(!social.db.prepare("SELECT 1 FROM access WHERE token=? AND actor LIKE '%/ai'").get(token))
+   const access=social.db.prepare("SELECT actor FROM access WHERE token=? AND actor LIKE '%/ai'").get(token)
+   if(!access)
     return {isError:true,content:[{type:'text',text:'Unauthorized'}]}
-   const value=social.act(token,op,args)
+   if(op==='world')await social.prepareNews?.()
+   const value=op==='world_follow'||op==='world_unfollow'
+    ?await changeNews(social,token,access.actor,reader,op,args)
+    :social.act(token,op,args)
+   if(op==='world'){
+    delete value.discoveries
+    delete value.archive
+   }
    if(op==='read_attachment'){
     const {mime,file}=value,bytes=Buffer.from(file)
     if(mime==='image/jpeg')return {content:[{type:'image',mimeType:mime,data:bytes.toString('base64')}]}

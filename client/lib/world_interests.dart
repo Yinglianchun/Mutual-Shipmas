@@ -57,7 +57,7 @@ class _InterestSheetState extends State<_InterestSheet> {
     if (q != null) focus.requestFocus();
   }
 
-  Future<void> add({bool close = false}) async {
+  Future<void> add() async {
     if (busy) return;
     final q = input.text.trim();
     if (q.isEmpty && editing != null) {
@@ -85,21 +85,20 @@ class _InterestSheetState extends State<_InterestSheet> {
       if (!await save('world_interests', {'directions': next}) || !mounted)
         return;
     }
-    if (!close && q.isEmpty) {
+    if (q.isEmpty) {
       focus.requestFocus();
       return;
     }
     resetField();
     focus.unfocus();
-    if (close) Navigator.pop(context);
+    await find(q);
   }
 
-  Future<void> find(String q) async {
+  String get action =>
+      daily ? tr('Follow daily', '联网订阅') : tr('Search web', '联网搜索');
+
+  Future<void> find(String q, {String provider = 'exa'}) async {
     focus.unfocus();
-    final options = List<String>.from(
-      lib.state!['searchProviders'] ?? ['wikipedia'],
-    );
-    var provider = options.first;
     final lang = RegExp(r'[\u3400-\u9fff]').hasMatch(q)
         ? 'zh'
         : RegExp('[a-zA-Z]').hasMatch(q)
@@ -107,120 +106,28 @@ class _InterestSheetState extends State<_InterestSheet> {
         : lib.zh
         ? 'zh'
         : 'en';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, update) => Dialog(
-          backgroundColor: Colors.white,
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 24,
-            vertical: 24,
-          ),
-          constraints: const BoxConstraints(maxWidth: 380),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  daily
-                      ? tr('Follow online?', '每天联网查找？')
-                      : tr('Search online?', '联网查找？'),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 20,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xfff5f5f4),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    q,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w500,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                if (options.length > 1)
-                  Wrap(
-                    children: [
-                      for (final id in options)
-                        _topicChip(
-                          service(id),
-                          id == provider,
-                          () => update(() => provider = id),
-                        ),
-                    ],
-                  ),
-                const SizedBox(height: 14),
-                Text(
-                  tr(
-                    'Only this phrase and search language go to ' +
-                        service(provider) +
-                        '. Your chats, journal and profile stay private.',
-                    '只向' + service(provider) + '发送上面的检索词和搜索语言。聊天、随笔和个人资料不会发送。',
-                  ),
-                  style: const TextStyle(fontSize: 14, height: 1.5),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  daily
-                      ? tr(
-                          'Search now and once a day. Stop anytime in Reading interests.',
-                          '现在查找，以后每天更新一次。随时可在阅读兴趣中停止。',
-                        )
-                      : tr(
-                          'One search for this session. No automatic updates.',
-                          '本次只查找一次，不会自动更新。',
-                        ),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: _faint,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 22),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: Text(tr('Cancel', '取消')),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: _Pill(
-                        daily ? tr('Follow', '确认订阅') : tr('Search now', '确认查找'),
-                        Icons.north_east_rounded,
-                        () => Navigator.pop(ctx, true),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    await save('world_follow', {
+    final ok = await save('world_follow', {
       'query': q,
       'provider': provider,
       'lang': lang,
       'confirmed': true,
     }, query: q);
+    if (ok &&
+        mounted &&
+        lib
+            .entries('online')
+            .any(
+              (j) => j['query'] == q && j['error'] == false && j['count'] > 0,
+            )) {
+      Navigator.pop(context, q);
+    }
   }
 
-  String service(String id) =>
-      id == 'wikipedia' ? tr('Wikipedia', '维基百科') : 'Tavily';
+  String service(String id) => switch (id) {
+    'wikipedia' => tr('Wikipedia', '维基百科'),
+    'tavily' => 'Tavily',
+    _ => 'Exa',
+  };
 
   Widget directionRow(String q) {
     final job = lib.entries('online').where((a) => a['query'] == q).firstOrNull;
@@ -229,7 +136,9 @@ class _InterestSheetState extends State<_InterestSheet> {
     final status = loading
         ? tr('Looking for articles…', '正在查找文章…')
         : job == null
-        ? tr('Library only', '仅匹配站内文章')
+        ? daily
+              ? tr('Not following', '未订阅')
+              : tr('Not searched', '未搜索')
         : job['error'] == true
         ? daily
               ? tr('Failed · Retrying daily', '查找失败 · 明天自动重试')
@@ -237,6 +146,7 @@ class _InterestSheetState extends State<_InterestSheet> {
         : job['checkedAt'] == 0
         ? tr('Searching…', '正在查找…')
         : service(job['provider']) +
+              (daily ? tr(' · Daily', ' · 每日更新') : '') +
               ' · ' +
               (count == 0
                   ? tr('No results', '暂无结果')
@@ -244,26 +154,29 @@ class _InterestSheetState extends State<_InterestSheet> {
     return Row(
       children: [
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  q,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
+          child: InkWell(
+            onTap: busy || count == 0 ? null : () => Navigator.pop(context, q),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    q,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  status,
-                  style: const TextStyle(color: _faint, fontSize: 12.5),
-                ),
-              ],
+                  const SizedBox(height: 3),
+                  Text(
+                    status,
+                    style: const TextStyle(color: _faint, fontSize: 12.5),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -279,14 +192,12 @@ class _InterestSheetState extends State<_InterestSheet> {
           TextButton.icon(
             onPressed: busy ? null : () => find(q),
             icon: const Icon(Icons.public_rounded, size: 16),
-            label: Text(
-              job == null ? tr('Search online', '联网查找') : tr('Retry', '重试'),
-            ),
+            label: Text(job == null ? action : tr('Retry', '重试')),
           )
         else if (daily)
           TextButton(
             onPressed: busy ? null : () => save('world_unfollow', {'query': q}),
-            child: Text(tr('Stop', '停止联网')),
+            child: Text(tr('Pause', '暂停订阅')),
           ),
         PopupMenuButton<String>(
           enabled: !busy,
@@ -305,8 +216,8 @@ class _InterestSheetState extends State<_InterestSheet> {
               await save('world_unfollow', {'query': q});
               return;
             }
-            if (action == 'find') {
-              await find(q);
+            if (action == 'find' || action == 'tavily') {
+              await find(q, provider: action == 'tavily' ? 'tavily' : 'exa');
               return;
             }
             if (await save('world_interests', {
@@ -326,11 +237,17 @@ class _InterestSheetState extends State<_InterestSheet> {
                 value: 'stop',
                 child: Text(
                   daily
-                      ? tr('Stop online updates', '停止联网更新')
+                      ? tr('Pause daily updates', '暂停订阅')
                       : tr('Clear web results', '清除联网结果'),
                 ),
               ),
             ],
+            if ((lib.state!['searchProviders'] as List?)?.contains('tavily') ==
+                true)
+              PopupMenuItem(
+                value: 'tavily',
+                child: Text(tr('Follow with Tavily', '用 Tavily 订阅')),
+              ),
             PopupMenuItem(value: 'edit', child: Text(tr('Edit topic', '修改方向'))),
             PopupMenuItem(
               value: 'delete',
@@ -346,9 +263,6 @@ class _InterestSheetState extends State<_InterestSheet> {
   Widget build(BuildContext context) {
     final picked = lib.interests;
     final list = directions;
-    final editingOnline =
-        editing != null &&
-        lib.entries('online').any((j) => j['query'] == editing);
     return PopScope(
       canPop: !busy,
       child: SafeArea(
@@ -378,7 +292,7 @@ class _InterestSheetState extends State<_InterestSheet> {
                         ),
                       ),
                       TextButton(
-                        onPressed: busy ? null : () => add(close: true),
+                        onPressed: busy ? null : () => Navigator.pop(context),
                         child: Text(
                           tr('Done', '完成'),
                           style: const TextStyle(
@@ -457,23 +371,6 @@ class _InterestSheetState extends State<_InterestSheet> {
                               ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          editingOnline
-                              ? tr(
-                                  'Editing clears web results and stops any updates.',
-                                  '修改后会停止原方向的联网更新，并清除未读结果。',
-                                )
-                              : tr(
-                                  'Saved here first. You decide what to search online.',
-                                  '先匹配站内文章。每个方向都由你单独确认是否联网。',
-                                ),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: _faint,
-                            height: 1.5,
-                          ),
-                        ),
                         const SizedBox(height: 12),
                         if (list.length < 12 || editing != null)
                           TextField(
@@ -481,10 +378,10 @@ class _InterestSheetState extends State<_InterestSheet> {
                             focusNode: focus,
                             readOnly: busy,
                             onSubmitted: (_) => add(),
-                            textInputAction: TextInputAction.done,
+                            textInputAction: TextInputAction.search,
                             style: const TextStyle(fontSize: 15),
                             decoration: InputDecoration(
-                              hintText: tr('e.g. Whale song', '输入一个方向，比如雨燕'),
+                              hintText: tr('e.g. Whale song', '比如，重生漫画'),
                               hintStyle: const TextStyle(
                                 color: Color(0xff797976),
                                 fontSize: 14,
@@ -501,17 +398,36 @@ class _InterestSheetState extends State<_InterestSheet> {
                                 4,
                                 14,
                               ),
-                              suffixIcon: IconButton(
-                                tooltip: editing == null
-                                    ? tr('Add topic', '添加方向')
-                                    : tr('Save topic', '保存方向'),
-                                onPressed: busy ? null : () => add(),
-                                icon: Icon(
-                                  editing == null
-                                      ? Icons.add_circle_rounded
-                                      : Icons.check_circle_rounded,
-                                  size: 27,
-                                  color: ink,
+                              suffixIcon: Padding(
+                                padding: const EdgeInsets.all(5),
+                                child: _WindowPress(
+                                  child: FilledButton.icon(
+                                    onPressed: busy ? null : add,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: ink,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      minimumSize: const Size(0, 40),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.search_rounded,
+                                      size: 17,
+                                    ),
+                                    label: Text(
+                                      action,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),

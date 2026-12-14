@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {open} from './social.js'
 import {onlineReader} from './world-follow.js'
 
-const params={query:'whale song',lang:'en',provider:'wikipedia'}
+const params={query:'whale song',lang:'en',provider:'exa'}
 const confirmed={...params,confirmed:true}
 
 function session(t,reader,handle='guest'){
@@ -32,7 +32,7 @@ function setup(){
 test('only a confirmed direction goes to search, and same-name guests never share subscriptions',async t=>{
  const {reader,calls}=setup()
  const a=session(t,reader),b=session(t,reader)
- assert.deepEqual(reader.providers(true),['wikipedia'])
+ assert.deepEqual(reader.providers(true),['exa','wikipedia'])
  await assert.rejects(a.follow(params))
  await assert.rejects(a.follow({...confirmed,provider:'tavily'}),/Forbidden/)
  assert.deepEqual(calls,[])

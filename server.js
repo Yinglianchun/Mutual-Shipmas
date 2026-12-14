@@ -6,6 +6,7 @@ import { accounts } from './accounts.js'
 import { handleMcp } from './mcp-http.js'
 import {guestSessions,guestAction,illustrate} from './guests.js'
 import {onlineReader} from './world-follow.js'
+import {openNews,usePublicNews} from './news-store.js'
 const demo=!process.argv.includes('--accounts')
 const localMail=!demo&&process.argv.includes('--local-mail')
 const publicOrigin=process.env.MUTUAL_ORIGIN
@@ -15,6 +16,7 @@ if(publicOrigin&&(demo||localMail||!publicOrigin.startsWith('https://')||new URL
 const file=demo?'social.sqlite':localMail?'mutual-local.sqlite':'mutual.sqlite'
 const database=(demo?process.env.DEMO_DB:process.env.MUTUAL_DB)||fileURLToPath(new URL(file,import.meta.url))
 const main=open(database,{demo})
+if(process.env.MUTUAL_NEWS!=='off')main.prepareNews=openNews(main.db)
 if(demo)main.seed()
 const port=Number(demo?process.env.DEMO_PORT||4176:process.env.MUTUAL_PORT||4190)
 const origin=publicOrigin||'http://127.0.0.1:'+port,host=new URL(origin).host
@@ -145,10 +147,17 @@ createServer(async(req,res)=>{
   const token=s.tokenFor(id+'/human')
   const call=(action,params)=>s.act(token,action,params)
   if(readingOps.has(op)){
+   if(main.prepareNews){
+    if(guest)usePublicNews(s.db,main.db)
+    if(op==='world')await main.prepareNews()
+    if(guest&&guests.find(req)!==guest)return json({error:'Guest session expired'},401)
+   }
    const online=op==='world_follow'||op==='world_unfollow'
-   const result=online?await reader.change(s.db,id+'/human',op,data.args,!!guest||demo):call(op,data.args??{})
+   const prefs=data.lang==='zh'||data.lang==='en'?{lang:data.lang}:{}
+   const args=op==='world'?{...prefs,...data.args}:data.args??{}
+   const result=online?await reader.change(s.db,id+'/human',op,args,!!guest||demo):call(op,args)
    if(online&&guest&&guests.find(req)!==guest)return json({error:'Guest session expired'},401)
-   const world=op==='world'?result:call('world')
+   const world=op==='world'?result:call('world',prefs)
    world.searchProviders=reader.providers(!!guest||demo)
    return json(op==='world'?{world}:{result,world})
   }

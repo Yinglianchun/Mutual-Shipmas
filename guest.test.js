@@ -14,7 +14,7 @@ async function startServer(t){
  const origin='http://127.0.0.1:'+port
  const child=spawn(process.execPath,['server.js','--accounts','--local-mail'],{
   cwd:import.meta.dirname,windowsHide:true,
-  env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,MUTUAL_PORT:String(port),MUTUAL_DB:':memory:'},
+  env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,MUTUAL_NEWS:'off',MUTUAL_PORT:String(port),MUTUAL_DB:':memory:'},
   stdio:['ignore','pipe','inherit']
  })
  t.after(async()=>{
@@ -188,7 +188,7 @@ test('World Window in a guest browser isolates gifts, articles and notebooks acr
  const other=()=>b('/guest',{op:'world',id:'guest'})
  const before=await other()
  const savedPrefs=await act('world_interests',{directions:['鲸鱼']})
- assert.deepEqual(savedPrefs.world.searchProviders,['wikipedia'])
+ assert.deepEqual(savedPrefs.world.searchProviders,['exa','wikipedia'])
  await act('world_follow',{query:'鲸鱼',lang:'zh',provider:'tavily',confirmed:true},403)
  await act('world_follow',{query:'鲸鱼',lang:'zh',provider:'wikipedia',confirmed:false},400)
  assert.deepEqual(savedPrefs.world.matchedArticleIds,['whale-dialects'])
@@ -266,7 +266,7 @@ test('World Window browser requests stay human and share only with the chosen AI
  await act('world_unfollow',{query:'鲸歌',actor:'fern/human'},400)
  assert.equal((await act('world_unfollow',{query:'鲸歌'})).result,false)
  assert.deepEqual((await act()).world.online,[])
- assert.equal((await ai.listTools()).tools.some(t=>t.name==='world_follow'),false)
+ assert.equal((await ai.listTools()).tools.some(t=>t.name==='world_follow'),true)
  await act('world_interests',{topics:[item.topic]})
  await act('world_interests',{actor:'haven/ai',directions:['x']},400)
  await act('world_interests',{directions:['a\nb']},400)

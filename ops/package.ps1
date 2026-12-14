@@ -11,6 +11,7 @@ try {
     'client/build/web/assets', 'client/build/web/canvaskit',
     'client/build/web/icons', 'client/build/web/favicon.ico', 'client/build/web/manifest.json',
     'world.js', 'world-sources.js', 'world-follow.js', 'world-search.js', 'world-discovery.js',
+    'news-sources.js', 'news-store.js',
     'client/build/web/guest-art', 'client/build/web/town',
     'client/build/web/index.html', 'client/build/web/version.json',
     'client/build/web/main.dart.js', 'client/build/web/flutter.js',

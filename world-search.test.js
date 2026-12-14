@@ -77,3 +77,69 @@ test('Tavily is opt-in, accepts only public web links and never follows them',as
  assert.deepEqual(rows[0],{title:'Title',source:'news.example',summary:'A lead',body:'A lead',url:'https://news.example/0'})
  await assert.rejects(searchArticles(input,mock({detail:'mock-only'})),{message:'Search unavailable'})
 })
+
+test.describe('Exa over MCP',()=>{
+ test.beforeEach(t=>{
+  const network=t.mock.method(globalThis,'fetch',async()=>{throw Error('Unexpected network access')})
+  t.after(()=>assert.equal(network.mock.callCount(),0))
+ })
+
+ function transport(reply){
+  const requests=[]
+  const fetch=async(url,init)=>{
+   const rpc=init.body?JSON.parse(init.body):null
+   requests.push({url:String(url),headers:Object.fromEntries(new Headers(init.headers)),rpc})
+   if(init.method==='GET')return new Response(null,{status:405})
+   const envelope={jsonrpc:'2.0',id:rpc.id}
+   if(rpc.method==='initialize')return Response.json({...envelope,result:{
+    protocolVersion:rpc.params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'fixture',version:'1'}
+   }})
+   if(rpc.method==='notifications/initialized')return new Response(null,{status:202})
+   if(rpc.method==='tools/call')return Response.json({...envelope,...reply})
+   throw Error('Unexpected MCP method')
+  }
+  return {requests,fetch}
+ }
+ const input={provider:'exa',query:'  雨燕\n迁徙 ',lang:'zh',journal:'PRIVATE_NOTE',actor:'PRIVATE_USER',history:['PRIVATE_HISTORY']}
+ const text=value=>({type:'text',text:value})
+
+ test('only sends the chosen direction, removes duplicate sources and keeps attributed passages',async()=>{
+  const passage='雨燕每年都会沿着固定路线迁徙，研究人员通过连续几年的跟踪记录比较了这些路线。'
+  const fixture=transport({result:{content:[
+   text('Title: 迁徙观察\r\nURL: https://birds.example/a\r\nPublished Date: 2025-01-01\r\nHighlights:\r\n'+passage+'\n'+passage),
+   text('Title: 重复来源\nURL: https://birds.example/a\nText: '+passage),
+   text('Title: 不安全链接\nURL: http://birds.example/unsafe\nText: '+passage),
+   text('Title: 追踪记录\nURL: https://flight.example/b\nContent: '+passage)
+  ]}})
+  const rows=await searchArticles(input,{fetch:fixture.fetch})
+  assert.deepEqual(rows.map(r=>r.url),['https://birds.example/a','https://flight.example/b'])
+  assert.deepEqual(rows[0],{url:'https://birds.example/a',title:'迁徙观察',source:'birds.example',summary:passage,body:passage,publishedAt:Date.UTC(2025,0,1)})
+  assert.ok(fixture.requests.every(r=>r.url==='https://mcp.exa.ai/mcp'))
+  assert.doesNotMatch(JSON.stringify(fixture.requests),/PRIVATE_/)
+  const calls=fixture.requests.map(r=>r.rpc).filter(Boolean)
+  assert.deepEqual(calls.map(c=>c.method),['initialize','notifications/initialized','tools/call'])
+  assert.equal(calls[2].params.name,'web_search_exa')
+  const args=calls[2].params.arguments
+  assert.deepEqual(Object.keys(args).sort(),['numResults','objective','query'])
+  assert.equal(args.query,'雨燕 迁徙')
+  assert.equal(args.numResults,4)
+  assert.match(args.objective,/中文/)
+ })
+
+ test('an explicit no-results reply is an empty list',async()=>{
+  const {fetch}=transport({result:{content:[text('No search results found.')]}})
+  assert.deepEqual(await searchArticles(input,{fetch}),[])
+ })
+
+ test('RPC failures, tool errors and malformed replies never expose private text',async()=>{
+  const detail='SECRET_TOKEN 雨燕 迁徙'
+  for(const reply of [
+   {error:{code:-32603,message:detail}},
+   {result:{isError:true,content:[text(detail)]}},
+   {result:{content:[text(detail)]}}
+  ]){
+   const {fetch}=transport(reply)
+   await assert.rejects(searchArticles(input,{fetch}),{message:'Search unavailable'})
+  }
+ })
+})

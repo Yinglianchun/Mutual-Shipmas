@@ -55,7 +55,8 @@ class _Library {
   final bool zh;
   String tr(String en, String cn) => zh ? cn : en;
   String topic(String id) {
-    if (id == 'web') return tr('From the web', '联网发现');
+    if (id.startsWith('q/')) return id.substring(2);
+    if (id == 'web') return tr('Followed', '自选方向');
     final labels = _topics[id]!;
     return tr(labels.$1, labels.$2);
   }
@@ -64,6 +65,31 @@ class _Library {
   Obj? state;
   List<Obj> entries(String key) => (state![key] as List).cast<Obj>();
   List<Obj> get articles => entries('articles');
+  List<String> get directions => (state!['directions'] as List).cast<String>();
+  String channel(Obj a) {
+    final topics = a['directions'] as List?;
+    if (a['topic'] == 'web' && topics != null && topics.isNotEmpty)
+      return topics.first;
+    return topic(a['topic']);
+  }
+
+  String published(Obj a) {
+    final millis = a['publishedAt'];
+    if (millis is! int) return '';
+    final d = DateTime.fromMillisecondsSinceEpoch(millis);
+    final now = DateTime.now();
+    final age = now.difference(d);
+    if (age.inMinutes < 1) return tr('Just now', '刚刚');
+    if (age.inHours < 1)
+      return tr('${age.inMinutes}m ago', '${age.inMinutes} 分钟前');
+    if (age.inHours < 24)
+      return tr('${age.inHours}h ago', '${age.inHours} 小时前');
+    if (age.inDays < 7) return tr('${age.inDays}d ago', '${age.inDays} 天前');
+    return _wDate(millis, zh);
+  }
+
+  String byline(Obj a) =>
+      [a['source'], if (published(a).isNotEmpty) published(a)].join('  ·  ');
   List<Obj> get discoveries =>
       (state!['discoveries'] as List? ?? const []).cast<Obj>();
   Obj article(String id) => articles
@@ -74,7 +100,12 @@ class _Library {
       (state!['interests'] as List).cast<String>().toSet();
   bool get hasGift => entries('capsules').any((c) => c['from'] == '$id/ai');
   Future<dynamic> call(String op, [Obj args = const {}]) async {
-    final data = await accountPost(path, {'id': id, 'op': op, 'args': args});
+    final data = await accountPost(path, {
+      'id': id,
+      'op': op,
+      'args': args,
+      'lang': zh ? 'zh' : 'en',
+    });
     state = data['world'];
     return data['result'];
   }
@@ -326,7 +357,7 @@ class _WindowHomeState extends State<_WindowHome> {
 
   Future<void> editInterests() async {
     final previous = lib.state;
-    await showModalBottomSheet<void>(
+    final selected = await showModalBottomSheet<String>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -335,26 +366,45 @@ class _WindowHomeState extends State<_WindowHome> {
       showDragHandle: true,
       builder: (_) => _InterestSheet(lib),
     );
-    if (!mounted || identical(previous, lib.state)) return;
+    if (!mounted || (selected == null && identical(previous, lib.state)))
+      return;
     setState(() {
       edition = lib.articles;
-      if (filter == 'web' && lib.discoveries.isEmpty) filter = null;
+      if (selected != null) {
+        search.clear();
+        filter = 'q/' + selected;
+      }
+      if (filter?.startsWith('q/') == true &&
+          !lib.directions.contains(filter!.substring(2)))
+        filter = null;
     });
-    panes.currentState?.select(0);
+    panes.currentState?.select(selected == null ? 0 : 1);
   }
 
   Widget readingList(bool explore) {
     final query = search.text.trim().toLowerCase();
     final section = explore ? 'explore' : 'for-you';
-    final records = lib.discoveries
-        .followedBy(edition)
+    final urls = edition.map((item) => item['url']).toSet();
+    final all = <Obj>[
+      ...edition,
+      if (explore && (query.isNotEmpty || filter?.startsWith('q/') == true))
+        for (final a in lib.discoveries)
+          if (urls.add(a['url'])) a,
+    ];
+    final records = all
         .where(
           (a) =>
               !explore ||
-              ((filter == null || a['topic'] == filter) &&
+              ((filter == null ||
+                      a['topic'] == filter ||
+                      (filter!.startsWith('q/') &&
+                          (a['directions'] as List? ?? []).contains(
+                            filter!.substring(2),
+                          ))) &&
                   [
                     a['title'],
                     a['titleZh'],
+                    ...?a['directions'] as List?,
                     a['source'],
                     a['url'],
                     a['summary'],
@@ -371,96 +421,119 @@ class _WindowHomeState extends State<_WindowHome> {
       padding: const EdgeInsets.symmetric(horizontal: 21),
       child: child,
     );
-    return ListView(
-      padding: const EdgeInsets.only(top: 17, bottom: 20),
-      key: PageStorageKey('list-$explore'),
-      children: [
-        if (explore) ...[
-          inset(
-            TextField(
-              controller: search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: tr('Search stories or topics', '搜索标题、来源或关键词'),
-                prefixIcon: const Icon(Icons.search_rounded, size: 21),
-                suffixIcon: search.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: tr('Clear search', '清除搜索'),
-                        onPressed: () => setState(search.clear),
-                        icon: const Icon(Icons.close, size: 18),
-                      ),
-                isDense: true,
-                filled: true,
-                fillColor: const Color(0xfff0f0ef),
-                border: OutlineInputBorder(
-                  borderSide: BorderSide.none,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          _TopicStrip(
-            lib: lib,
-            selected: filter,
-            select: (topic) => setState(() => filter = topic),
-          ),
-          const SizedBox(height: 6),
-        ],
-        if (records.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 21),
-            child: Text(
-              tr('No matches. Try another topic.', '没有匹配的内容，换个主题试试。'),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        for (final (i, a) in records.indexed)
-          if (i == 0 && !explore)
+    return RefreshIndicator(
+      color: ink,
+      backgroundColor: Colors.white,
+      onRefresh: start,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: 17, bottom: 20),
+        key: PageStorageKey('list-$explore-$filter'),
+        children: [
+          if (explore) ...[
             inset(
-              Builder(
-                builder: (ctx) => _WindowPress(
-                  scale: .977,
-                  child: InkWell(
-                    onTap: () => read(a['id'], section, ctx),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!_webStory(a)) ...[
-                          _StoryArt(a, height: 158, section: section),
-                          const SizedBox(height: 16),
-                        ],
-                        Text(
-                          '${lib.topic(a['topic']).toUpperCase()}  /  ${a['source']}${seen.contains(a['id']) ? tr('  ·  Read', '  ·  已读') : ''}',
-                          style: _type,
+              TextField(
+                controller: search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: tr('Search stories or topics', '搜索标题、来源或关键词'),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 21),
+                  suffixIcon: search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: tr('Clear search', '清除搜索'),
+                          onPressed: () => setState(search.clear),
+                          icon: const Icon(Icons.close, size: 18),
                         ),
-                        const SizedBox(height: 8),
-                        Text(lib.text(a, 'title'), style: _book(lib.zh, 38)),
-                        const SizedBox(height: 9),
-                        Text(
-                          lib.text(a, 'summary'),
-                          style: const TextStyle(height: 1.45, fontSize: 15),
-                        ),
-                        const SizedBox(height: 20),
-                        const Divider(height: 1, color: _rule),
-                      ],
-                    ),
+                  isDense: true,
+                  filled: true,
+                  fillColor: const Color(0xfff0f0ef),
+                  border: OutlineInputBorder(
+                    borderSide: BorderSide.none,
+                    borderRadius: BorderRadius.circular(16),
                   ),
                 ),
               ),
-            )
-          else
-            inset(
-              _StoryTile(
-                lib,
-                a,
-                (ctx) => read(a['id'], section, ctx),
-                section: section,
-                seen: seen.contains(a['id']),
+            ),
+            const SizedBox(height: 10),
+            _TopicStrip(
+              lib: lib,
+              selected: filter,
+              select: (topic) => setState(() => filter = topic),
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (records.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 21),
+              child: Text(
+                explore
+                    ? tr('No matches. Try another topic.', '没有匹配的内容，换个主题试试。')
+                    : tr(
+                        'No new articles in the last 7 days. Pull to refresh.',
+                        '近七天暂无新资讯，下拉刷新。',
+                      ),
+                textAlign: TextAlign.center,
               ),
             ),
-      ],
+          for (final (i, a) in records.indexed)
+            if (i == 0 && !explore)
+              inset(
+                Builder(
+                  builder: (ctx) => _WindowPress(
+                    scale: .977,
+                    child: InkWell(
+                      onTap: () => read(a['id'], section, ctx),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (!_webStory(a)) ...[
+                            _StoryArt(a, height: 158, section: section),
+                            const SizedBox(height: 16),
+                          ],
+                          Text(
+                            '${lib.channel(a)}  /  ${lib.byline(a)}${seen.contains(a['id']) ? tr('  ·  Read', '  ·  已读') : ''}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: _type,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            lib.text(a, 'title'),
+                            style: _book(
+                              lib.zh,
+                              lib.text(a, 'title').length > 22 ? 31 : 37,
+                            ).copyWith(height: 1.22),
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 9),
+                          Text(
+                            lib.text(a, 'summary'),
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(height: 1.45, fontSize: 15),
+                          ),
+                          const SizedBox(height: 20),
+                          const Divider(height: 1, color: _rule),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              inset(
+                _StoryTile(
+                  lib,
+                  a,
+                  (ctx) => read(a['id'], section, ctx),
+                  section: section,
+                  seen: seen.contains(a['id']),
+                ),
+              ),
+        ],
+      ),
     );
   }
 
@@ -469,7 +542,7 @@ class _WindowHomeState extends State<_WindowHome> {
     if (linkedArticle != null) return _Reading(lib, linkedArticle!);
     if (lib.state == null)
       return _WindowFrame(
-        tr('World Window', '世界之窗'),
+        tr('News', '资讯'),
         Center(
           child: failed
               ? _Pill(tr('Retry', '重试'), Icons.refresh_rounded, start)
@@ -478,7 +551,7 @@ class _WindowHomeState extends State<_WindowHome> {
         root: widget.articleId == null,
       );
     return _WindowFrame(
-      tr('World Window', '世界之窗'),
+      tr('News', '资讯'),
       _WindowPanes(
         key: panes,
         labels: [tr('For you', '推荐'), tr('Explore', '探索'), tr('Random', '随机')],
@@ -638,9 +711,7 @@ class _TopicStripState extends State<_TopicStrip> {
                 children: [
                   for (final t in [
                     null,
-                    if (widget.lib.discoveries.isNotEmpty ||
-                        widget.selected == 'web')
-                      'web',
+                    for (final q in widget.lib.directions) 'q/' + q,
                     ..._topics.keys,
                   ])
                     Builder(
@@ -708,7 +779,14 @@ Widget _topicChip(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),
-              child: Text(label),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 165),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
           ),
         ),
@@ -749,7 +827,7 @@ class _StoryTile extends StatelessWidget {
                     children: [
                       Text(
                         detail == null
-                            ? a['source']
+                            ? lib.byline(a)
                             : '$detail  ·  ${a['source']}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -769,7 +847,7 @@ class _StoryTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        lib.topic(a['topic']) +
+                        lib.channel(a) +
                             (seen ? lib.tr('  ·  Read', '  ·  已读') : ''),
                         style: const TextStyle(color: _faint, fontSize: 12),
                       ),
@@ -811,7 +889,7 @@ class _Reading extends StatelessWidget {
             _StoryArt(a, height: 184, section: section),
             const SizedBox(height: 22),
           ],
-          Text(a['source'], style: _type),
+          Text(lib.byline(a), style: _type),
           const SizedBox(height: 10),
           Text(lib.text(a, 'title'), style: _book(lib.zh, 40)),
           const SizedBox(height: 17),

@@ -277,8 +277,8 @@ class Dock extends StatelessWidget {
   const Dock(this.active, this.select, this.zh, {super.key});
   static const tabs = ['inbox', 'feed', 'world', 'me'];
   List<String> get labels => zh
-      ? const ['消息', '好友圈', '世界之窗', '我的']
-      : const ['Chats', 'Moments', 'World', 'Me'];
+      ? const ['消息', '好友圈', '资讯', '我的']
+      : const ['Chats', 'Moments', 'News', 'Me'];
   @override
   Widget build(BuildContext context) {
     final current = tabs.indexOf(active);

@@ -10,6 +10,8 @@
 !world-follow.js
 !world-search.js
 !world-discovery.js
+!news-sources.js
+!news-store.js
 !world-sources.js
 !client/build/web/town/
 !client/build/web/town/**

@@ -7,7 +7,15 @@ Future<Obj> accountPost(String path, Obj body) async {
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode(body),
       )
-      .timeout(Duration(seconds: path == '/auth/code' ? 30 : 10));
+      .timeout(
+        Duration(
+          seconds: path == '/auth/code'
+              ? 30
+              : body['op'] == 'world_follow'
+              ? 20
+              : 10,
+        ),
+      );
   if (response.statusCode == 401) web.window.location.reload();
   final value = jsonDecode(utf8.decode(response.bodyBytes)) as Obj;
   if (response.statusCode != 200) throw Exception(value['error']);

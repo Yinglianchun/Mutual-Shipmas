@@ -1,6 +1,7 @@
 import {randomInt} from 'node:crypto'
 import {z} from 'zod'
 import {discoveryStore} from './world-discovery.js'
+import {week} from './news-store.js'
 import {articles} from './world-sources.js'
 export {discoveryStore}
 
@@ -16,15 +17,19 @@ const aliases={
  'saturn-rings':['星空','night sky','行星环'],
  'voyager':['星空','太空探索','space exploration']
 }
-const searchable=articles.map(a=>({
- id:a.id,fields:[a.title,a.titleZh,a.summary,a.summaryZh,a.body,a.bodyZh,a.source,...(aliases[a.id]??[])].map(keyOf)
-}))
+function searchFields(a){
+ return [a.title,a.titleZh,a.summary,a.summaryZh,a.body,a.bodyZh,a.source,...(aliases[a.id]??[])].filter(Boolean).map(keyOf)
+}
+const searchable=new Map(articles.map(a=>[a.id,searchFields(a)]))
 const id=z.number().int().positive()
-const articleId=z.string().refine(key=>library.has(key)||/^web-[0-9a-f-]{36}$/.test(key))
+const articleId=z.string().refine(key=>library.has(key)||/^(?:web|news)-[0-9a-f-]{36}$/.test(key))
 const text=max=>z.string().trim().max(max).refine(s=>!s.includes('\0'))
 const required=max=>text(max).refine(s=>s.length>0)
 export const worldInputs={
- world:{},
+ world:{
+  direction:direction.optional(),topic:z.enum([...topics,'web']).optional(),lang:z.enum(['en','zh']).optional(),
+  unreadOnly:z.boolean().optional(),limit:z.number().int().min(1).max(64).optional()
+ },
  world_interests:{
   topics:z.array(z.enum(topics)).max(topics.length).optional(),
   directions:z.array(direction).max(12).optional()
@@ -42,6 +47,34 @@ export const worldInputs={
 }
 const schemas=Object.fromEntries(Object.entries(worldInputs).map(([op,fields])=>[op,z.strictObject(fields)]))
 const metadata=articles.map(({body,bodyZh,...article})=>article)
+
+function edition(ranked,discoveries,seen,{direction,topic,unreadOnly,limit}){
+ const include=a=>(!direction||a.directions.includes(direction))&&(!topic||a.topic===topic)&&(!unreadOnly||!seen.has(a.id))
+ const local=ranked.filter(include)
+ // Spread a burst from a single publisher across the page.
+ for(let i=1;i<local.length-1;i++){
+  if(local[i].source!==local[i-1].source)continue
+  const next=local.findIndex((a,j)=>j>i&&a.source!==local[i].source&&seen.has(a.id)===seen.has(local[i].id)&&
+    Math.abs(a.publishedAt-local[i].publishedAt)<86400000)
+  if(next!==-1)local.splice(i,0,local.splice(next,1)[0])
+ }
+ // Keep public IDs addressable when search returns the same source.
+ const urls=new Set(local.map(a=>a.url))
+ const fresh=[],read=[]
+ for(const item of discoveries){
+  if(!include(item)||urls.has(item.url))continue
+  urls.add(item.url)
+  if(seen.has(item.id))read.push(item)
+  else fresh.push(item)
+ }
+ fresh.sort((a,b)=>(b.publishedAt??0)-(a.publishedAt??0))
+ const mixed=[]
+ for(let i=0;i<Math.max(local.length,fresh.length);i++){
+  if(fresh[i])mixed.push(fresh[i])
+  if(local[i])mixed.push(local[i])
+ }
+ return mixed.concat(read).slice(0,limit)
+}
 
 export function worldWindow(db,{one,all,run}){
  db.exec(`
@@ -81,19 +114,35 @@ export function worldWindow(db,{one,all,run}){
    case 'world':{
     const prefs=one('SELECT topics,directions FROM worldInterests WHERE actor=?',actor)
     const interests=JSON.parse(prefs?.topics??'[]'),directions=JSON.parse(prefs?.directions??'[]')
+    if(data.direction)check(directions.includes(data.direction))
     const keys=directions.map(keyOf)
-    const matches=new Set(searchable.filter(a=>keys.some(k=>a.fields.some(f=>f.includes(k)))).map(a=>a.id))
     const history=all('SELECT articleId,openedAt FROM worldHistory WHERE actor=? ORDER BY openedAt DESC,rowid DESC',actor)
     const seen=new Set(history.map(row=>row.articleId))
-    const rank=a=>(matches.has(a.id)?4:0)+(interests.includes(a.topic)?2:0)-(seen.has(a.id)?1:0)
+    const {publicArticles,...web}=discovery.state(actor,seen)
+    if(publicArticles)web.archive.push(...metadata.filter(a=>seen.has(a.id)))
+    const rank=a=>{
+     const relevance=(a.directions.length?2:0)+(interests.includes(a.topic)?1:0)
+     if(!publicArticles)return relevance*2-Number(seen.has(a.id))
+     // Language breaks close calls without hiding newer articles in other languages.
+     const language=data.lang&&a.lang===data.lang?6:0
+     return a.publishedAt+(relevance*12+language)*3600000
+    }
     const sharedJournals=ai?all(`SELECT ${journalFields} FROM journals WHERE actor=? AND shared=1 ORDER BY id DESC`,partner).map(journal):[]
     for(const note of sharedJournals){
-     if(note.articleId?.startsWith('web-'))note.article=discovery.metadata(partner,note.articleId)
+     if(note.articleId&&!library.has(note.articleId))note.article=discovery.metadata(partner,note.articleId)
     }
-    const ranked=metadata.map(a=>({...a})).sort((a,b)=>rank(b)-rank(a))
+    const ranked=(publicArticles??metadata).map(a=>{
+     const fields=searchable.get(a.id)??searchFields(a)
+     return {...a,directions:directions.filter((_,i)=>fields.some(field=>field.includes(keys[i])))}
+    }).sort((a,b)=>{
+     if(publicArticles&&seen.has(a.id)!==seen.has(b.id))return seen.has(a.id)?1:-1
+     return rank(b)-rank(a)
+    })
+    const relevant=publicArticles&&!data.direction&&data.topic!=='web'
+     ?web.discoveries.filter(a=>a.publishedAt>Date.now()-week):web.discoveries
     return {
-     articles:ranked,interests,history,directions,...discovery.state(actor,seen),
-     matchedArticleIds:ranked.filter(a=>matches.has(a.id)).map(a=>a.id),
+     articles:edition(ranked,relevant,seen,data),interests,history,directions,...web,
+     matchedArticleIds:ranked.filter(a=>a.directions.length).map(a=>a.id),
      journals:all(`SELECT ${journalFields} FROM journals WHERE actor=? ORDER BY id DESC`,actor).map(journal),
      sharedJournals,
      capsules:all(`SELECT ${capsuleFields} FROM capsules WHERE recipient=? ORDER BY id DESC`,actor)
@@ -124,7 +173,7 @@ export function worldWindow(db,{one,all,run}){
     if(articleId!==null)check(one('SELECT 1 FROM worldHistory WHERE actor=? AND articleId=?',actor,articleId))
     if(quote){
      const article=lookup(articleId)
-     check(article&&(article.body.includes(quote)||article.bodyZh?.includes(quote)))
+     check(article&&(article.body?.includes(quote)||article.bodyZh?.includes(quote)))
     }
     const fields=[title,body,articleId,quote,Number(shared),actor]
     const row=id===undefined?

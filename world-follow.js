@@ -3,7 +3,7 @@ import {discoveryStore} from './world-discovery.js'
 import {searchArticles} from './world-search.js'
 
 const query=z.string().trim().min(1)
-const follow=z.strictObject({query,lang:z.enum(['en','zh']),provider:z.enum(['wikipedia','tavily']),confirmed:z.literal(true)})
+const follow=z.strictObject({query,lang:z.enum(['en','zh']),provider:z.enum(['exa','wikipedia','tavily']),confirmed:z.literal(true)})
 const unfollow=z.strictObject({query})
 
 // A guest has its own short-lived SQLite database. Never key these stores by
@@ -14,7 +14,7 @@ export function onlineReader({search=searchArticles,tavily=!!process.env.TAVILY_
   if(!stores.has(db))stores.set(db,discoveryStore(db))
   return stores.get(db)
  }
- const providers=guest=>tavily&&!guest?['wikipedia','tavily']:['wikipedia']
+ const providers=guest=>tavily&&!guest?['exa','wikipedia','tavily']:['exa','wikipedia']
  // Recycling guest sessions must not bypass the limit or exhaust a reader's allowance.
  const requests=new Map()
  let resetAt=0

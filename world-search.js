@@ -1,4 +1,6 @@
 import {isIP} from 'node:net'
+import {Client} from '@modelcontextprotocol/sdk/client/index.js'
+import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
 const userAgent='MutualWorldWindow/1.0 (https://mutualtown.cn/; reader-initiated article search)'
 const clean=value=>typeof value==='string'
@@ -20,6 +22,52 @@ function webResult(row){
  const host=link.hostname.replace(/\.$/,'')
  if(isIP(host)||!host.includes('.')||/\.(localhost|local|internal)$/i.test(host))return null
  return article(row.title,link.href,host,row.content)
+}
+
+// Exa's hosted MCP returns plain text records. Keep the cited passages,
+// not the engine's headers, repeated titles, menus or Markdown images.
+function exaRows(content){
+ const rows=new Map()
+ const text=content.filter(c=>c.type==='text').map(c=>c.text).join('\n').replaceAll('\r','')
+ const records=text.split(/(?=^Title: [^\n]+\nURL: )/m)
+ for(const record of records){
+  const match=record.match(/^Title: ([^\n]+)\nURL: ([^\n]+)\n(?:[^\n]*\n){0,6}?(?:Highlights|Text|Content):[ \t]*([\s\S]*)$/)
+  if(!match)continue
+  const [,title,url,excerpt]=match
+  const lines=excerpt.split('\n')
+   .map(line=>clean(line.replace(/!\[[^\]]*\]\([^)]+\)/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/^[#>*\s]+/,'').replaceAll('**','')))
+   .filter(line=>line.length>=15&&!line.startsWith(title)&&!/^https?:|^\||^\[?\.{3}/i.test(line))
+  const paragraphs=lines.filter(line=>line.length>=30&&/[。？！.!?]/u.test(line))
+  const body=[...new Set(paragraphs.length?paragraphs:lines)]
+  const row=webResult({title,url,content:body.join(' … ')})
+  const stamp=Date.parse(record.match(/\nPublished(?: Date)?: ([^\n]+)/)?.[1]??'')
+  if(row&&Number.isFinite(stamp)&&stamp<=Date.now())row.publishedAt=stamp
+  if(row&&!rows.has(row.url))rows.set(row.url,row)
+ }
+ if(!rows.size&&!/^(?:no (?:search )?results|no relevant results)/i.test(text.trim())&&!text.includes('Title: '))throw Error('Search unavailable')
+ return [...rows.values()]
+}
+
+async function exaSearch(query,lang,fetcher,timeoutMs){
+ const client=new Client({name:'mutual-news',version:'1'})
+ const deadline=AbortSignal.timeout(timeoutMs)
+ const transport=new StreamableHTTPClientTransport(new URL('https://mcp.exa.ai/mcp'),{
+  fetch:(url,init)=>fetcher(url,{...init,redirect:'error',
+   signal:init?.signal?AbortSignal.any([deadline,init.signal]):deadline})
+ })
+ try{
+  await client.connect(transport)
+  const objective=lang==='zh'
+   ?'寻找与检索词直接相关的中文网页，优先最近七天发布的原始来源；如果没有近期结果，也可提供创作者、出版方发布的相关介绍，附上文章标题、网址和原文片段。排除盗版、无关的聚合页和广告。'
+   :'Find relevant English articles, prioritizing original publications from the past seven days and using older sources only when needed. Include source URLs and relevant passages. Exclude ads, piracy and link aggregators.'
+  const result=await client.callTool({name:'web_search_exa',arguments:{query,numResults:4,objective}},undefined,{signal:deadline})
+  if(result.isError)throw Error()
+  return exaRows(result.content)
+ }catch{
+  throw Error('Search unavailable')
+ }finally{
+  await client.close()
+ }
 }
 
 async function request(fetcher,url,init,timeoutMs){
@@ -46,9 +94,11 @@ async function request(fetcher,url,init,timeoutMs){
 export async function searchArticles({query,lang='en',provider='wikipedia'},options={}){
  query=clean(query)
  if(!query||[...query].length>240||!['en','zh'].includes(lang))throw Error('Invalid search')
- const {fetch:fetcher=globalThis.fetch,timeoutMs=7000}=options
+ const {fetch:fetcher=globalThis.fetch,timeoutMs=provider==='exa'?15000:7000}=options
  let rows
- if(provider==='wikipedia'){
+ if(provider==='exa'){
+  rows=await exaSearch(query,lang,fetcher,timeoutMs)
+ }else if(provider==='wikipedia'){
   const origin=`https://${lang}.wikipedia.org`
   const params=new URLSearchParams({
    action:'query',generator:'search',gsrsearch:query,gsrlimit:4,prop:'extracts',
