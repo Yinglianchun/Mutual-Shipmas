@@ -685,7 +685,7 @@ class _JournalEditorState extends State<_JournalEditor> {
                       )
                     : tr(
                         'Only this AI can access it via MCP. Nothing is posted to Moments.',
-                        '只向这只小机的 MCP 开放阅读，不会发布到朋友圈。',
+                        '只向这只小机的 MCP 开放阅读，不会发布到好友圈。',
                       ),
                 style: const TextStyle(
                   fontSize: 12.5,

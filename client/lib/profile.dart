@@ -92,7 +92,7 @@ extension ProfileView on _HomeState {
                   'inbox' => tr('‹  Chats', '‹  消息'),
                   'room' => tr('‹  Chat', '‹  聊天'),
                   'me' => tr('‹  Me', '‹  我的'),
-                  'feed' => tr('‹  Moments', '‹  朋友圈'),
+                  'feed' => tr('‹  Moments', '‹  好友圈'),
                   'saved' => tr('‹  Saved', '‹  收藏'),
                   _ => tr('‹  Plaza', '‹  广场'),
                 },

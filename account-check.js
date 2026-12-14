@@ -57,9 +57,9 @@ try{
  const joining=guestCall('join')
  await click(71,800)
  assert.equal((await (await joining).json()).states.rue,'open')
- await type(135,728,'Hello!')
+ await type(135,806,'Hello!')
  const sending=guestCall('send')
- await click(352,728)
+ await click(352,806)
  const room=(await (await sending).json()).rooms.rue
  assert.equal(room.at(-2).body,'Hello!')
  assert.equal(room.at(-1).author,'rue/ai')

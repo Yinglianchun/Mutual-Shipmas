@@ -62,32 +62,211 @@ class _PressState extends State<Press> {
   );
 }
 
-class Bubble extends StatelessWidget {
-  const Bubble({
-    super.key,
-    required this.mine,
+// Place a newly sent line at the actual input before it settles in the list.
+// The normal bubble keeps its layout, so the avatar, time and old rows stay put.
+class _BubbleArrival extends StatefulWidget {
+  const _BubbleArrival({
     required this.fresh,
+    required this.source,
+    required this.text,
+    required this.color,
+    required this.corners,
+    required this.delayReply,
     required this.child,
   });
-  final bool mine, fresh;
+  final bool fresh, delayReply;
+  final Rect? source;
+  final String text;
+  final Color color;
+  final BorderRadius corners;
   final Widget child;
+
   @override
-  Widget build(BuildContext context) {
-    final edge = mine ? Alignment.bottomRight : Alignment.bottomLeft;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: fresh ? 0.0 : 1.0, end: 1.0),
-      duration: motion(context, 260),
-      curve: glide,
-      child: child,
-      builder: (context, t, content) => Transform.translate(
-        offset: Offset((mine ? 9 : -9) * (1 - t), 13 * (1 - t)),
-        child: Transform.scale(
-          alignment: edge,
-          scale: .84 + .16 * t,
-          child: Opacity(opacity: (t * 1.7).clamp(0.0, 1.0), child: content),
+  State<_BubbleArrival> createState() => _BubbleArrivalState();
+}
+
+class _BubbleArrivalState extends State<_BubbleArrival>
+    with SingleTickerProviderStateMixin {
+  final portal = OverlayPortalController();
+  late final clock = AnimationController(vsync: this);
+  late final Rect? source = widget.source;
+  late final bool delayed = widget.delayReply;
+  Rect? destination;
+  SpringSimulation? flight;
+  late final bool isNew = widget.fresh;
+  bool done = false;
+  static const _ease = Cubic(.32, .72, 0, 1);
+
+  @override
+  void initState() {
+    super.initState();
+    done = !isNew;
+    if (!done) WidgetsBinding.instance.addPostFrameCallback((_) => present());
+  }
+
+  void present() {
+    if (!mounted) return;
+    final start = source;
+    final box = _origin(context);
+    final scroll = Scrollable.maybeOf(context)?.position;
+    if (MediaQuery.disableAnimationsOf(context) ||
+        box == null ||
+        scroll == null ||
+        !scroll.hasContentDimensions) {
+      setState(() => done = true);
+      return;
+    }
+    if (start != null &&
+        box.height < 110 &&
+        box.width <= start.width &&
+        scroll.extentAfter < scroll.viewportDimension) {
+      final end = box.translate(0, -scroll.extentAfter);
+      final distance = (start.bottomRight - end.bottomRight).distance;
+      // A short trip needs less damping to make the same two-pixel rebound.
+      final log = math.log(math.max(2, distance / 2));
+      final damping = log / math.sqrt(log * log + math.pi * math.pi);
+      flight = SpringSimulation(
+        SpringDescription(
+          mass: 1,
+          stiffness: 232,
+          damping: 2 * damping * math.sqrt(232),
+        ),
+        0,
+        1,
+        0,
+      );
+      destination = end;
+      portal.show();
+    }
+    clock.duration = Duration(
+      milliseconds: destination != null
+          ? 455
+          : delayed
+          ? 440
+          : 300,
+    );
+    clock.forward().then((_) {
+      if (!mounted) return;
+      if (portal.isShowing) portal.hide();
+      setState(() => done = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    if (isNew) clock.dispose();
+    super.dispose();
+  }
+
+  Widget flying(BuildContext context) {
+    final start = source!, end = destination!;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: AnimatedBuilder(
+          animation: clock,
+          builder: (_, _) {
+            final t = clock.value;
+            final travel = flight!.x(.455 * t);
+            final settle = Curves.easeOut.transform(
+              ((t - .78) / .22).clamp(0.0, 1.0),
+            );
+            final anchor = Offset.lerp(
+              start.bottomRight,
+              end.bottomRight,
+              travel + (1 - travel) * settle,
+            )!;
+            final fit = glide.transform((t / .34).clamp(0.0, 1.0));
+            final width = start.width + (end.width - start.width) * fit;
+            final height = start.height + (end.height - start.height) * fit;
+            final squeeze = t < 1 / 3
+                ? Curves.easeOut.transform(t * 3)
+                : 1 -
+                      const Cubic(.19, 0, .48, 1).transform(
+                        ((t - 1 / 3) / (.90 - 1 / 3)).clamp(0.0, 1.0),
+                      );
+            final strength = math.min(1.0, end.longestSide / 360) * squeeze;
+            final x =
+                (1 - fit) *
+                    math.min(55.0, math.max(0.0, start.width - end.width)) +
+                14;
+            return Stack(
+              children: [
+                Positioned(
+                  left: anchor.dx - width,
+                  top: anchor.dy - height,
+                  width: width,
+                  height: height,
+                  child: Transform.scale(
+                    scaleX: 1 - 18 * strength / width,
+                    scaleY: 1 - 4 * strength / height,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Color.lerp(Colors.white, widget.color, fit),
+                        borderRadius: BorderRadius.lerp(
+                          BorderRadius.circular(29),
+                          widget.corners,
+                          fit,
+                        ),
+                      ),
+                      child: Stack(
+                        clipBehavior: Clip.hardEdge,
+                        children: [
+                          Positioned(
+                            left: x,
+                            top: (height - end.height) / 2 + 9,
+                            width: end.width - 28,
+                            child: Text(
+                              widget.text,
+                              style: const TextStyle(
+                                fontFamily: 'DM',
+                                fontFamilyFallback: ['NotoSC'],
+                                fontSize: 15,
+                                height: 1.35,
+                                fontWeight: FontWeight.w400,
+                                color: ink,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (done || MediaQuery.disableAnimationsOf(context)) return widget.child;
+    final content = AnimatedBuilder(
+      animation: clock,
+      child: widget.child,
+      builder: (_, child) {
+        if (destination != null) return Opacity(opacity: 0, child: child);
+        final t = _ease.transform(
+          delayed
+              ? ((clock.value * 440 - 140) / 300).clamp(0.0, 1.0)
+              : clock.value,
+        );
+        return Transform.translate(
+          offset: Offset(0, 15 * (1 - t)),
+          child: Opacity(opacity: t, child: child),
+        );
+      },
+    );
+    return source == null
+        ? content
+        : OverlayPortal(
+            controller: portal,
+            overlayChildBuilder: flying,
+            child: content,
+          );
   }
 }
 
@@ -98,7 +277,7 @@ class Dock extends StatelessWidget {
   const Dock(this.active, this.select, this.zh, {super.key});
   static const tabs = ['inbox', 'feed', 'plaza', 'me'];
   List<String> get labels => zh
-      ? const ['消息', '朋友圈', '广场', '我的']
+      ? const ['消息', '好友圈', '广场', '我的']
       : const ['Chats', 'Moments', 'Plaza', 'Me'];
   @override
   Widget build(BuildContext context) {

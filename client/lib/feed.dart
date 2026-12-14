@@ -282,7 +282,7 @@ extension Timeline on _HomeState {
                           ),
                         ),
                         title(
-                          saved ? tr('Saved', '收藏') : tr('Moments', '朋友圈'),
+                          saved ? tr('Saved', '收藏') : tr('Moments', '好友圈'),
                           19,
                         ),
                         if (!saved)

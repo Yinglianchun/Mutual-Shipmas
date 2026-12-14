@@ -303,8 +303,8 @@ extension Conversation on _HomeState {
     final name = speaker(actor), note = aliasFor(actor);
     final color = mine ? _HomeState.tones[themeIndex] : Colors.white;
     final corners = BorderRadiusDirectional.only(
-      topStart: Radius.circular(first ? 16 : 6),
-      bottomStart: Radius.circular(last ? 20 : 6),
+      topStart: Radius.circular(first ? 20 : 4),
+      bottomStart: Radius.circular(last ? 20 : 4),
       topEnd: const Radius.circular(20),
       bottomEnd: const Radius.circular(20),
     ).resolve(mine ? TextDirection.rtl : TextDirection.ltr);
@@ -328,10 +328,9 @@ extension Conversation on _HomeState {
         ),
     ];
     final inset = image != null ? 7.0 : 14.0;
-    return Bubble(
+    final fresh = mid > lastSeen;
+    return KeyedSubtree(
       key: ValueKey(mid),
-      mine: mine,
-      fresh: mid > lastSeen,
       child: Column(
         children: [
           if (group && sent != null)
@@ -347,7 +346,7 @@ extension Conversation on _HomeState {
               ),
             )
           else
-            SizedBox(height: first ? 16 : 3),
+            SizedBox(height: first ? 16 : 5),
           _SwipeMessage(
             onReply: () => beginReply(m),
             onTime: () {
@@ -409,49 +408,50 @@ extension Conversation on _HomeState {
                           behavior: HitTestBehavior.opaque,
                           onTap: () => toggleMessage(mid),
                           onLongPress: () => toggleMessage(mid),
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              if (first)
-                                Positioned(
-                                  top: 0,
-                                  left: mine ? null : -6,
-                                  right: mine ? -6 : null,
-                                  child: CustomPaint(
-                                    size: const Size(24, 16),
-                                    painter: _ChatTip(color, mine),
-                                  ),
-                                ),
-                              AnimatedContainer(
-                                key: messageKeys.putIfAbsent(
-                                  mid,
-                                  () => GlobalKey(),
-                                ),
-                                duration: motion(context, 155),
-                                decoration: BoxDecoration(
-                                  color: color,
-                                  borderRadius: corners,
-                                  boxShadow: [
-                                    if (highlightedMessage == mid)
-                                      const BoxShadow(
-                                        color: Color(0x706581a0),
-                                        spreadRadius: 2,
-                                        blurRadius: 3,
-                                      ),
-                                  ],
-                                ),
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: inset,
-                                  vertical: inset == 7 ? 7 : 9,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 6,
-                                  children: parts,
-                                ),
+                          child: _BubbleArrival(
+                            fresh: fresh,
+                            source:
+                                mine && fresh && image == null && file == null
+                                ? _origin(composerField.currentContext)
+                                : null,
+                            text: body,
+                            color: color,
+                            corners: corners,
+                            delayReply:
+                                !mine &&
+                                i > 0 &&
+                                messages[i - 1]['id'] > lastSeen &&
+                                messages[i - 1]['author'] == '$id/human',
+                            child: AnimatedContainer(
+                              key: messageKeys.putIfAbsent(
+                                mid,
+                                () => GlobalKey(),
                               ),
-                            ],
+                              duration: motion(context, 155),
+                              curve: glide,
+                              decoration: BoxDecoration(
+                                color: color,
+                                borderRadius: corners,
+                                boxShadow: [
+                                  if (highlightedMessage == mid)
+                                    const BoxShadow(
+                                      color: Color(0x706581a0),
+                                      spreadRadius: 2,
+                                      blurRadius: 3,
+                                    ),
+                                ],
+                              ),
+                              padding: EdgeInsets.symmetric(
+                                horizontal: inset,
+                                vertical: inset == 7 ? 7 : 9,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 6,
+                                children: parts,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -501,31 +501,6 @@ extension Conversation on _HomeState {
       ),
     );
   }
-}
-
-class _ChatTip extends CustomPainter {
-  const _ChatTip(this.color, this.mine);
-  final Color color;
-  final bool mine;
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (mine) {
-      canvas.translate(size.width, 0);
-      canvas.scale(-1, 1);
-    }
-    canvas.drawPath(
-      Path()
-        ..moveTo(23, 0)
-        ..lineTo(2, 0)
-        ..cubicTo(-1, 0, 2, 7, 8, 11)
-        ..lineTo(17, 15)
-        ..close(),
-      Paint()..color = color,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_ChatTip old) => old.mine != mine || old.color != color;
 }
 
 class _SwipeMessage extends StatefulWidget {

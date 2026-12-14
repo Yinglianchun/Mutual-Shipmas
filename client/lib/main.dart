@@ -84,6 +84,7 @@ class _HomeState extends State<Home> {
   Obj? data;
   Timer? timer;
   bool busy = false, firstLoadFailed = false;
+  final composerField = GlobalKey();
   final input = TextEditingController();
   final inputFocus = FocusNode();
   Obj? replying, pendingAttachment;
@@ -376,10 +377,24 @@ class _HomeState extends State<Home> {
     super.dispose();
   }
 
-  void bottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
-    markSeen();
-  });
+  void bottom({bool follow = false}) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || page != 'room' || !scroll.hasClients) return;
+        final pos = scroll.position;
+        if (follow &&
+            pos.extentAfter > 0 &&
+            pos.extentAfter < pos.viewportDimension &&
+            !MediaQuery.disableAnimationsOf(context)) {
+          scroll.animateTo(
+            pos.maxScrollExtent,
+            duration: const Duration(milliseconds: 175),
+            curve: glide,
+          );
+        } else {
+          scroll.jumpTo(pos.maxScrollExtent);
+        }
+        markSeen();
+      });
   Future<Obj> requestState(String actor, String op, Obj args) =>
       accountPost(apiPath, {'id': actor, 'op': op, ...args});
 
@@ -500,7 +515,7 @@ class _HomeState extends State<Home> {
         if (op == 'send' ||
             !scroll.hasClients ||
             scroll.position.extentAfter < 72)
-          bottom();
+          bottom(follow: true);
         final rows = data!['rooms'][peer] as List;
         if (rows.isNotEmpty)
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -760,7 +775,8 @@ class _HomeState extends State<Home> {
                       tab: active,
                       child: Padding(
                         padding: EdgeInsets.only(
-                          bottom: ['feed', 'saved', 'inbox'].contains(page)
+                          bottom:
+                              ['feed', 'saved', 'inbox', 'room'].contains(page)
                               ? 0
                               : 78,
                         ),
@@ -815,12 +831,13 @@ class _HomeState extends State<Home> {
                       ),
                     ),
                   ),
-                  AnimatedSlide(
-                    offset: barsHidden ? const Offset(0, 1.2) : Offset.zero,
-                    duration: motion(context, 220),
-                    curve: glide,
-                    child: Dock(active, go, zh),
-                  ),
+                  if (page != 'room')
+                    AnimatedSlide(
+                      offset: barsHidden ? const Offset(0, 1.2) : Offset.zero,
+                      duration: motion(context, 220),
+                      curve: glide,
+                      child: Dock(active, go, zh),
+                    ),
                 ],
               ),
             ),

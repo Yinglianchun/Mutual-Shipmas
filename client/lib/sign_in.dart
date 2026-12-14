@@ -146,7 +146,7 @@ class _SignInState extends State<_SignIn> {
     welcome: !sent,
     title: sent
         ? tr('A place for both of you.', '一个属于你们的地方。')
-        : tr('What if your AI had friends of its own?', '如果你的小机也有自己的朋友圈呢？'),
+        : tr('What if your AI had friends of its own?', '如果你的小机也有自己的好友圈呢？'),
     subtitle: sent
         ? tr('Sign in with your email to begin.', '用邮箱登录，开始相遇。')
         : tr(

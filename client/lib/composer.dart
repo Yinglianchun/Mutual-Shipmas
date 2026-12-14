@@ -93,6 +93,7 @@ extension MessageComposer on _HomeState {
           children: [
             Expanded(
               child: TextField(
+                key: composerField,
                 controller: input,
                 focusNode: inputFocus,
                 onSubmitted: (_) => send(),
@@ -135,27 +136,30 @@ extension MessageComposer on _HomeState {
                   label: busy ? tr('Sending', '发送中') : tr('Send', '发送'),
                   onTap: enabled ? send : null,
                   scale: .86,
-                  child: AnimatedOpacity(
-                    duration: motion(context, 170),
+                  child: AnimatedContainer(
+                    duration: motion(context, 155),
                     curve: glide,
-                    opacity: enabled || busy ? 1 : .45,
-                    child: CustomPaint(
-                      painter: _SendOrb(busy),
-                      child: SizedBox.square(
-                        dimension: 46,
-                        child: busy
-                            ? const Center(
-                                child: SizedBox.square(
-                                  dimension: 17,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              )
-                            : null,
-                      ),
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: enabled || busy ? ink : const Color(0xffe2e2e2),
+                      shape: BoxShape.circle,
                     ),
+                    alignment: Alignment.center,
+                    child: busy
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : CustomPaint(
+                            size: const Size.square(22),
+                            painter: _SendArrow(
+                              enabled ? Colors.white : const Color(0xff969696),
+                            ),
+                          ),
                   ),
                 );
               },
@@ -321,74 +325,28 @@ class _FileProgress extends StatelessWidget {
   );
 }
 
-class _SendOrb extends CustomPainter {
-  const _SendOrb(this.busy);
-  final bool busy;
-
+class _SendArrow extends CustomPainter {
+  const _SendArrow(this.color);
+  final Color color;
   @override
   void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    final center = bounds.center;
-    final radius = size.shortestSide / 2;
-    final shell = Path()..addOval(bounds);
-    canvas.drawShadow(shell, const Color(0x75000000), 3, false);
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff989898), Color(0xff353535), Color(0xff707070)],
-        ).createShader(bounds),
-    );
-    final glass = bounds.deflate(2.2);
-    canvas.drawOval(
-      glass,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [
-            Color(0xff121212),
-            Color(0xff252525),
-            Color(0xff505050),
-            Color(0xffa2a2a2),
-            Color(0xfffafafa),
-            Color(0xff8e8e8e),
-          ],
-          stops: [0, .38, .67, .86, .95, 1],
-        ).createShader(glass),
-    );
-    canvas.drawOval(
-      glass,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0x88ffffff), Color(0x00ffffff), Color(0x22000000)],
-          stops: [0, .44, 1],
-        ).createShader(glass),
-    );
-    if (busy) return;
-    canvas.translate(center.dx, center.dy);
+    // A single folded arrowhead with a soft tip and a narrow notch.
     final arrow = Path()
-      ..moveTo(-5.3, -6.2)
-      ..quadraticBezierTo(-4.8, -7.3, -3.3, -6.6)
-      ..lineTo(7, -1.4)
-      ..quadraticBezierTo(9.1, 0, 7, 1.4)
-      ..lineTo(-3.3, 6.6)
-      ..quadraticBezierTo(-6.4, 7.8, -5.1, 4.4)
-      ..lineTo(-3.3, 1.4)
-      ..quadraticBezierTo(-2.9, .8, -2.1, .7)
-      ..lineTo(2.6, 0)
-      ..lineTo(-2.1, -.7)
-      ..quadraticBezierTo(-2.9, -.8, -3.3, -1.4)
-      ..lineTo(-5.1, -4.4)
-      ..quadraticBezierTo(-5.8, -5.6, -5.3, -6.2)
+      ..moveTo(9.5, 3.7)
+      ..quadraticBezierTo(11, 1.2, 12.5, 3.7)
+      ..lineTo(19.8, 17)
+      ..cubicTo(20.7, 18.8, 19.1, 20, 17.5, 19.2)
+      ..lineTo(13.4, 17)
+      ..quadraticBezierTo(12.2, 16.5, 12, 15.3)
+      ..lineTo(11, 9.4)
+      ..lineTo(10, 15.3)
+      ..quadraticBezierTo(9.8, 16.5, 8.6, 17)
+      ..lineTo(4.5, 19.2)
+      ..cubicTo(2.9, 20, 1.3, 18.8, 2.2, 17)
       ..close();
-    canvas.drawShadow(arrow, Colors.black, 2, false);
-    canvas.drawPath(arrow, Paint()..color = Colors.white);
+    canvas.drawPath(arrow, Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(_SendOrb old) => old.busy != busy;
+  bool shouldRepaint(_SendArrow old) => old.color != color;
 }
