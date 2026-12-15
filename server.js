@@ -59,6 +59,16 @@ createServer(async(req,res)=>{
   }
   if(req.method==='GET'){
    const path=new URL(req.url,'http://'+host).pathname
+   const entry=path==='/'||path==='/index.html'
+   if(entry)res.setHeader('Vary','Sec-Fetch-Dest')
+   // Frames get only public sample text. Authentication and the app stay top-level.
+   if(path==='/preview'||(entry&&['iframe','frame'].includes(req.headers['sec-fetch-dest']))){
+    const preview=await readFile(new URL('./preview.html',import.meta.url))
+    res.removeHeader('X-Frame-Options')
+    res.setHeader('Content-Type','text/html; charset=utf-8')
+    res.setHeader('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors https://app.merryshipmas.com")
+    return res.end(preview)
+   }
    if(path.startsWith('/news-images/')||path.startsWith('/chat-files/')||path.startsWith('/avatars/')||path.startsWith('/banners/')||path.startsWith('/showcase/')||path.startsWith('/works/')||path.startsWith('/group-avatars/')){
     const account=login?.user(req)
     const guest=!account&&guests?.find(req)

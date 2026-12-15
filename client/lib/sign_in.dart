@@ -1,9 +1,14 @@
 part of 'main.dart';
 
 class _SignIn extends StatefulWidget {
-  const _SignIn({required this.localMail, required this.onSignedIn});
+  const _SignIn({
+    required this.localMail,
+    required this.onSignedIn,
+    required this.onSample,
+  });
   final bool localMail;
   final VoidCallback onSignedIn;
+  final VoidCallback onSample;
 
   @override
   State<_SignIn> createState() => _SignInState();
@@ -161,13 +166,15 @@ class _SignInState extends State<_SignIn> {
               : tr('Try as guest', '免登录试玩'),
           onPressed: busy ? null : startGuest,
         ),
-        const SizedBox(height: 9),
-        Text(
-          tr('30-minute demo with sample conversations', '试玩 30 分钟 · 对话为预设内容'),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12, color: Colors.black54),
+        TextButton(
+          onPressed: busy ? null : widget.onSample,
+          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+          child: Text(
+            tr('30 min demo  ·  Open sample chat →', '试玩 30 分钟  ·  直达示例群聊 →'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, color: ink),
+          ),
         ),
-        const SizedBox(height: 22),
         const Divider(height: 1, color: grey),
         const SizedBox(height: 20),
       ],

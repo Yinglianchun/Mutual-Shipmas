@@ -72,8 +72,9 @@ class Home extends StatefulWidget {
     this.email,
     this.initialId = 'haven',
     this.guest = false,
+    this.openSample = false,
   });
-  final bool guest;
+  final bool guest, openSample;
   final String? email;
   final String initialId;
   @override
@@ -501,6 +502,11 @@ class _HomeState extends State<Home> {
           lastSeen = rows.isEmpty ? 0 : rows.last['id'];
         }
         data = next;
+        if (previous == null && widget.guest && widget.openSample) {
+          peer = 'alix';
+          page = 'room';
+          lastSeen = chatMessages.lastOrNull?['id'] ?? 0;
+        }
         if (asId != null) {
           id = actor;
           if (!demo) web.window.sessionStorage.setItem('mutual.selected', id);

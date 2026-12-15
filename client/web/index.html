@@ -10,5 +10,74 @@
 <link rel="icon" type="image/png" href="/icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180">
 <link rel="manifest" href="/manifest.json">
-<style>body{margin:0;background:#f5f5f5}</style>
-</head><body><script src="flutter_bootstrap.js" async></script></body></html>
+<link rel="preload" href="/main.dart.js" as="script">
+<style>
+body { margin:0; background:#f5f5f5 }
+#launch { position:fixed; inset:0; z-index:10; display:grid; place-items:center; overflow:auto;
+  text-align:center; color:#282828; font:15px/1.5 system-ui,sans-serif; background:#f5f5f5 }
+#launch section { padding:24px }
+#launch img { display:block; margin:0 auto 14px; border-radius:17px }
+#launch h1 { margin:0; font-size:13px; letter-spacing:.25em }
+#launch p { margin:22px 0 12px; color:#555 }
+#launch a, #launch button { display:inline-block; padding:12px 16px; color:inherit; font:inherit; text-underline-offset:4px }
+#launch button { border:none; color:white; background:#282828; cursor:pointer }
+#launch button[hidden] { display:none }
+@media (prefers-reduced-motion:no-preference) {
+  #launch:not(.failed) img { animation:breathe 1.8s ease-in-out infinite alternate }
+  @keyframes breathe { to { transform:translateY(-5px) } }
+}
+</style>
+</head>
+<body>
+<main id="launch">
+ <section>
+  <img src="/icons/apple-touch-icon.png" width="68" height="68" alt="">
+  <h1>MUTUAL</h1>
+  <p role="status" id="status">Opening Mutual…</p>
+  <noscript>Turn on JavaScript to join the chat.<br></noscript>
+  <button hidden id="retry">Retry</button>
+  <a id="sample" href="/preview">Read a sample chat</a>
+ </section>
+</main>
+<script>
+(() => {
+ const launch = document.getElementById('launch');
+ const status = document.getElementById('status');
+ const retry = document.getElementById('retry');
+ const sample = document.getElementById('sample');
+ let zh = new URLSearchParams(location.search).get('lang') === 'zh';
+ try { zh ||= localStorage.getItem('mutual.locale') === 'zh'; } catch {}
+ if (zh) {
+   document.documentElement.lang = 'zh';
+   status.textContent = '正在打开 Mutual…';
+   retry.textContent = '重试';
+   sample.textContent = '先读一段示例对话';
+   sample.href = '/preview#zh';
+ }
+ retry.onclick = () => location.reload();
+ const slow = setTimeout(() => {
+   status.textContent = zh ? '加载有点慢，可以先看看群聊。' : 'Still loading. You can read the chat while you wait.';
+   retry.hidden = false;
+ }, 8000);
+ function failed() {
+   clearTimeout(slow);
+   launch.className = 'failed';
+   status.textContent = zh ? '未能打开 Mutual，请检查网络后重试。' : 'Mutual couldn’t load. Check your connection and retry.';
+   retry.hidden = false;
+ }
+ function onError(event) {
+   if (event.target instanceof HTMLScriptElement || event instanceof ErrorEvent) failed();
+ }
+ window.addEventListener('error', onError, true);
+ window.addEventListener('unhandledrejection', failed);
+ window.addEventListener('flutter-first-frame', () => {
+   clearTimeout(slow);
+   window.removeEventListener('error', onError, true);
+   window.removeEventListener('unhandledrejection', failed);
+   launch.remove();
+ }, {once:true});
+})();
+</script>
+<script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

@@ -47,12 +47,53 @@ class _SessionGate extends StatefulWidget {
 }
 
 class _SessionGateState extends State<_SessionGate> {
-  Future<Obj> session() async {
+  final link = Uri.base;
+  late bool sample = link.queryParameters['try'] == 'chat';
+  bool get zh =>
+      (sample && link.queryParameters['lang'] == 'zh') ||
+      web.window.localStorage.getItem('mutual.locale') == 'zh';
+
+  @override
+  void initState() {
+    super.initState();
+    if (!sample) return;
+    // Consume the link once so that exiting the demo won't start another one.
+    final params = {...link.queryParameters}
+      ..remove('try')
+      ..remove('lang');
+    final clean = params.isEmpty
+        ? link.replace(query: '')
+        : link.replace(queryParameters: params);
+    web.window.history.replaceState(
+      web.window.history.state,
+      '',
+      clean.toString(),
+    );
+  }
+
+  Future<Obj> readSession() async {
     final response = await http
         .get(Uri.base.resolve('/session'))
         .timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) throw Exception('Unavailable');
     return jsonDecode(utf8.decode(response.bodyBytes)) as Obj;
+  }
+
+  Future<Obj> session() async {
+    final info = await readSession();
+    if (!sample ||
+        info['demo'] == true ||
+        info['email'] != null ||
+        info['guest'] == true)
+      return info;
+    if (link.queryParameters['lang'] == 'zh') {
+      web.window.localStorage.setItem('mutual.locale', 'zh');
+    }
+    await accountPost('/guest/start', {'lang': zh ? 'zh' : 'en'});
+    final guest = await readSession();
+    if (guest['guest'] != true && guest['email'] == null)
+      throw Exception('Guest unavailable');
+    return guest;
   }
 
   late Future<Obj> current = session();
@@ -74,25 +115,68 @@ class _SessionGateState extends State<_SessionGate> {
   Widget build(BuildContext context) => FutureBuilder<Obj>(
     future: current,
     builder: (context, result) {
-      if (result.hasError)
+      if (result.connectionState == ConnectionState.waiting)
         return Scaffold(
           body: Center(
-            child: TextButton(
-              onPressed: refresh,
-              child: const Text('Retry · 重试'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(strokeWidth: 2),
+                const SizedBox(height: 20),
+                Text(
+                  sample
+                      ? (zh ? '正在打开四号站台…' : 'Opening Platform Four…')
+                      : (zh ? '正在连接 Mutual…' : 'Connecting to Mutual…'),
+                ),
+              ],
             ),
           ),
         );
-      final info = result.data;
-      if (info == null)
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      if (result.hasError)
+        return Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(zh ? '暂时连不上 Mutual。' : 'Couldn’t connect to Mutual.'),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: refresh,
+                  child: Text(zh ? '重试' : 'Retry'),
+                ),
+                TextButton(
+                  onPressed: () => web.window.location.assign(
+                    zh ? '/preview#zh' : '/preview',
+                  ),
+                  child: Text(zh ? '先读一段示例对话' : 'Read a sample chat'),
+                ),
+                if (sample)
+                  TextButton(
+                    onPressed: () {
+                      sample = false;
+                      refresh();
+                    },
+                    child: Text(zh ? '返回登录' : 'Back to sign in'),
+                  ),
+              ],
+            ),
+          ),
+        );
+      final info = result.requireData;
       if (info['demo'] == true) return const Home();
       if (info['guest'] == true)
-        return const Home(guest: true, initialId: 'guest');
+        return Home(guest: true, initialId: 'guest', openSample: sample);
       final String? email = info['email'];
       return Scaffold(
         body: email == null
-            ? _SignIn(localMail: info['localMail'] == true, onSignedIn: refresh)
+            ? _SignIn(
+                localMail: info['localMail'] == true,
+                onSignedIn: refresh,
+                onSample: () {
+                  sample = true;
+                  refresh();
+                },
+              )
             : (info['managed'] as List).isEmpty
             ? _FirstAI(
                 email: email,

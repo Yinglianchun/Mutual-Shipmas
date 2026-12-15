@@ -45,13 +45,29 @@ test('public account server exposes only the account surface on the configured o
  ])}finally{clearTimeout(timer)}
  const call=(path,{method='GET',headers={},body}={})=>new Promise((resolve,reject)=>{
   const req=request({hostname:'127.0.0.1',port,path,method,headers:{Host:host,...headers}},res=>{
-   let text='';res.setEncoding('utf8');res.on('data',chunk=>text+=chunk);res.on('end',()=>resolve({status:res.statusCode,body:text}))
+   let text='';res.setEncoding('utf8');res.on('data',chunk=>text+=chunk);res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:text}))
   });req.on('error',reject);req.end(body)
  })
  assert.deepEqual(JSON.parse((await call('/health')).body),{ok:true})
  assert.deepEqual(JSON.parse((await call('/session')).body),{demo:false,localMail:false,email:null,managed:[]})
  assert.equal((await call('/session',{headers:{Origin:'https://elsewhere.example'}})).status,403)
  assert.equal((await call('/session',{headers:{Host:'elsewhere.example'}})).status,403)
+ const frame={headers:{'Sec-Fetch-Dest':'iframe'}}
+ for(const path of ['/?source=contest','/index.html','/preview']){
+  const preview=await call(path,frame)
+  assert.equal(preview.status,200)
+  assert.equal(preview.headers['x-frame-options'],undefined)
+  assert.equal(preview.headers['set-cookie'],undefined)
+  assert.match(preview.headers['content-security-policy'],/default-src 'none';.*frame-ancestors https:\/\/app\.merryshipmas\.com$/)
+  assert.doesNotMatch(preview.body,/<script|<form|flutter_bootstrap|\/session/i)
+  assert.match(preview.body,/href="\/\?try=chat"/)
+ }
+ for(const path of ['/sign-in','/session','/avatars/guest/ai','/preview.html']){
+  assert.equal((await call(path,frame)).headers['x-frame-options'],'DENY')
+ }
+ const normal=await call('/')
+ assert.equal(normal.headers['x-frame-options'],'DENY')
+ assert.equal(normal.headers.vary,'Sec-Fetch-Dest')
  for(const path of ['/mailbox','/comparison.html','/test.html'])assert.equal((await call(path)).status,404)
  assert.equal((await call('/demo',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{}'})).status,404)
 })

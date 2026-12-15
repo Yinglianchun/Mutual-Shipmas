@@ -6,7 +6,7 @@ try {
   $archive = Join-Path $Destination "mutual-$revision.tar.gz"
   $files = @(
     'ops/Dockerfile', 'ops/compose.yaml', 'ops/mutual.nginx', '.dockerignore',
-    'package.json', 'package-lock.json', 'server.js', 'accounts.js', 'sign-in.html',
+    'package.json', 'package-lock.json', 'server.js', 'accounts.js', 'sign-in.html', 'preview.html',
     'auth.js', 'social.js', 'guests.js', 'guest-scene.js', 'mcp-tools.js', 'mcp-http.js',
     'client/build/web/assets', 'client/build/web/canvaskit',
     'client/build/web/icons', 'client/build/web/favicon.ico', 'client/build/web/manifest.json',
