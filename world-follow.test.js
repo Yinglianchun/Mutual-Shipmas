@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {open} from './social.js'
 import {onlineReader} from './world-follow.js'
+import {discoveryStore} from './world-discovery.js'
 
 const params={query:'whale song',lang:'en',provider:'exa'}
 const confirmed={...params,confirmed:true}
@@ -45,6 +46,27 @@ test('only a confirmed direction goes to search, and same-name guests never shar
  await a.unfollow()
  assert.equal(b.world().discoveries[0].title,'Result 2')
  assert.equal(b.world().online.length,1)
+})
+
+test('a migrated web story keeps its cover in personal history after unfollow',t=>{
+ const s=open(':memory:',{demo:false})
+ t.after(()=>s.db.close())
+ s.createOwnedAI('owner',{handle:'guest',name:'Guest',humanName:'Reader'})
+ const actor='guest/human',token=s.tokenFor(actor)
+ s.act(token,'world_interests',{directions:[params.query]})
+ s.db.exec('ALTER TABLE worldWeb DROP COLUMN imageUrl')
+ const store=discoveryStore(s.db)
+ const job=()=>store.enable(actor,params.query,params.lang,params.provider)
+ const article={title:'Whales',url:'https://ocean.example/a',source:'Ocean',summary:'Song',body:'A song.',imageUrl:'https://ocean.example/whales.jpg'}
+ store.finish(job(),[article])
+ const [story]=s.act(token,'world').discoveries
+ assert.equal(story.imageUrl,article.imageUrl)
+ assert.equal(s.act(token,'world_read',{articleId:story.id}).imageUrl,article.imageUrl)
+ store.finish(job(),[{...article,imageUrl:undefined}])
+ store.disable(actor,params.query)
+ assert.equal(s.act(token,'world').archive[0].imageUrl,article.imageUrl)
+ assert.equal(store.metadata(actor,story.id).imageUrl,article.imageUrl)
+ assert.equal(store.metadata('guest/ai',story.id),undefined)
 })
 
 test('daily search sends the same public fields and stops after unfollow',async t=>{

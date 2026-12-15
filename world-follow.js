@@ -31,6 +31,8 @@ export function onlineReader({search=searchArticles,tavily=!!process.env.TAVILY_
  }
  return {
   providers,
+  // Looking up a photo must not record a read or change the feed order.
+  articleForImage(db,actor,id){return store(db).read(actor,id)},
   async change(db,actor,op,args,guest){
    if(op==='world_unfollow')return store(db).disable(actor,unfollow.parse(args).query)
    const {query,lang,provider}=follow.parse(args)

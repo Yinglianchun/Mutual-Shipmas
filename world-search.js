@@ -6,22 +6,33 @@ const userAgent='MutualWorldWindow/1.0 (https://mutualtown.cn/; reader-initiated
 const clean=value=>typeof value==='string'
  ?value.toWellFormed().replace(/[\p{Cc}\p{Bidi_Control}\s]+/gu,' ').trim():''
 
-function article(title,url,source,lead){
+function article(title,url,source,lead,imageUrl){
  const body=[...clean(lead)].slice(0,2000).join('')
  title=[...clean(title)].slice(0,300).join('')
  if(!title||!body)return null
  const chars=[...body]
- return {title,url,source,summary:chars.length>180?chars.slice(0,179).join('')+'…':body,body}
+ return {title,url,source,summary:chars.length>180?chars.slice(0,179).join('')+'…':body,body,...(imageUrl&&{imageUrl})}
 }
 
-function webResult(row){
- const raw=row?.url
+function webLink(raw){
  if(typeof raw!=='string'||raw.length>2048||!/^https:\/\//i.test(raw)||/[\s\p{Cc}\p{Bidi_Control}\\]/u.test(raw))return null
  const link=URL.parse(raw)
  if(!link||link.username||link.password||link.port)return null
  const host=link.hostname.replace(/\.$/,'')
  if(isIP(host)||!host.includes('.')||/\.(localhost|local|internal)$/i.test(host))return null
- return article(row.title,link.href,host,row.content)
+ return link
+}
+
+function cover(raw,alt=''){
+ const link=webLink(raw)
+ if(!link||/\.(svg|ico)$/i.test(link.pathname)||/(?:^|[\W_])(?:favicon|icon|logo|avatar|sprite|pixel|spacer|emoji|banner|advert|ads?)(?:[\W_]|$)|头像|图标|广告/i.test(alt+' '+link.pathname))return
+ return link.href
+}
+
+function webResult(row){
+ const link=webLink(row?.url)
+ if(!link)return null
+ return article(row.title,link.href,link.hostname.replace(/\.$/,''),row.content,cover(row.imageUrl??row.image_url??row.image))
 }
 
 // Exa's hosted MCP returns plain text records. Keep the cited passages,
@@ -39,7 +50,15 @@ function exaRows(content){
    .filter(line=>line.length>=15&&!line.startsWith(title)&&!/^https?:|^\||^\[?\.{3}/i.test(line))
   const paragraphs=lines.filter(line=>line.length>=30&&/[。？！.!?]/u.test(line))
   const body=[...new Set(paragraphs.length?paragraphs:lines)]
-  const row=webResult({title,url,content:body.join(' … ')})
+  const header=record.slice(0,record.length-excerpt.length)
+  let imageUrl=cover(header.match(/^Image(?: URL)?:[ \t]*(\S+)/im)?.[1])
+  if(!imageUrl){
+   for(const [,alt,src] of excerpt.matchAll(/!\[([^\]\n]*)\]\((https:\/\/[^\s)]+)(?: "[^"]*")?\)/gi)){
+    imageUrl=cover(src,alt)
+    if(imageUrl)break
+   }
+  }
+  const row=webResult({title,url,content:body.join(' … '),imageUrl})
   const stamp=Date.parse(record.match(/\nPublished(?: Date)?: ([^\n]+)/)?.[1]??'')
   if(row&&Number.isFinite(stamp)&&stamp<=Date.now())row.publishedAt=stamp
   if(row&&!rows.has(row.url))rows.set(row.url,row)
@@ -101,7 +120,7 @@ export async function searchArticles({query,lang='en',provider='wikipedia'},opti
  }else if(provider==='wikipedia'){
   const origin=`https://${lang}.wikipedia.org`
   const params=new URLSearchParams({
-   action:'query',generator:'search',gsrsearch:query,gsrlimit:4,prop:'extracts',
+   action:'query',generator:'search',gsrsearch:query,gsrlimit:4,prop:'extracts|pageimages',piprop:'thumbnail',pithumbsize:640,pilimit:4,
    exintro:1,explaintext:1,exchars:1000,exlimit:4,format:'json',formatversion:2
   })
   const data=await request(fetcher,origin+'/w/api.php?'+params,{headers:{'User-Agent':userAgent}},timeoutMs)
@@ -110,7 +129,7 @@ export async function searchArticles({query,lang='en',provider='wikipedia'},opti
   if(!Array.isArray(pages))throw Error('Search unavailable')
   rows=pages.filter(p=>Number.isSafeInteger(p?.pageid)&&p.pageid>0)
    .sort((a,b)=>a.index-b.index)
-   .map(p=>article(p.title,origin+'/?curid='+p.pageid,lang==='zh'?'维基百科':'Wikipedia',p.extract))
+   .map(p=>article(p.title,origin+'/?curid='+p.pageid,lang==='zh'?'维基百科':'Wikipedia',p.extract,cover(p.thumbnail?.source)))
  }else if(provider==='tavily'){
   const key=process.env.TAVILY_API_KEY?.trim()
   if(!key)throw Error('Tavily not configured')

@@ -506,7 +506,9 @@ class _WindowHomeState extends State<_WindowHome> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (!_webStory(a)) ...[
+                          if (_webStory(a))
+                            _StoryPhoto(lib, a, _PhotoSize.lead)
+                          else ...[
                             _StoryArt(a, height: 158, section: section),
                             const SizedBox(height: 16),
                           ],
@@ -525,13 +527,18 @@ class _WindowHomeState extends State<_WindowHome> {
                             maxLines: 4,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 9),
-                          Text(
-                            lib.text(a, 'summary'),
-                            maxLines: 4,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(height: 1.45, fontSize: 15),
-                          ),
+                          if (lib.text(a, 'summary').trim().isNotEmpty) ...[
+                            const SizedBox(height: 9),
+                            Text(
+                              lib.text(a, 'summary'),
+                              maxLines: 4,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                height: 1.45,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 20),
                           const Divider(height: 1, color: _rule),
                         ],
@@ -830,6 +837,8 @@ class _StoryTile extends StatelessWidget {
   final String section;
   final bool first, seen;
   final String? detail;
+  bool get leadPhoto => first && section == 'explore' && _webStory(a);
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -845,6 +854,7 @@ class _StoryTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (leadPhoto) _StoryPhoto(lib, a, _PhotoSize.lead),
                       Text(
                         detail == null
                             ? lib.byline(a)
@@ -873,7 +883,14 @@ class _StoryTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!_webStory(a)) ...[
+                if (_webStory(a)) ...[
+                  if (!leadPhoto)
+                    _StoryPhoto(
+                      lib,
+                      a,
+                      detail == null ? _PhotoSize.tile : _PhotoSize.history,
+                    ),
+                ] else ...[
                   const SizedBox(width: 14),
                   SizedBox(
                     width: 86,
@@ -904,7 +921,9 @@ class _Reading extends StatelessWidget {
       ListView(
         padding: const EdgeInsets.fromLTRB(22, 7, 22, 29),
         children: [
-          if (!_webStory(a)) ...[
+          if (_webStory(a))
+            _StoryPhoto(lib, a, _PhotoSize.reader)
+          else ...[
             _StoryArt(a, height: 184, section: section),
             const SizedBox(height: 22),
           ],

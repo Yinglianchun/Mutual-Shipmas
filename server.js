@@ -7,6 +7,7 @@ import { handleMcp } from './mcp-http.js'
 import {guestSessions,guestAction,illustrate} from './guests.js'
 import {onlineReader} from './world-follow.js'
 import {openNews,usePublicNews} from './news-store.js'
+import {newsImages} from './news-images.js'
 const demo=!process.argv.includes('--accounts')
 const localMail=!demo&&process.argv.includes('--local-mail')
 const publicOrigin=process.env.MUTUAL_ORIGIN
@@ -26,6 +27,7 @@ const guests=demo?null:guestSessions(origin)
 // journal is available only to an AI through its own MCP credentials.
 const readingOps=new Set(['world','world_read','world_interests','world_follow','world_unfollow','journal_save','journal_delete','capsule_draw','capsule_gift','capsule_open'])
 const reader=onlineReader()
+const coverFor=newsImages()
 // Only the permanent account database has recurring subscriptions.
 if(!demo)setInterval(()=>reader.tick(main.db).catch(()=>console.warn('World refresh failed')),60000).unref()
 const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',jpg:'image/jpeg',ico:'image/x-icon',bin:'application/octet-stream'}
@@ -57,12 +59,22 @@ createServer(async(req,res)=>{
   }
   if(req.method==='GET'){
    const path=new URL(req.url,'http://'+host).pathname
-   if(path.startsWith('/chat-files/')||path.startsWith('/avatars/')||path.startsWith('/banners/')||path.startsWith('/showcase/')||path.startsWith('/works/')||path.startsWith('/group-avatars/')){
+   if(path.startsWith('/news-images/')||path.startsWith('/chat-files/')||path.startsWith('/avatars/')||path.startsWith('/banners/')||path.startsWith('/showcase/')||path.startsWith('/works/')||path.startsWith('/group-avatars/')){
     const account=login?.user(req)
     const guest=!account&&guests?.find(req)
     const s=guest?.store??main
     const viewer=guest?'guest':account?.id
     if(!demo&&!viewer)return json({error:'Sign in required'},401)
+    if(path.startsWith('/news-images/')){
+     const [,id,key]=/^\/news-images\/([a-z][a-z0-9_]{2,19})\/((?:news|web)-[a-zA-Z0-9-]{1,64})$/.exec(path)??[]
+     if(!id||!(demo?s.tokenFor(id+'/human'):guest?id==='guest':s.managedBy(viewer).includes(id)))return json({error:'Not found'},404)
+     if(guest&&main.prepareNews)usePublicNews(s.db,main.db)
+     const article=reader.articleForImage(s.db,id+'/human',key)
+     const bytes=article&&await coverFor(article)
+     if(!bytes)return json({error:'Not found'},404)
+     res.writeHead(200,{'Content-Type':'image/jpeg','Cross-Origin-Resource-Policy':'same-origin'})
+     return res.end(bytes)
+    }
     if(path.startsWith('/chat-files/')){
      const f=s.chatFileFor(Number(path.slice('/chat-files/'.length)),viewer)
      if(!f)return json({error:'Not found'},404)

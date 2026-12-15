@@ -68,3 +68,20 @@ test('a repeated search cannot renew an old result or make an old publication fr
  assert.equal(act().online[0].count,0)
  assert.equal(act('world_read',{articleId}).url,hits[0].url)
 })
+
+test('refresh backfills a legacy story image without changing its read snapshot',t=>{
+ const {db,act}=reader(t)
+ db.exec('CREATE TABLE worldNews(id TEXT PRIMARY KEY,url TEXT UNIQUE,topic TEXT,source TEXT,lang TEXT,title TEXT,summary TEXT,body TEXT,publishedAt INTEGER)')
+ const publishedAt=Date.now()-1000,articleId='news-'+crypto.randomUUID(),imageUrl='https://example.test/lead.jpg'
+ db.prepare('INSERT INTO worldNews VALUES(?,?,?,?,?,?,?,?,?)').run(articleId,story.url,story.topic,story.source,story.lang,story.title,story.summary,story.body,publishedAt)
+ saveNews(db,[])
+ assert.ok(!('imageUrl' in act('world_read',{articleId})))
+ saveNews(db,[{...story,publishedAt:publishedAt+1,title:'Revised',body:'Changed',imageUrl}])
+ saveNews(db,[{...story,publishedAt,imageUrl:'https://example.test/new.jpg'},{...story,publishedAt}])
+ assert.equal(act().articles[0].imageUrl,imageUrl)
+ const row=act('world_read',{articleId})
+ assert.equal(row.imageUrl,imageUrl)
+ assert.equal(row.title,story.title)
+ assert.equal(row.body,story.body)
+ assert.equal(row.publishedAt,publishedAt)
+})

@@ -29,15 +29,17 @@ export function usePublicNews(guest,db){
 }
 
 export function saveNews(db,items){
- db.exec('CREATE TABLE IF NOT EXISTS worldNews(id TEXT PRIMARY KEY,url TEXT NOT NULL UNIQUE,topic TEXT NOT NULL,source TEXT NOT NULL,lang TEXT NOT NULL,title TEXT NOT NULL,summary TEXT NOT NULL,body TEXT NOT NULL,publishedAt INTEGER NOT NULL);CREATE INDEX IF NOT EXISTS newsPublished ON worldNews(publishedAt)')
+ db.exec('CREATE TABLE IF NOT EXISTS worldNews(id TEXT PRIMARY KEY,url TEXT NOT NULL UNIQUE,topic TEXT NOT NULL,source TEXT NOT NULL,lang TEXT NOT NULL,title TEXT NOT NULL,summary TEXT NOT NULL,body TEXT NOT NULL,publishedAt INTEGER NOT NULL,imageUrl TEXT);CREATE INDEX IF NOT EXISTS newsPublished ON worldNews(publishedAt)')
+ if(!db.prepare('PRAGMA table_info(worldNews)').all().some(c=>c.name==='imageUrl'))db.exec('ALTER TABLE worldNews ADD COLUMN imageUrl TEXT')
  catalogues.set(db,db)
  const now=Date.now()
- const insert=db.prepare('INSERT OR IGNORE INTO worldNews(id,url,topic,source,lang,title,summary,body,publishedAt) VALUES(?,?,?,?,?,?,?,?,?)')
+ const insert=db.prepare(`INSERT OR IGNORE INTO worldNews(id,url,topic,source,lang,title,summary,body,publishedAt,imageUrl) VALUES(?,?,?,?,?,?,?,?,?,?)
+  ON CONFLICT(url) DO UPDATE SET imageUrl=excluded.imageUrl WHERE worldNews.imageUrl IS NULL AND excluded.imageUrl IS NOT NULL`)
  db.exec('BEGIN IMMEDIATE')
  try{
   for(const a of items){
    if(!(a.publishedAt>now-week&&a.publishedAt<=now))continue
-   insert.run(a.id??'news-'+randomUUID(),a.url,a.topic,a.source,a.lang??'en',a.title,a.summary,a.body,a.publishedAt)
+   insert.run(a.id??'news-'+randomUUID(),a.url,a.topic,a.source,a.lang??'en',a.title,a.summary,a.body,a.publishedAt,a.imageUrl||null)
   }
   // A previously read story (and its verbatim quotes) must stay intact.
   db.prepare("DELETE FROM worldNews WHERE publishedAt<=? AND NOT EXISTS (SELECT 1 FROM worldHistory WHERE articleId=worldNews.id)").run(now-week)
@@ -45,10 +47,14 @@ export function saveNews(db,items){
  }catch(e){db.exec('ROLLBACK');throw e}
 }
 
-const fields='id,url,topic,source,lang,title,summary,publishedAt'
+const fields='id,url,topic,source,lang,title,summary,publishedAt,imageUrl'
+function optionalImage(row){
+ if(row?.imageUrl===null)delete row.imageUrl
+ return row
+}
 export function newsArticle(db,id,body=false){
  const source=catalogues.get(db)
- return source?.prepare('SELECT '+fields+(body?',body':'')+' FROM worldNews WHERE id=?').get(id)
+ return optionalImage(source?.prepare('SELECT '+fields+(body?',body':'')+' FROM worldNews WHERE id=?').get(id))
 }
 
 export function currentNews(db,seen,archive){
@@ -65,5 +71,5 @@ export function currentNews(db,seen,archive){
   const item=newsArticle(db,id)
   if(item)archive.push(item)
  }
- return items
+ return items.map(optionalImage)
 }

@@ -12,7 +12,7 @@ test('Wikipedia sends only the direction and fixed parameters, preserves rank an
    request={url:new URL(url),init}
    return Response.json({query:{pages:[
     {pageid:8,index:2,title:'八',extract:'第一段\n 第二段'},
-    {pageid:1,index:1,title:'一',extract:'鸟'.repeat(300),url:'https://other.example/'},
+    {pageid:1,index:1,title:'一',extract:'鸟'.repeat(300),url:'https://other.example/',thumbnail:{source:'https://upload.wikimedia.org/bird.jpg'}},
     {pageid:'1&x=1',title:'bad',extract:'bad'},{pageid:2,title:'empty'}
    ]}})
   }
@@ -25,6 +25,8 @@ test('Wikipedia sends only the direction and fixed parameters, preserves rank an
  assert.equal(request.init.redirect,'error')
  assert.equal(rows.length,2)
  assert.equal(rows[0].url,'https://zh.wikipedia.org/?curid=1')
+ assert.equal(request.url.searchParams.get('prop'),'extracts|pageimages')
+ assert.equal(rows[0].imageUrl,'https://upload.wikimedia.org/bird.jpg')
  assert.equal(rows[0].summary.length,180)
  assert.deepEqual(rows[1],{url:'https://zh.wikipedia.org/?curid=8',title:'八',body:'第一段 第二段',source:'维基百科',summary:'第一段 第二段'})
 })
@@ -61,7 +63,9 @@ test('Tavily is opt-in, accepts only public web links and never follows them',as
   requests.push({url,init})
   const links=['javascript:alert(1)','http://bad.example','https://127.1','https://[::1]','https://a@b.example','https://localhost','file:///x',
    ...Array.from({length:5},(_,i)=>'https://news.example/'+i)]
-  return Response.json({results:links.map(url=>({url,title:'Title',content:'A lead'}))})
+  return Response.json({images:['https://news.example/unrelated.jpg'],results:links.map(url=>({
+   url,title:'Title',content:'A lead',image_url:url.endsWith('/1')?'https://news.example/whale.jpg':undefined
+  }))})
  }
  await assert.rejects(searchArticles(input,{fetch}),/not configured/)
  assert.equal(requests.length,0)
@@ -75,6 +79,7 @@ test('Tavily is opt-in, accepts only public web links and never follows them',as
  assert.deepEqual(JSON.parse(init.body),{query,search_depth:'basic',max_results:4})
  assert.equal(rows.length,4)
  assert.deepEqual(rows[0],{title:'Title',source:'news.example',summary:'A lead',body:'A lead',url:'https://news.example/0'})
+ assert.equal(rows[1].imageUrl,'https://news.example/whale.jpg')
  await assert.rejects(searchArticles(input,mock({detail:'mock-only'})),{message:'Search unavailable'})
 })
 
@@ -124,6 +129,18 @@ test.describe('Exa over MCP',()=>{
   assert.equal(args.query,'雨燕 迁徙')
   assert.equal(args.numResults,4)
   assert.match(args.objective,/中文/)
+ })
+
+ test('images stay with their own Exa records and skip logos, icons and private addresses',async()=>{
+  const passage='The new comic follows a family of migrating whales.'
+  const {fetch}=transport({result:{content:[
+   text('Title: A\nURL: https://example.com/a\nImage URL: https://cdn.example/a.jpg\nText: '+passage),
+   text('Title: B\nURL: https://example.com/b\nText: ![logo](https://cdn.example/s.jpg)\n![panel](https://cdn.example/b.webp)\n'+passage),
+   text('Title: C\nURL: https://example.com/c\nImage: https://cdn.example/favicon.ico\nText: ![](https://127.0.0.1/c.jpg)\n'+passage)
+  ]}})
+  const rows=await searchArticles(input,{fetch})
+  assert.deepEqual(rows.map(r=>r.imageUrl),['https://cdn.example/a.jpg','https://cdn.example/b.webp',undefined])
+  assert.ok(rows.every(r=>r.body===passage))
  })
 
  test('an explicit no-results reply is an empty list',async()=>{

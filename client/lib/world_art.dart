@@ -5,6 +5,85 @@ bool _webStory(Obj article) =>
     (article['id'] as String?)?.startsWith('news-') == true ||
     (article['id'] as String?)?.startsWith('web-') == true;
 
+enum _PhotoSize { lead, tile, history, reader }
+
+class _StoryPhoto extends StatelessWidget {
+  const _StoryPhoto(this.lib, this.a, this.size);
+  final _Library lib;
+  final Obj a;
+  final _PhotoSize size;
+
+  Widget _wideFrame(Widget frame) {
+    final pixels = frame is RawImage ? frame.image : null;
+    final ratio = pixels == null ? 1.9 : pixels.width / pixels.height;
+    // A centered landscape crop cuts faces and titles off portrait covers.
+    if (pixels != null && ratio < 1.2) {
+      return AspectRatio(
+        aspectRatio: 1.8,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 18,
+                sigmaY: 18,
+                tileMode: TileMode.clamp,
+              ),
+              child: frame,
+            ),
+            const ColoredBox(color: Color(0x24000000)),
+            RawImage(image: pixels, fit: BoxFit.contain),
+          ],
+        ),
+      );
+    }
+    return AspectRatio(aspectRatio: ratio.clamp(1.45, 2.0), child: frame);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = a['id'] as String;
+    if (!id.startsWith('web-') && !id.startsWith('news-')) {
+      return const SizedBox.shrink();
+    }
+
+    final side = switch (size) {
+      _PhotoSize.tile => 86.0,
+      _PhotoSize.history => 68.0,
+      _ => null,
+    };
+    final reader = size == _PhotoSize.reader;
+    final photo = Image.network(
+      '/news-images/${Uri.encodeComponent(lib.id)}/${Uri.encodeComponent(id)}',
+      width: side ?? double.infinity,
+      height: side,
+      fit: reader ? BoxFit.fitWidth : BoxFit.cover,
+      excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      frameBuilder: (context, image, frame, _) {
+        // Keep the gutter inside the loaded frame so text can use the whole row.
+        if (frame == null) return const SizedBox.shrink();
+        return Padding(
+          padding: side == null
+              ? EdgeInsets.only(bottom: reader ? 22 : 16)
+              : const EdgeInsets.only(left: 14),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(side == null ? 14 : 9),
+            child: size == _PhotoSize.lead ? _wideFrame(image) : image,
+          ),
+        );
+      },
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return photo;
+    return AnimatedSize(
+      alignment: side == null ? Alignment.topCenter : Alignment.centerRight,
+      duration: Duration(milliseconds: side == null ? 240 : 180),
+      curve: Curves.easeOutCubic,
+      child: photo,
+    );
+  }
+}
+
 class _StoryArt extends StatelessWidget {
   const _StoryArt(this.a, {required this.height, this.section});
   final String? section;

@@ -12,6 +12,7 @@
 !world-discovery.js
 !news-sources.js
 !news-store.js
+!news-images.js
 !world-sources.js
 !client/build/web/town/
 !client/build/web/town/**

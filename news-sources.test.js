@@ -46,3 +46,25 @@ test('rejects network errors, unsafe XML and oversized streams',async()=>{
  assert.equal(request.init.redirect,'error')
  assert.ok(request.init.signal instanceof AbortSignal)
 })
+
+test('publisher media and Atom enclosures take precedence over small previews',async()=>{
+ const article=media=>item('https://example.org/news/one','2025-01-01').replace('</item>',media+'</item>')
+ const [row]=await read(rss(article('<media:group><media:thumbnail url="/small.jpg"/><media:content medium="video" url="/movie"/><media:content medium="image" url="//cdn.test/full?a=1&amp;b=2"/></media:group>')))
+ assert.equal(row.imageUrl,'https://cdn.test/full?a=1&b=2')
+ const [atom]=await read('<feed><entry><title>A</title><link href="https://example.org/news/one"/><published>2025-01-01</published><summary>B</summary><link rel="enclosure" type="image/jpeg" href="../lead.jpg"/></entry></feed>')
+ assert.equal(atom.imageUrl,'https://example.org/lead.jpg')
+ const [rssImage]=await read(rss(article('<enclosure type="image/png" url="/art.png"/>')))
+ assert.equal(rssImage.imageUrl,'https://example.org/art.png')
+ const [thumb]=await read(rss(article('<media:thumbnail url="/preview.webp"/>')))
+ assert.equal(thumb.imageUrl,'https://example.org/preview.webp')
+})
+
+test('HTML figures and lazy images beat inline art, while trackers and unsafe URLs are skipped',async()=>{
+ const article=html=>item('https://example.org/news/one','2025-01-01','Text'+html)
+ const [row]=await read(rss(article('<![CDATA[<img src="/other.jpg"><figure><img src="blank.gif" data-src="photo.jpg"></figure>]]>')))
+ assert.equal(row.imageUrl,'https://example.org/news/photo.jpg')
+ const [inline]=await read(rss(article('&lt;img src=&quot;/lead.jpg&quot;&gt;')))
+ assert.equal(inline.imageUrl,'https://example.org/lead.jpg')
+ const [empty]=await read(rss(article('<![CDATA[<img src="/logo.png"><img src="/counter" width="1"><img src="data:image/png;base64,abc"><img src="https://user:pass@example.org/private.jpg"><img src="http://example.org/p.jpg">]]>')))
+ assert.ok(!('imageUrl' in empty))
+})

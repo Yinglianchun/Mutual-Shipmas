@@ -381,7 +381,7 @@ class _InterestSheetState extends State<_InterestSheet> {
                             textInputAction: TextInputAction.search,
                             style: const TextStyle(fontSize: 15),
                             decoration: InputDecoration(
-                              hintText: tr('e.g. Whale song', '比如，重生漫画'),
+                              hintText: tr('e.g. Whale song', '比如，鲸鱼的歌声'),
                               hintStyle: const TextStyle(
                                 color: Color(0xff797976),
                                 fontSize: 14,
