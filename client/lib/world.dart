@@ -18,6 +18,25 @@ TextStyle _book(bool zh, double size) => TextStyle(
   letterSpacing: zh ? 0 : -.35,
   color: ink,
 );
+
+// A feed can contain both Chinese and English regardless of the UI language.
+TextStyle _storyHeading(String title, [double? size]) => _book(
+  RegExp(r'[\u3400-\u9fff]').hasMatch(title),
+  size ?? (title.length > 22 ? 31 : 37),
+);
+
+TextStyle _listTitle(String title, bool first, {bool seen = false}) {
+  final color = seen ? _faint : ink;
+  return first
+      ? _storyHeading(title, 25).copyWith(height: 1.34, color: color)
+      : TextStyle(
+          fontSize: 16.5,
+          fontWeight: FontWeight.w500,
+          height: 1.36,
+          color: color,
+        );
+}
+
 const _type = TextStyle(
   fontFamily: 'Plex',
   fontFamilyFallback: ['NotoSC'],
@@ -500,9 +519,8 @@ class _WindowHomeState extends State<_WindowHome> {
                           const SizedBox(height: 8),
                           Text(
                             lib.text(a, 'title'),
-                            style: _book(
-                              lib.zh,
-                              lib.text(a, 'title').length > 22 ? 31 : 37,
+                            style: _storyHeading(
+                              lib.text(a, 'title'),
                             ).copyWith(height: 1.22),
                             maxLines: 4,
                             overflow: TextOverflow.ellipsis,
@@ -529,6 +547,7 @@ class _WindowHomeState extends State<_WindowHome> {
                   a,
                   (ctx) => read(a['id'], section, ctx),
                   section: section,
+                  first: i == 0,
                   seen: seen.contains(a['id']),
                 ),
               ),
@@ -801,6 +820,7 @@ class _StoryTile extends StatelessWidget {
     this.a,
     this.open, {
     this.section = 'history',
+    required this.first,
     this.seen = false,
     this.detail,
   });
@@ -808,7 +828,7 @@ class _StoryTile extends StatelessWidget {
   final Obj a;
   final ValueChanged<BuildContext> open;
   final String section;
-  final bool seen;
+  final bool first, seen;
   final String? detail;
   @override
   Widget build(BuildContext context) => Column(
@@ -838,11 +858,10 @@ class _StoryTile extends StatelessWidget {
                         lib.text(a, 'title'),
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1.28,
-                          color: seen ? _faint : ink,
+                        style: _listTitle(
+                          lib.text(a, 'title'),
+                          first,
+                          seen: seen,
                         ),
                       ),
                       const SizedBox(height: 5),
@@ -891,7 +910,10 @@ class _Reading extends StatelessWidget {
           ],
           Text(lib.byline(a), style: _type),
           const SizedBox(height: 10),
-          Text(lib.text(a, 'title'), style: _book(lib.zh, 40)),
+          Text(
+            lib.text(a, 'title'),
+            style: _storyHeading(lib.text(a, 'title'), 40),
+          ),
           const SizedBox(height: 17),
           Text(
             _webStory(a)

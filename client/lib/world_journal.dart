@@ -275,12 +275,13 @@ class _ShelfState extends State<_Shelf> {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
                     children: [
-                      for (final row in rows)
+                      for (final (i, row) in rows.indexed)
                         if (!notes)
                           _StoryTile(
                             lib,
                             lib.article(row['articleId']),
                             (ctx) => choose(row, ctx),
+                            first: i == 0,
                             detail: _wDate(row['openedAt'], lib.zh),
                           )
                         else
@@ -307,7 +308,7 @@ class _ShelfState extends State<_Shelf> {
                                       const SizedBox(height: 10),
                                       Text(
                                         row['title'],
-                                        style: _book(lib.zh, 30),
+                                        style: _listTitle(row['title'], i == 0),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                       ),

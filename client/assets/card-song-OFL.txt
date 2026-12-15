@@ -1,5 +1,6 @@
 Copyright 2017-2024 Adobe (http://www.adobe.com/). Noto is a trademark of Google Inc.
 Card Song is a subset of Noto Serif CJK SC Regular 2.003.
+Includes common Traditional Chinese characters from Big5 A440-C67E.
 Source: https://github.com/notofonts/noto-cjk/tree/main/Serif
 
 This Font Software is licensed under the SIL Open Font License,
