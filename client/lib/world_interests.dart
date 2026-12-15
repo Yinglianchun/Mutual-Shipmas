@@ -97,7 +97,7 @@ class _InterestSheetState extends State<_InterestSheet> {
   String get action =>
       daily ? tr('Follow daily', '联网订阅') : tr('Search web', '联网搜索');
 
-  Future<void> find(String q, {String provider = 'exa'}) async {
+  Future<void> find(String q) async {
     focus.unfocus();
     final lang = RegExp(r'[\u3400-\u9fff]').hasMatch(q)
         ? 'zh'
@@ -108,7 +108,6 @@ class _InterestSheetState extends State<_InterestSheet> {
         : 'en';
     final ok = await save('world_follow', {
       'query': q,
-      'provider': provider,
       'lang': lang,
       'confirmed': true,
     }, query: q);
@@ -122,12 +121,6 @@ class _InterestSheetState extends State<_InterestSheet> {
       Navigator.pop(context, q);
     }
   }
-
-  String service(String id) => switch (id) {
-    'wikipedia' => tr('Wikipedia', '维基百科'),
-    'tavily' => 'Tavily',
-    _ => 'Exa',
-  };
 
   Widget directionRow(String q) {
     final job = lib.entries('online').where((a) => a['query'] == q).firstOrNull;
@@ -145,9 +138,7 @@ class _InterestSheetState extends State<_InterestSheet> {
               : tr('Search failed', '查找失败')
         : job['checkedAt'] == 0
         ? tr('Searching…', '正在查找…')
-        : service(job['provider']) +
-              (daily ? tr(' · Daily', ' · 每日更新') : '') +
-              ' · ' +
+        : (daily ? tr('Daily · ', '每日更新 · ') : '') +
               (count == 0
                   ? tr('No results', '暂无结果')
                   : tr('$count found', '$count 篇'));
@@ -216,8 +207,8 @@ class _InterestSheetState extends State<_InterestSheet> {
               await save('world_unfollow', {'query': q});
               return;
             }
-            if (action == 'find' || action == 'tavily') {
-              await find(q, provider: action == 'tavily' ? 'tavily' : 'exa');
+            if (action == 'find') {
+              await find(q);
               return;
             }
             if (await save('world_interests', {
@@ -242,12 +233,6 @@ class _InterestSheetState extends State<_InterestSheet> {
                 ),
               ),
             ],
-            if ((lib.state!['searchProviders'] as List?)?.contains('tavily') ==
-                true)
-              PopupMenuItem(
-                value: 'tavily',
-                child: Text(tr('Follow with Tavily', '用 Tavily 订阅')),
-              ),
             PopupMenuItem(value: 'edit', child: Text(tr('Edit topic', '修改方向'))),
             PopupMenuItem(
               value: 'delete',

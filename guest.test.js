@@ -192,7 +192,7 @@ test('World Window in a guest browser isolates gifts, articles and notebooks acr
  const other=()=>b('/guest',{op:'world',id:'guest'})
  const before=await other()
  const savedPrefs=await act('world_interests',{directions:['鲸鱼']})
- assert.deepEqual(savedPrefs.world.searchProviders,['exa','wikipedia'])
+ assert.equal('searchProviders' in savedPrefs.world,false)
  await act('world_follow',{query:'鲸鱼',lang:'zh',provider:'tavily',confirmed:true},403)
  await act('world_follow',{query:'鲸鱼',lang:'zh',provider:'wikipedia',confirmed:false},400)
  assert.deepEqual(savedPrefs.world.matchedArticleIds,['whale-dialects'])

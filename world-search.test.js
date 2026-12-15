@@ -50,7 +50,7 @@ test('invalid inputs never reach a provider',async()=>{
  assert.equal(count,0)
 })
 
-test('Tavily is opt-in, accepts only public web links and never follows them',async t=>{
+test('Tavily needs a server key, accepts only public web links and never follows them',async t=>{
  const before=process.env.TAVILY_API_KEY
  t.after(()=>{
   if(before===undefined)delete process.env.TAVILY_API_KEY
@@ -146,6 +146,14 @@ test.describe('Exa over MCP',()=>{
  test('an explicit no-results reply is an empty list',async()=>{
   const {fetch}=transport({result:{content:[text('No search results found.')]}})
   assert.deepEqual(await searchArticles(input,{fetch}),[])
+ })
+
+ test('a site restriction dropped by Exa is a miss, even with unrelated web results',async()=>{
+  const {fetch}=transport({result:{content:[text(
+   'Note: No results matched the site restriction site:reddit.com in the query; these results come from a search with that restriction removed.\n\n'+
+   'Title: Another site\nURL: https://other.example/post\nText: An unrelated article about watching the night sky.'
+  )]}})
+  assert.deepEqual(await searchArticles({...input,query:'site:reddit.com meteors'},{fetch}),[])
  })
 
  test('RPC failures, tool errors and malformed replies never expose private text',async()=>{

@@ -108,7 +108,7 @@ export function discoveryStore(db){
   metadata(actor,id){return id?.startsWith('news-')?newsArticle(db,id):webStory(one(`SELECT ${fields} FROM worldWeb WHERE actor=? AND id=?`,actor,id))},
   state(actor,seen){
    const cutoff=Date.now()-week
-   const online=all(`SELECT query,lang,provider,checkedAt,error,
+   const online=all(`SELECT query,lang,checkedAt,error,
      (SELECT count(*) FROM worldWeb w WHERE w.actor=o.actor AND w.query=o.query AND w.observedAt>?) AS count
      FROM worldOnline o WHERE actor=? ORDER BY id`,cutoff,actor).map(row=>({...row,error:!!row.error}))
    const archive=all(`SELECT ${fields} FROM worldWeb WHERE actor=? AND (query IS NULL OR

@@ -170,7 +170,6 @@ createServer(async(req,res)=>{
    const result=online?await reader.change(s.db,id+'/human',op,args,!!guest||demo):call(op,args)
    if(online&&guest&&guests.find(req)!==guest)return json({error:'Guest session expired'},401)
    const world=op==='world'?result:call('world',prefs)
-   world.searchProviders=reader.providers(!!guest||demo)
    return json(op==='world'?{world}:{result,world})
   }
   if(op==='simulate'){

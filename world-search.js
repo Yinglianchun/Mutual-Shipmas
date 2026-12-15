@@ -40,6 +40,8 @@ function webResult(row){
 function exaRows(content){
  const rows=new Map()
  const text=content.filter(c=>c.type==='text').map(c=>c.text).join('\n').replaceAll('\r','')
+ // Exa can silently broaden an empty site search to unrelated domains.
+ if(/^Note: No results matched the site restriction\b/i.test(text.trimStart()))return []
  const records=text.split(/(?=^Title: [^\n]+\nURL: )/m)
  for(const record of records){
   const match=record.match(/^Title: ([^\n]+)\nURL: ([^\n]+)\n(?:[^\n]*\n){0,6}?(?:Highlights|Text|Content):[ \t]*([\s\S]*)$/)

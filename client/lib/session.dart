@@ -9,10 +9,8 @@ Future<Obj> accountPost(String path, Obj body) async {
       )
       .timeout(
         Duration(
-          seconds: path == '/auth/code'
+          seconds: path == '/auth/code' || body['op'] == 'world_follow'
               ? 30
-              : body['op'] == 'world_follow'
-              ? 20
               : 10,
         ),
       );

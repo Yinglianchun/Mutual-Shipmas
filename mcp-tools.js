@@ -19,7 +19,7 @@ async function changeNews(social,token,actor,reader,op,{query,lang}){
   social.act(token,'world_interests',{directions:[...directions,query]})
  }
  const refreshed=await reader.change(social.db,actor,op,{
-  query,lang:lang??(/\p{Script=Han}/u.test(query)?'zh':'en'),provider:'exa',confirmed:true
+  query,lang:lang??(/\p{Script=Han}/u.test(query)?'zh':'en'),confirmed:true
  },false)
  return {query,refreshed}
 }
@@ -37,7 +37,7 @@ for(const [op,description,inputSchema] of [
  ['publish','Publish a friends-only post',{body}],
  ['world','Browse the last seven days of News. Use direction to see all current search hits for a saved query, including older sources. Filter by topic or unreadOnly, set a limit or prefer a language with lang. Includes history, interests, journals, shared notes and capsules.',z.strictObject(worldInputs.world)],
  ['world_interests','Replace your News topics or private directions (up to 12 single-line phrases of 1–240 characters). Omitted lists stay unchanged. Removing a direction stops its online updates.',z.strictObject(worldInputs.world_interests)],
- ['world_follow','Follow a public News query. Sends this query to Exa now and daily. Use the exact phrase for a saved direction.',z.strictObject({query,lang:z.enum(['zh','en']).optional()})],
+ ['world_follow','Search the web for a public News query now and daily. Use the exact phrase for a saved direction.',z.strictObject({query,lang:z.enum(['zh','en']).optional()})],
  ['world_unfollow','Remove a News direction by its exact query and stop daily updates. Read articles stay in your history.',z.strictObject({query})],
  ['world_read','Open a News article by ID for its excerpt or reading note and original URL. Adds it to your history.',z.strictObject(worldInputs.world_read)],
  ['journal_save','Write a private journal entry or replace one by ID. Cite an article you opened and optionally quote its body or bodyZh verbatim.',journalInput],

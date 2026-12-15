@@ -33,7 +33,6 @@ function setup(){
 test('only a confirmed direction goes to search, and same-name guests never share subscriptions',async t=>{
  const {reader,calls}=setup()
  const a=session(t,reader),b=session(t,reader)
- assert.deepEqual(reader.providers(true),['exa','wikipedia'])
  await assert.rejects(a.follow(params))
  await assert.rejects(a.follow({...confirmed,provider:'tavily'}),/Forbidden/)
  assert.deepEqual(calls,[])
@@ -74,8 +73,8 @@ test('daily search sends the same public fields and stops after unfollow',async 
  const account=session(t,reader,'haven')
  const now=Date.now(),day=86400000
  t.mock.method(Date,'now',()=>now)
- const request={...params,provider:'tavily'}
- await account.follow({...request,confirmed:true})
+ const request=params
+ await account.follow({query:params.query,lang:params.lang,confirmed:true})
  await account.tick(now+day-1)
  assert.deepEqual(calls,[[request]])
  await account.tick(now+day)
@@ -93,4 +92,53 @@ test('guest traffic cannot exhaust an account’s search allowance',async t=>{
  await assert.rejects(guest.follow(confirmed),/rate_limited/)
  await account.follow(confirmed)
  assert.equal(account.world().discoveries.length,1)
+})
+
+test('empty searches and outages fall back once, including daily refreshes',async t=>{
+ const calls=[]
+ const reader=onlineReader({tavily:true,search:async input=>{
+  calls.push(input)
+  if(input.provider==='exa'){
+   if(calls.length===1)return []
+   throw Error('offline')
+  }
+  return [{title:'Whales',source:'Ocean',url:'https://ocean.example/post',body:'A new recording.',summary:'Whale song'}]
+ }})
+ const account=session(t,reader,'haven')
+ const args={query:params.query,lang:'en',confirmed:true}
+ assert.equal(await account.follow(args),true)
+ const fallback={...params,provider:'tavily'}
+ assert.deepEqual(calls,[params,fallback])
+ assert.equal(account.world().discoveries[0].title,'Whales')
+ assert.equal('provider' in account.world().online[0],false)
+ await account.tick(Date.now()+86400000)
+ assert.deepEqual(calls,[params,fallback,params,fallback])
+ assert.equal(account.world().online[0].error,false)
+})
+
+test('a guest, an unconfigured server and a legacy Wikipedia subscription use no fallback',async t=>{
+ for(const [handle,tavily,provider] of [['guest',true,'exa'],['haven',false,'exa'],['haven',true,'wikipedia']]){
+  const calls=[]
+  const reader=onlineReader({tavily,search:async input=>{calls.push(input.provider);throw Error('offline')}})
+  const account=session(t,reader,handle)
+  assert.equal(await account.follow({...confirmed,provider}),false)
+  assert.deepEqual(calls,[provider])
+  assert.equal(account.world().online[0].error,true)
+ }
+})
+
+test('old clients cannot force metered searches, and failed refreshes keep the last articles',async t=>{
+ const calls=[]
+ const reader=onlineReader({tavily:true,search:async input=>{
+  calls.push(input.provider)
+  if(calls.length>1)throw Error('offline')
+  return [{title:'Whales',source:'Ocean',url:'https://ocean.example/post',body:'A recording.',summary:'Recording'}]
+ }})
+ const account=session(t,reader,'haven')
+ await account.follow({...confirmed,provider:'tavily'})
+ assert.deepEqual(calls,['exa'])
+ await account.tick(Date.now()+86400000)
+ assert.deepEqual(calls,['exa','exa','tavily'])
+ assert.equal(account.world().online[0].error,true)
+ assert.equal(account.world().discoveries[0].title,'Whales')
 })

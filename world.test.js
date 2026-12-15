@@ -337,7 +337,8 @@ test('confirmed directions, unread results and archived sources persist across r
   articleId=act().discoveries[0].id
  })
  session((store,act)=>{
-  assert.equal(act().online[0].provider,'tavily')
+  assert.equal(act().online[0].query,query)
+  assert.equal('provider' in act().online[0],false)
   assert.equal(act('world_read',{articleId}).body,discovery.body)
   act('world_interests',{directions:[]})
  })
