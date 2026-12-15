@@ -10,12 +10,13 @@ const _topics = {
 const _faint = Color(0xff6c6c69), _rule = Color(0xffe8e8e6);
 const _paperWhite = Color(0xfffcfcfb);
 TextStyle _book(bool zh, double size) => TextStyle(
-  fontFamily: zh ? 'CardSong' : 'Instrument',
-  fontFamilyFallback: const ['NotoSC'],
-  fontStyle: zh ? FontStyle.normal : FontStyle.italic,
-  fontSize: zh ? size * .83 : size,
-  height: 1.08,
-  letterSpacing: zh ? 0 : -.35,
+  fontFamily: zh ? 'CardSong' : 'Inria',
+  fontFamilyFallback: zh ? const ['NotoSC'] : const ['CardSong', 'NotoSC'],
+  fontStyle: FontStyle.normal,
+  fontWeight: FontWeight.w400,
+  fontSize: size * (zh ? .83 : .88),
+  height: zh ? 1.08 : 1.2,
+  letterSpacing: 0,
   color: ink,
 );
 
@@ -866,7 +867,9 @@ class _StoryTile extends StatelessWidget {
                       const SizedBox(height: 5),
                       Text(
                         lib.text(a, 'title'),
-                        maxLines: 3,
+                        maxLines: MediaQuery.sizeOf(context).width < 360
+                            ? 4
+                            : 3,
                         overflow: TextOverflow.ellipsis,
                         style: _listTitle(
                           lib.text(a, 'title'),

@@ -95,7 +95,7 @@ class _SharedJournal extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 9),
-          Text(note['title'], style: _book(zh, 29)),
+          Text(note['title'], style: _storyHeading(note['title'], 29)),
           const SizedBox(height: 7),
           if ((note['quote'] ?? '').isNotEmpty) _excerpt(note['quote']),
           SelectableText(
@@ -309,7 +309,7 @@ class _ShelfState extends State<_Shelf> {
                                       Text(
                                         row['title'],
                                         style: _listTitle(row['title'], i == 0),
-                                        maxLines: 2,
+                                        maxLines: i == 0 ? 3 : 2,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       const SizedBox(height: 7),
@@ -587,6 +587,9 @@ class _JournalEditorState extends State<_JournalEditor> {
   @override
   Widget build(BuildContext context) {
     final a = article;
+    final titleStyle = title.text.isEmpty
+        ? _book(lib.zh, 39)
+        : _storyHeading(title.text, 39);
     return PopScope(
       canPop: !busy && !dirty,
       onPopInvokedWithResult: (popped, _) {
@@ -619,13 +622,13 @@ class _JournalEditorState extends State<_JournalEditor> {
               minLines: 1,
               maxLines: 3,
               textInputAction: TextInputAction.next,
-              style: _book(lib.zh, 39),
+              style: titleStyle,
               decoration: InputDecoration(
                 border: InputBorder.none,
                 isDense: true,
                 counterText: '',
                 hintText: tr('Title', '标题'),
-                hintStyle: _book(lib.zh, 39).copyWith(color: Colors.black38),
+                hintStyle: titleStyle.copyWith(color: Colors.black38),
               ),
             ),
             TextField(
