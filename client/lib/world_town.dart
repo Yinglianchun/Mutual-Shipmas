@@ -205,9 +205,9 @@ class _RandomWindowState extends State<_RandomWindow> {
               _windowAlert(context, tr('Could not refresh.', '刷新失败。'));
           }
         },
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(23, 0, 23, Dock.extent + 20),
+        child: _NewsList(
+          zh: lib.zh,
+          padding: const EdgeInsets.fromLTRB(23, 0, 23, Dock.extent + 72),
           children: [
             SizedBox(height: math.max(13, limits.maxHeight * .048)),
             Center(

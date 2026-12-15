@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/gestures.dart'
+    show DragStartBehavior, GestureBinding, PointerScrollEvent;
 import 'dart:ui' show ImageFilter, PointMode, PointerDeviceKind;
 import 'dart:async';
 import 'dart:convert';
@@ -8,7 +9,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, FilteringTextInputFormatter;
+    show
+        Clipboard,
+        ClipboardData,
+        FilteringTextInputFormatter,
+        KeyDownEvent,
+        LogicalKeyboardKey;
 import 'package:http/http.dart' as http;
 
 import 'package:flutter_svg/flutter_svg.dart';
@@ -31,6 +37,8 @@ part 'card_color.dart';
 part 'card_font.dart';
 part 'work_editor.dart';
 part 'world.dart';
+part 'world_cover.dart';
+part 'world_reading.dart';
 part 'world_interests.dart';
 part 'world_motion.dart';
 part 'world_art.dart';

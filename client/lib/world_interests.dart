@@ -322,27 +322,29 @@ class _InterestSheetState extends State<_InterestSheet> {
                           ),
                         ),
                         const SizedBox(height: 9),
-                        Wrap(
-                          children: [
-                            for (final t in _topics.keys)
-                              _topicChip(
-                                lib.topic(t),
-                                picked.contains(t),
-                                () {
-                                  if (busy) return;
-                                  if (!picked.add(t)) picked.remove(t);
-                                  save('world_interests', {
-                                    'topics': picked.toList(),
-                                  });
-                                },
-                                inset: lib.zh
-                                    ? ((MediaQuery.sizeOf(context).width - 44) /
-                                                  10 -
-                                              21)
-                                          .clamp(7.0, 12.0)
-                                    : 15,
-                              ),
-                          ],
+                        LayoutBuilder(
+                          builder: (context, box) => Wrap(
+                            children: [
+                              for (final t in _topics.keys)
+                                SizedBox(
+                                  width:
+                                      box.maxWidth /
+                                      (box.maxWidth < 294 ? 2 : 3),
+                                  child: _topicChip(
+                                    lib.topic(t),
+                                    picked.contains(t),
+                                    () {
+                                      if (busy) return;
+                                      if (!picked.add(t)) picked.remove(t);
+                                      save('world_interests', {
+                                        'topics': picked.toList(),
+                                      });
+                                    },
+                                    inset: 3,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                         const Divider(color: _rule, height: 34),
                         Row(

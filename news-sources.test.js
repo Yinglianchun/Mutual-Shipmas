@@ -8,7 +8,7 @@ const rss=items=>'<rss><channel>'+items+'</channel></rss>'
 const item=(url,date,description='一段原文。')=>'<item><title>天文 &amp; 太空</title><link>'+url+'</link><pubDate>'+date+'</pubDate><description>'+description+'</description></item>'
 
 test('each topic has a Chinese and English HTTPS feed',()=>{
- for(const topic of ['space','nature','science','arts','history']){
+ for(const topic of ['space','nature','science','arts','history','digital']){
   for(const lang of ['zh','en'])assert.ok(sources.some(s=>s.topic===topic&&s.lang===lang&&s.url.startsWith('https://')))
  }
 })

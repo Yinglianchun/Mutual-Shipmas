@@ -6,7 +6,7 @@ import {articles} from './world-sources.js'
 export {discoveryStore}
 
 const library=new Map(articles.map(article=>[article.id,article]))
-const topics=[...new Set(articles.map(article=>article.topic))]
+const topics=[...new Set(articles.map(article=>article.topic)),'digital']
 const keyOf=value=>value.toLowerCase().replace(/\s+/gu,'')
 const direction=z.string().regex(/^[^\0\r\n\u0085\u2028\u2029]*$/u).trim().min(1)
  .refine(value=>[...value].length<=240)

@@ -1,5 +1,107 @@
 part of 'main.dart';
 
+class _ToTop extends StatelessWidget {
+  const _ToTop({
+    required this.visible,
+    required this.zh,
+    required this.onTap,
+    this.dock = false,
+  });
+  final bool visible, zh, dock;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    bottom: (dock ? Dock.extent : 0) + 14,
+    right: 16,
+    child: IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedScale(
+        scale: visible ? 1 : 0,
+        duration: motion(context, visible ? 235 : 145),
+        curve: visible ? Curves.easeOutBack : Curves.easeOutCubic,
+        child: _WindowPress(
+          child: Material(
+            color: const Color(0xf5f7f8f4),
+            shape: const CircleBorder(side: BorderSide(color: Colors.white)),
+            shadowColor: const Color(0x33405047),
+            elevation: 6,
+            child: IconButton(
+              onPressed: onTap,
+              tooltip: zh ? '回到顶部' : 'Back to top',
+              icon: const Icon(
+                Icons.arrow_upward_rounded,
+                color: _pageInk,
+                size: 21,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+// The three panes remain mounted together. Each owns its scroll position.
+class _NewsList extends StatefulWidget {
+  const _NewsList({
+    super.key,
+    required this.zh,
+    required this.padding,
+    required this.children,
+    this.dock = true,
+  });
+  final bool zh, dock;
+  final EdgeInsets padding;
+  final List<Widget> children;
+  @override
+  State<_NewsList> createState() => _NewsListState();
+}
+
+class _NewsListState extends State<_NewsList> {
+  final scroll = ScrollController();
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void top() {
+    if (!scroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      scroll.jumpTo(0);
+    } else {
+      scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 480),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ListView(
+        controller: scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: widget.padding,
+        children: widget.children,
+      ),
+      ListenableBuilder(
+        listenable: scroll,
+        builder: (_, _) => _ToTop(
+          visible: scroll.hasClients && scroll.offset > 160,
+          zh: widget.zh,
+          dock: widget.dock,
+          onTap: top,
+        ),
+      ),
+    ],
+  );
+}
+
 Rect? _origin(BuildContext? source) {
   final box = source?.findRenderObject();
   if (box is! RenderBox || !box.hasSize || !box.attached) return null;

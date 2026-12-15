@@ -1,24 +1,17 @@
 part of 'main.dart';
 
 const _topics = {
-  'space': ('Space', '宇宙'),
-  'nature': ('Nature', '自然'),
-  'science': ('Science', '科学'),
-  'arts': ('Arts', '艺术'),
+  'space': ('Sky & Earth', '天空与地球'),
+  'nature': ('Life', '生命'),
+  'science': ('Knowledge', '知识'),
+  'arts': ('Culture', '人类造物'),
   'history': ('History', '历史'),
+  'digital': ('Digital', '数字角落'),
 };
 const _faint = Color(0xff6c6c69), _rule = Color(0xffe8e8e6);
 const _paperWhite = Color(0xfffcfcfb);
-TextStyle _book(bool zh, double size) => TextStyle(
-  fontFamily: zh ? 'CardSong' : 'Inria',
-  fontFamilyFallback: zh ? const ['NotoSC'] : const ['CardSong', 'NotoSC'],
-  fontStyle: FontStyle.normal,
-  fontWeight: FontWeight.w400,
-  fontSize: size * (zh ? .83 : .88),
-  height: zh ? 1.08 : 1.2,
-  letterSpacing: 0,
-  color: ink,
-);
+TextStyle _book(bool zh, double size) =>
+    _readerSerif(size * (zh ? .83 : .88), height: zh ? 1.08 : 1.2, color: ink);
 
 // A feed can contain both Chinese and English regardless of the UI language.
 TextStyle _storyHeading(String title, [double? size]) => _book(
@@ -26,16 +19,12 @@ TextStyle _storyHeading(String title, [double? size]) => _book(
   size ?? (title.length > 22 ? 31 : 37),
 );
 
-TextStyle _listTitle(String title, bool first, {bool seen = false}) {
-  final color = seen ? _faint : ink;
-  return first
-      ? _storyHeading(title, 25).copyWith(height: 1.34, color: color)
-      : TextStyle(
-          fontSize: 16.5,
-          fontWeight: FontWeight.w500,
-          height: 1.36,
-          color: color,
-        );
+TextStyle _listTitle(bool first, {bool seen = false}) {
+  return _readerSerif(
+    first ? 20.5 : 16.5,
+    height: 1.48,
+    color: seen ? _faint : _pageInk,
+  );
 }
 
 const _type = TextStyle(
@@ -77,7 +66,8 @@ class _Library {
   String topic(String id) {
     if (id.startsWith('q/')) return id.substring(2);
     if (id == 'web') return tr('Followed', '自选方向');
-    final labels = _topics[id]!;
+    final labels = _topics[id];
+    if (labels == null) return id;
     return tr(labels.$1, labels.$2);
   }
 
@@ -445,10 +435,10 @@ class _WindowHomeState extends State<_WindowHome> {
       color: ink,
       backgroundColor: Colors.white,
       onRefresh: start,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: 17, bottom: Dock.extent + 20),
-        key: PageStorageKey('list-$explore-$filter'),
+      child: _NewsList(
+        zh: lib.zh,
+        padding: const EdgeInsets.only(top: 17, bottom: Dock.extent + 72),
+        key: PageStorageKey(explore ? 'explore-$filter' : 'for-you'),
         children: [
           if (explore) ...[
             inset(
@@ -513,30 +503,48 @@ class _WindowHomeState extends State<_WindowHome> {
                             _StoryArt(a, height: 158, section: section),
                             const SizedBox(height: 16),
                           ],
-                          Text(
-                            '${lib.channel(a)}  /  ${lib.byline(a)}${seen.contains(a['id']) ? tr('  ·  Read', '  ·  已读') : ''}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: _type,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${a['source']}${seen.contains(a['id']) ? tr('  ·  Read', '  ·  已读') : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: _pageMuted,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                a['publishedAt'] is int
+                                    ? _editionDate(a['publishedAt'])
+                                    : lib.channel(a),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: _pageMuted,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 13),
                           Text(
                             lib.text(a, 'title'),
-                            style: _storyHeading(
-                              lib.text(a, 'title'),
-                            ).copyWith(height: 1.22),
-                            maxLines: 4,
+                            style: _readerSerif(22, height: 1.51),
+                            maxLines: 5,
                             overflow: TextOverflow.ellipsis,
                           ),
                           if (lib.text(a, 'summary').trim().isNotEmpty) ...[
-                            const SizedBox(height: 9),
+                            const SizedBox(height: 11),
                             Text(
                               lib.text(a, 'summary'),
-                              maxLines: 4,
+                              maxLines: 3,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                height: 1.45,
-                                fontSize: 15,
+                              style: _readerSerif(
+                                14,
+                                height: 1.87,
+                                color: const Color(0xff64736a),
                               ),
                             ),
                           ],
@@ -810,6 +818,7 @@ Widget _topicChip(
                 constraints: const BoxConstraints(maxWidth: 165),
                 child: Text(
                   label,
+                  textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -871,11 +880,7 @@ class _StoryTile extends StatelessWidget {
                             ? 4
                             : 3,
                         overflow: TextOverflow.ellipsis,
-                        style: _listTitle(
-                          lib.text(a, 'title'),
-                          first,
-                          seen: seen,
-                        ),
+                        style: _listTitle(first, seen: seen),
                       ),
                       const SizedBox(height: 5),
                       Text(
@@ -908,86 +913,6 @@ class _StoryTile extends StatelessWidget {
       const Divider(height: 1, color: _rule),
     ],
   );
-}
-
-class _Reading extends StatelessWidget {
-  const _Reading(this.lib, this.a, {this.section = 'reader'});
-  final String section;
-  final _Library lib;
-  final Obj a;
-  @override
-  Widget build(BuildContext context) {
-    final tr = lib.tr;
-    final text = lib.text(a, 'body');
-    return _WindowFrame(
-      lib.topic(a['topic']),
-      ListView(
-        padding: const EdgeInsets.fromLTRB(22, 7, 22, 29),
-        children: [
-          if (_webStory(a))
-            _StoryPhoto(lib, a, _PhotoSize.reader)
-          else ...[
-            _StoryArt(a, height: 184, section: section),
-            const SizedBox(height: 22),
-          ],
-          Text(lib.byline(a), style: _type),
-          const SizedBox(height: 10),
-          Text(
-            lib.text(a, 'title'),
-            style: _storyHeading(lib.text(a, 'title'), 40),
-          ),
-          const SizedBox(height: 17),
-          Text(
-            _webStory(a)
-                ? tr('WEB EXCERPT', '网页摘录')
-                : tr('READING NOTE', '阅读导览'),
-            style: _type,
-          ),
-          const SizedBox(height: 10),
-          SelectableText(
-            text,
-            style: const TextStyle(fontSize: 16.5, height: 1.68),
-          ),
-        ],
-      ),
-      bottom: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 9, 20, 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              TextButton.icon(
-                onPressed: () => _openOriginal(a),
-                label: Text(
-                  tr(
-                    MediaQuery.sizeOf(context).width < 360
-                        ? 'Original'
-                        : 'Read original',
-                    '阅读原文',
-                  ),
-                ),
-                icon: const Icon(Icons.north_east_rounded, size: 17),
-              ),
-              Flexible(
-                child: Builder(
-                  builder: (ctx) => _Pill(
-                    tr('Write a note', '写随笔'),
-                    Icons.edit_outlined,
-                    () => _windowPush(
-                      context,
-                      _JournalEditor(lib, source: a, section: section),
-                      from: _origin(ctx),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 void _openOriginal(Obj a) {

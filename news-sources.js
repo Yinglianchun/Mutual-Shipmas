@@ -15,7 +15,22 @@ export const sources=[
  {source:'Mongabay',url:'https://news.mongabay.com/feed/',topic:'nature',lang:'en'},
  {source:'OpenAI',url:'https://openai.com/news/rss.xml',topic:'science',lang:'en'},
  {source:'arXiv · AI',url:'https://export.arxiv.org/api/query?search_query=cat%3Acs.AI%20OR%20cat%3Acs.CL%20OR%20cat%3Acs.HC&sortBy=submittedDate&sortOrder=descending&max_results=20',topic:'science',lang:'en'},
- {source:'The Public Domain Review',url:'https://publicdomainreview.org/rss.xml',topic:'history',lang:'en'}
+ {source:'The Public Domain Review',url:'https://publicdomainreview.org/rss.xml',topic:'history',lang:'en'},
+ {source:'ESA / Hubble',url:'https://esahubble.org/images/feed/',topic:'space',lang:'en'},
+ {source:'Smithsonian · Art',url:'https://www.smithsonianmag.com/rss/arts-culture/',topic:'arts',lang:'en'},
+ {source:'Smithsonian · History',url:'https://www.smithsonianmag.com/rss/history/',topic:'history',lang:'en'},
+ {source:'Smithsonian · Nature',url:'https://www.smithsonianmag.com/rss/science-nature/',topic:'nature',lang:'en'},
+ {source:'NASA Science',url:'https://science.nasa.gov/feed/',topic:'space',lang:'en'},
+ {source:'ESA Science',url:'https://www.esa.int/rss/science.rss',topic:'space',lang:'en'},
+ {source:'Archaeology',url:'https://archaeology.org/feed/',topic:'history',lang:'en'},
+ {source:'ARTnews',url:'https://www.artnews.com/feed/',topic:'arts',lang:'en'},
+ {source:'Science News',url:'https://www.sciencenews.org/feed',topic:'science',lang:'en'},
+ {source:'Ars Technica · Science',url:'https://feeds.arstechnica.com/arstechnica/science',topic:'science',lang:'en'},
+ {source:'Solidot',url:'https://www.solidot.org/index.rss',topic:'digital',lang:'zh'},
+ {source:'少数派',url:'https://sspai.com/feed',topic:'digital',lang:'zh'},
+ {source:'The Verge',url:'https://www.theverge.com/rss/index.xml',topic:'digital',lang:'en'},
+ {source:'WIRED',url:'https://www.wired.com/feed/rss',topic:'digital',lang:'en'},
+ {source:'科技新報 · AI',url:'https://technews.tw/category/ai/feed/',topic:'science',lang:'zh'}
 ]
 
 const maxBytes=2*1024*1024

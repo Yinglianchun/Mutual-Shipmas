@@ -5,7 +5,13 @@ bool _webStory(Obj article) =>
     (article['id'] as String?)?.startsWith('news-') == true ||
     (article['id'] as String?)?.startsWith('web-') == true;
 
-enum _PhotoSize { lead, tile, history, reader }
+String _storyPhotoUrl(_Library lib, String id) => Uri.base
+    .resolve(
+      '/news-images/${Uri.encodeComponent(lib.id)}/${Uri.encodeComponent(id)}',
+    )
+    .toString();
+
+enum _PhotoSize { lead, tile, history }
 
 class _StoryPhoto extends StatelessWidget {
   const _StoryPhoto(this.lib, this.a, this.size);
@@ -52,12 +58,11 @@ class _StoryPhoto extends StatelessWidget {
       _PhotoSize.history => 68.0,
       _ => null,
     };
-    final reader = size == _PhotoSize.reader;
     final photo = Image.network(
-      '/news-images/${Uri.encodeComponent(lib.id)}/${Uri.encodeComponent(id)}',
+      _storyPhotoUrl(lib, id),
       width: side ?? double.infinity,
       height: side,
-      fit: reader ? BoxFit.fitWidth : BoxFit.cover,
+      fit: BoxFit.cover,
       excludeFromSemantics: true,
       errorBuilder: (_, _, _) => const SizedBox.shrink(),
       frameBuilder: (context, image, frame, _) {
@@ -65,11 +70,32 @@ class _StoryPhoto extends StatelessWidget {
         if (frame == null) return const SizedBox.shrink();
         return Padding(
           padding: side == null
-              ? EdgeInsets.only(bottom: reader ? 22 : 16)
+              ? const EdgeInsets.only(bottom: 8)
               : const EdgeInsets.only(left: 14),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(side == null ? 14 : 9),
-            child: size == _PhotoSize.lead ? _wideFrame(image) : image,
+            borderRadius: BorderRadius.circular(side == null ? 18 : 9),
+            child: size == _PhotoSize.lead
+                ? Stack(
+                    children: [
+                      _wideFrame(image),
+                      const Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 48,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0x00fcfcfb), _paperWhite],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : image,
           ),
         );
       },

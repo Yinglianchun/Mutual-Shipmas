@@ -272,8 +272,10 @@ class _ShelfState extends State<_Shelf> {
                       ),
                     ),
                   )
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
+                : _NewsList(
+                    zh: lib.zh,
+                    dock: false,
+                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 72),
                     children: [
                       for (final (i, row) in rows.indexed)
                         if (!notes)
@@ -308,7 +310,7 @@ class _ShelfState extends State<_Shelf> {
                                       const SizedBox(height: 10),
                                       Text(
                                         row['title'],
-                                        style: _listTitle(row['title'], i == 0),
+                                        style: _listTitle(i == 0),
                                         maxLines: i == 0 ? 3 : 2,
                                         overflow: TextOverflow.ellipsis,
                                       ),
