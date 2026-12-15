@@ -207,7 +207,7 @@ class _RandomWindowState extends State<_RandomWindow> {
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(23, 0, 23, 20),
+          padding: const EdgeInsets.fromLTRB(23, 0, 23, Dock.extent + 20),
           children: [
             SizedBox(height: math.max(13, limits.maxHeight * .048)),
             Center(

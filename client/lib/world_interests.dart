@@ -378,10 +378,20 @@ class _InterestSheetState extends State<_InterestSheet> {
                             focusNode: focus,
                             readOnly: busy,
                             onSubmitted: (_) => add(),
-                            textInputAction: TextInputAction.search,
+                            textInputAction: TextInputAction.done,
                             style: const TextStyle(fontSize: 15),
                             decoration: InputDecoration(
                               hintText: tr('e.g. Whale song', '比如，鲸鱼的歌声'),
+                              helperText: daily
+                                  ? tr(
+                                      'This topic will be searched online daily.',
+                                      '将联网查找这个方向的资讯，每日更新。',
+                                    )
+                                  : tr(
+                                      'This topic will be searched online.',
+                                      '将联网查找这个方向的资讯。',
+                                    ),
+                              helperMaxLines: 2,
                               hintStyle: const TextStyle(
                                 color: Color(0xff797976),
                                 fontSize: 14,
@@ -416,12 +426,16 @@ class _InterestSheetState extends State<_InterestSheet> {
                                       tapTargetSize:
                                           MaterialTapTargetSize.shrinkWrap,
                                     ),
-                                    icon: const Icon(
-                                      Icons.search_rounded,
+                                    icon: Icon(
+                                      editing == null
+                                          ? Icons.add_rounded
+                                          : Icons.check_rounded,
                                       size: 17,
                                     ),
                                     label: Text(
-                                      action,
+                                      editing == null
+                                          ? tr('Add', '添加')
+                                          : tr('Save', '保存'),
                                       style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,

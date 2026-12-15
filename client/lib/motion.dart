@@ -275,6 +275,7 @@ class Dock extends StatelessWidget {
   final ValueChanged<String> select;
   final bool zh;
   const Dock(this.active, this.select, this.zh, {super.key});
+  static const extent = 52.0 + 26.0;
   static const tabs = ['inbox', 'feed', 'world', 'me'];
   List<String> get labels => zh
       ? const ['消息', '好友圈', '资讯', '我的']

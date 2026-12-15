@@ -447,7 +447,7 @@ class _WindowHomeState extends State<_WindowHome> {
       onRefresh: start,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: 17, bottom: 20),
+        padding: const EdgeInsets.only(top: 17, bottom: Dock.extent + 20),
         key: PageStorageKey('list-$explore-$filter'),
         children: [
           if (explore) ...[

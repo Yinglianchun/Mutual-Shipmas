@@ -777,9 +777,14 @@ class _HomeState extends State<Home> {
                         padding: EdgeInsets.only(
                           bottom:
                               inChat ||
-                                  ['feed', 'saved', 'inbox'].contains(page)
+                                  [
+                                    'feed',
+                                    'saved',
+                                    'inbox',
+                                    'world',
+                                  ].contains(page)
                               ? 0
-                              : 78,
+                              : Dock.extent,
                         ),
                         child: Column(
                           children: [
