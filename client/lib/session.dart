@@ -27,14 +27,11 @@ Future<void> _logout(BuildContext context) async {
     web.window.location.reload();
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            web.window.localStorage.getItem('mutual.locale') == 'zh'
-                ? '退出失败，请重试。'
-                : 'Could not sign out. Try again.',
-          ),
-        ),
+      _notice(
+        context,
+        web.window.localStorage.getItem('mutual.locale') == 'zh'
+            ? '退出失败，请重试。'
+            : 'Could not sign out. Try again.',
       );
     }
   }
@@ -251,15 +248,7 @@ Future<void> _showConnection(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, update) => AlertDialog(
-        backgroundColor: Colors.white,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        constraints: const BoxConstraints(maxWidth: 480),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        titlePadding: const EdgeInsets.fromLTRB(24, 26, 24, 0),
-        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-        actionsPadding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-        scrollable: true,
+      builder: (ctx, update) => _MutualDialog(
         title: Text(tr('Connect @$handle', '连接 @$handle')),
         content: Column(
           mainAxisSize: MainAxisSize.min,

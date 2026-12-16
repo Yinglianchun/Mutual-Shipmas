@@ -98,13 +98,7 @@ extension GroupDetails on _HomeState {
             }
           }
 
-          return AlertDialog(
-            backgroundColor: Colors.white,
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 20,
-            ),
-            scrollable: true,
+          return _MutualDialog(
             title: title(tr('Edit group name', '修改群名')),
             content: SizedBox(
               width: 310,

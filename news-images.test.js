@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-import {newsImages,publicAddress,pageCover} from './news-images.js'
+import {newsImages,publicAddress,pageCover,capsulePreview} from './news-images.js'
 import {open} from './social.js'
 import {onlineReader} from './world-follow.js'
 import {saveNews,usePublicNews} from './news-store.js'
@@ -74,7 +74,25 @@ test('a sealed draw starts its cover immediately, even for a gift, and opening r
  const requested=coverFor(opened)
  pending.resolve()
  assert.ok((await requested).length)
+ const preview=await capsulePreview(opened,coverFor)
+ assert.match(preview,/^data:image\/jpeg;base64,/)
+ const info=await sharp(Buffer.from(preview.split(',')[1],'base64')).metadata()
+ assert.equal(info.width,400)
+ assert.equal(info.format,'jpeg')
  assert.deepEqual(started,[article.imageUrl])
+})
+
+test('a slow or missing capsule cover never holds the article until the full download',async()=>{
+ const news={...article,id:'news-late'}
+ const pending=Promise.withResolvers()
+ const coverFor=newsImages(()=>pending.promise)
+ const download=coverFor(news)
+ assert.equal(await capsulePreview(news,coverFor),undefined)
+ pending.resolve({url:new URL(news.imageUrl),bytes:photo})
+ assert.ok(await download)
+ assert.ok(await capsulePreview(news,coverFor))
+ assert.equal(await capsulePreview(news,async()=>undefined),undefined)
+ assert.equal(await capsulePreview(news,async()=>{throw Error('Offline')}),undefined)
 })
 
 test('missing previews are cached briefly and a full first viewport is queued, not dropped',async()=>{

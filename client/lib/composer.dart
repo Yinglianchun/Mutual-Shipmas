@@ -49,14 +49,11 @@ extension MessageComposer on _HomeState {
         pendingAttachment = attachment;
       } catch (_) {
         if (inRoom())
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                tr(
-                  'Choose a JPG, PNG, WebP, or a TXT, MD or PDF file up to 300 KB.',
-                  '请选择 JPG、PNG、WebP 图片，或 300 KB 以内的 TXT、MD、PDF 文件。',
-                ),
-              ),
+          _notice(
+            context,
+            tr(
+              'Choose a JPG, PNG, WebP, or a TXT, MD or PDF file up to 300 KB.',
+              '请选择 JPG、PNG、WebP 图片，或 300 KB 以内的 TXT、MD、PDF 文件。',
             ),
           );
       } finally {

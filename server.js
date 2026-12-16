@@ -7,7 +7,7 @@ import { handleMcp } from './mcp-http.js'
 import {guestSessions,guestAction,illustrate} from './guests.js'
 import {onlineReader} from './world-follow.js'
 import {openNews,usePublicNews} from './news-store.js'
-import {newsImages} from './news-images.js'
+import {newsImages,capsulePreview} from './news-images.js'
 const demo=!process.argv.includes('--accounts')
 const localMail=!demo&&process.argv.includes('--local-mail')
 const publicOrigin=process.env.MUTUAL_ORIGIN
@@ -179,6 +179,11 @@ createServer(async(req,res)=>{
   if(!demo){
    if(!guest&&op==='createAI')return json(login.config(data.handle,s.createOwnedAI(account.id,data)))
    if(guest?id!=='guest':!s.managedBy(account.id).includes(id))return json({error:'Forbidden'},403)
+   if(!guest&&op==='deleteAI'){
+    if(data.confirm!==id)return json({error:'ID mismatch'},400)
+    s.deleteOwnedAI(account.id,id)
+    return json({ok:true})
+   }
    if(!guest&&op==='renewAI')return json(login.config(id,s.renewAI(id)))
    if(!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','groupAvatar','groupName','startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return json({error:'Forbidden'},403)
   }
@@ -214,6 +219,7 @@ createServer(async(req,res)=>{
    const args=op==='world'?{...prefs,...data.args}:data.args??{}
    const result=online?await reader.change(s.db,id+'/human',op,args,!!guest||demo):call(op,args)
    if(online&&guest&&guests.find(req)!==guest)return json({error:'Guest session expired'},401)
+   if(op==='capsule_open')result.coverPreview=await capsulePreview(result,coverFor)
    const world=op==='world'?result:call('world',prefs)
    return json(op==='world'?{world}:{result,world})
   }

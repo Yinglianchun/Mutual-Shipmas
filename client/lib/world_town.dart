@@ -36,7 +36,7 @@ class _RandomWindowState extends State<_RandomWindow> {
       if (!mounted) return;
       widget.refresh();
       if (c == null) {
-        _windowAlert(
+        _notice(
           context,
           tr('No fresh stories yet. Try again later.', '暂时没有新资讯，晚点再来抽吧。'),
         );
@@ -45,7 +45,7 @@ class _RandomWindowState extends State<_RandomWindow> {
       await unwrap(c);
     } catch (_) {
       if (mounted)
-        _windowAlert(
+        _notice(
           context,
           tr('Could not draw a capsule. Try again.', '抽取失败，请重试。'),
         );
@@ -76,12 +76,16 @@ class _RandomWindowState extends State<_RandomWindow> {
     ModalRoute<dynamic>? sheet;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final mine = capsule['from'] == '${lib.id}/human';
+    bool sending = false, sent = false;
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 460),
       backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
       showDragHandle: true,
       clipBehavior: Clip.none,
       sheetAnimationStyle: reduced
@@ -93,93 +97,180 @@ class _RandomWindowState extends State<_RandomWindow> {
       builder: (ctx) {
         sheet = ModalRoute.of(ctx)!;
         final progress = sheet!.animation!;
-        return SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.fromLTRB(26, 0, 26, 22),
-            child: Column(
-              children: [
-                if (reduced)
-                  const _CandyBall(106)
-                else
-                  SizedBox.square(
-                    dimension: 106,
-                    child: Builder(
-                      builder: (anchor) => Flow(
-                        clipBehavior: Clip.none,
-                        delegate: _CapsuleFlight(
-                          progress,
-                          source,
-                          anchor,
-                          ctx,
-                          Overlay.of(ctx).context,
+        return StatefulBuilder(
+          builder: (panel, update) {
+            Future<void> deliver() async {
+              if (sending || sent) return;
+              update(() => sending = true);
+              try {
+                await Future.wait<void>([
+                  lib.call('capsule_gift', {'id': capsule['id']}),
+                  Future<void>.delayed(motion(panel, 520)),
+                ]);
+              } catch (_) {
+                if (mounted)
+                  _notice(
+                    context,
+                    tr(
+                      'Could not confirm delivery. Pull to refresh.',
+                      '寄送未确认，请下拉刷新。',
+                    ),
+                  );
+                if (panel.mounted && sheet!.isCurrent) Navigator.pop(panel);
+                return;
+              }
+              if (!mounted) return;
+              widget.refresh();
+              if (!panel.mounted || !sheet!.isCurrent) {
+                _notice(
+                  context,
+                  tr('Sent to ${lib.name}', '已寄给 ${lib.name}'),
+                  success: true,
+                );
+                return;
+              }
+              update(() => sent = true);
+              await Future<void>.delayed(const Duration(milliseconds: 2550));
+              if (panel.mounted && sheet!.isCurrent) Navigator.pop(panel);
+            }
+
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.fromLTRB(26, 0, 26, 22),
+                child: AnimatedSize(
+                  duration: motion(panel, 320),
+                  curve: glide,
+                  alignment: Alignment.topCenter,
+                  child: _CapsuleDelivery(
+                    sent: sent,
+                    builder: (art, arrived) => Column(
+                      children: [
+                        if (art != null)
+                          SizedBox(
+                            height: _CapsuleDelivery.artSize,
+                            child: FittedBox(child: art),
+                          )
+                        else if (reduced)
+                          const _CandyBall(106)
+                        else
+                          SizedBox.square(
+                            dimension: 106,
+                            child: Builder(
+                              builder: (anchor) => Flow(
+                                clipBehavior: Clip.none,
+                                delegate: _CapsuleFlight(
+                                  progress,
+                                  source,
+                                  anchor,
+                                  ctx,
+                                  Overlay.of(ctx).context,
+                                ),
+                                children: const [_CandyBall(106)],
+                              ),
+                            ),
+                          ),
+
+                        const SizedBox(height: 20),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            arrived
+                                ? tr('Sent to ${lib.name}', '已寄给 ${lib.name}')
+                                : sent
+                                ? tr('Sending…', '寄送中…')
+                                : mine
+                                ? tr('A little mystery', '一颗小惊喜')
+                                : tr('From ${lib.name}', '来自 ${lib.name}'),
+                            textAlign: TextAlign.center,
+                            style: _book(lib.zh, sent ? 29 : 34),
+                          ),
                         ),
-                        children: const [_CandyBall(106)],
-                      ),
+                        const SizedBox(height: 9),
+                        Opacity(
+                          opacity: sent && !arrived ? 0 : 1,
+                          child: Text(
+                            sent
+                                ? tr(
+                                    'Sealed and ready to open.',
+                                    '扭蛋还没拆，等对方亲手打开。',
+                                  )
+                                : mine
+                                ? tr(
+                                    'Open it yourself or send it unopened.',
+                                    '自己拆开，或把这份未知送给 AI。',
+                                  )
+                                : tr('A story is waiting inside.', '里面藏着一篇文章。'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: _faint),
+                          ),
+                        ),
+                        const SizedBox(height: 23),
+                        if (sent)
+                          SizedBox(
+                            height: 52,
+                            child: Center(
+                              child: arrived
+                                  ? _GiftDone(
+                                      tr('Done', '完成'),
+                                      () => Navigator.pop(ctx),
+                                    )
+                                  : null,
+                            ),
+                          )
+                        else ...[
+                          SizedBox(
+                            width: double.infinity,
+                            child: _Pill(
+                              tr('Open capsule', '拆开扭蛋'),
+                              Icons.auto_awesome_outlined,
+                              sending ? null : () => Navigator.pop(ctx, 'open'),
+                            ),
+                          ),
+                          if (mine) ...[
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: _Pill(
+                                sending
+                                    ? tr('Sending…', '寄送中…')
+                                    : tr(
+                                        'Give to ${lib.name}',
+                                        '送给 ${lib.name}',
+                                      ),
+                                Icons.card_giftcard_rounded,
+                                deliver,
+                                light: true,
+                                busy: sending,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 6),
+                          TextButton(
+                            onPressed: sending
+                                ? null
+                                : () => Navigator.pop(ctx),
+                            child: Text(tr('Keep for later', '暂时收好')),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                const SizedBox(height: 20),
-                Text(
-                  mine
-                      ? tr('A little mystery', '一颗小惊喜')
-                      : tr('From ${lib.name}', '来自 ${lib.name}'),
-                  textAlign: TextAlign.center,
-                  style: _book(lib.zh, 36),
                 ),
-                const SizedBox(height: 9),
-                Text(
-                  mine
-                      ? tr(
-                          'Open it yourself or send it unopened.',
-                          '自己拆开，或把这份未知送给 AI。',
-                        )
-                      : tr('A story is waiting inside.', '里面藏着一篇文章。'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: _faint),
-                ),
-                const SizedBox(height: 23),
-                SizedBox(
-                  width: double.infinity,
-                  child: _Pill(
-                    tr('Open capsule', '拆开扭蛋'),
-                    Icons.auto_awesome_outlined,
-                    () => Navigator.pop(ctx, 'open'),
-                  ),
-                ),
-                if (mine) ...[
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: _Pill(
-                      tr('Give to ${lib.name}', '送给 ${lib.name}'),
-                      Icons.card_giftcard_rounded,
-                      () => Navigator.pop(ctx, 'gift'),
-                      light: true,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 6),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(tr('Keep for later', '暂时收好')),
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
     if (result != 'open') await sheet?.completed;
     if (!mounted || result == null) return;
     try {
-      final gift = result == 'gift';
-      final a = await lib.call(gift ? 'capsule_gift' : 'capsule_open', {
-        'id': capsule['id'],
-      });
+      final a = await lib.call('capsule_open', {'id': capsule['id']});
       if (!mounted) return;
       // Start decoding while the sheet closes. The reader uses this same image key.
-      if (!gift && _webStory(a)) {
+      if (_webStory(a)) {
         unawaited(
           precacheImage(
             NetworkImage(_storyPhotoUrl(lib, a['id'])),
@@ -188,20 +279,13 @@ class _RandomWindowState extends State<_RandomWindow> {
           ),
         );
       }
-      if (!gift) await sheet?.completed;
+      await sheet?.completed;
       if (!mounted) return;
       widget.refresh();
-      if (gift) {
-        _windowAlert(
-          context,
-          tr('A sealed capsule for ${lib.name}.', '已将这颗扭蛋送给 ${lib.name}。'),
-        );
-      } else {
-        await _windowPush(context, _Reading(lib, a));
-      }
+      await _windowPush(context, _Reading(lib, a));
     } catch (_) {
       if (mounted)
-        _windowAlert(
+        _notice(
           context,
           tr('Could not reach the capsule. Pull to refresh.', '扭蛋状态已变化，请下拉刷新。'),
         );
@@ -219,8 +303,7 @@ class _RandomWindowState extends State<_RandomWindow> {
             await lib.call('world');
             if (mounted) widget.refresh();
           } catch (_) {
-            if (mounted)
-              _windowAlert(context, tr('Could not refresh.', '刷新失败。'));
+            if (mounted) _notice(context, tr('Could not refresh.', '刷新失败。'));
           }
         },
         child: _NewsList(
@@ -744,4 +827,154 @@ class _TownSceneState extends State<_TownScene>
       ),
     );
   }
+}
+
+class _GiftDone extends StatelessWidget {
+  const _GiftDone(this.label, this.onTap);
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    duration: motion(context, 350),
+    tween: Tween(begin: 0, end: 1),
+    curve: const Interval(.20, 1, curve: glide),
+    child: _Pill(label, Icons.check_rounded, onTap),
+    builder: (_, v, child) => IgnorePointer(
+      ignoring: v < .35,
+      child: Opacity(
+        opacity: v,
+        child: Transform.translate(
+          offset: Offset(0, 9 * (1 - v)),
+          child: child,
+        ),
+      ),
+    ),
+  );
+}
+
+class _CapsuleDelivery extends StatelessWidget {
+  static const artSize = 90.0;
+  const _CapsuleDelivery({required this.sent, required this.builder});
+  final bool sent;
+  final Widget Function(Widget? art, bool arrived) builder;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    duration: motion(context, 1507),
+    tween: Tween(begin: 0, end: sent ? 1 : 0),
+    child: !sent
+        ? null
+        : SizedBox.square(
+            dimension: 94,
+            // Only the glass should spin. Keep the shadow on the ground.
+            child: ClipOval(
+              child: OverflowBox(
+                minWidth: 106,
+                maxWidth: 106,
+                minHeight: 106,
+                maxHeight: 106,
+                child: Transform.translate(
+                  offset: const Offset(0, 2.65),
+                  child: const _CandyBall(106),
+                ),
+              ),
+            ),
+          ),
+    builder: (context, t, ball) {
+      if (!sent) return builder(null, false);
+      double phase(double a, double b) => ((t - a) / (b - a)).clamp(0, 1);
+      // Roll in from just beyond the left edge, without crossing the centre.
+      final width =
+          math.min(MediaQuery.sizeOf(context).width, 460.0) * 106 / artSize;
+      final roll = const Cubic(.26, .28, .44, 1).transform(phase(.13, .73));
+      final x = -(width / 2 + 32) * (1 - roll);
+      final settle = Curves.easeOut.transform(phase(.66, 1));
+      Widget capsule(double dx, double dy, double radius, double angle) =>
+          Transform.translate(
+            offset: Offset(dx, dy),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Transform.translate(
+                  offset: Offset(0, radius),
+                  child: Transform.scale(
+                    scaleY: .13,
+                    child: Container(
+                      width: radius * 2,
+                      height: radius * 2,
+                      decoration: const BoxDecoration(
+                        gradient: RadialGradient(
+                          colors: [Color(0x32000000), Color(0x00000000)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Transform.rotate(
+                  angle: angle,
+                  child: Transform.scale(scale: radius / 47, child: ball),
+                ),
+              ],
+            ),
+          );
+      Widget waitingBall(int side) {
+        // Both stay still until the incoming capsule passes in front of them.
+        final start = side < 0 ? .48 : .57;
+        final spread = Curves.easeInOut.transform(phase(start, start + .18));
+        final bump = math.sin(math.pi * phase(start + .08, start + .34));
+        final shift = 20 * spread + 7 * bump;
+        return capsule(
+          side * (32 + shift),
+          -3 + 8 * spread - 3 * bump,
+          25,
+          side * (.10 + shift / 25),
+        );
+      }
+
+      // At first contact the centres are one combined radius apart.
+      const radii = 32.0 + 25;
+      const verticalGap = 19.0 - (-3);
+      final touching =
+          x >= -32 - math.sqrt(radii * radii - verticalGap * verticalGap);
+      final art = SizedBox(
+        width: 268,
+        height: 106,
+        child: OverflowBox(
+          minWidth: width,
+          maxWidth: width,
+          child: ClipRect(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                waitingBall(-1),
+                waitingBall(1),
+                capsule(
+                  x,
+                  19 - 5 * Curves.easeInOut.transform(phase(.49, .73)),
+                  32,
+                  x / 32,
+                ),
+                for (final side in [-1, 1])
+                  Transform.translate(
+                    offset: Offset(
+                      side * (24 + 10 * settle),
+                      -22 - 12 * settle,
+                    ),
+                    child: Transform.scale(
+                      scale: math.sin(math.pi * phase(.66, .97)),
+                      child: Icon(
+                        Icons.auto_awesome_rounded,
+                        size: side < 0 ? 13 : 17,
+                        color: ink,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      return builder(art, touching);
+    },
+  );
 }

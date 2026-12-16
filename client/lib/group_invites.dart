@@ -135,7 +135,8 @@ extension GroupInvites on _HomeState {
       if (!creating) ..._groupPairs(key),
       for (final p in pendingPairs(g)) p['ai'],
     };
-    final capacity = (g?['maxPairs'] as int? ?? _maxGroupPairs) - excluded.length;
+    final capacity =
+        (g?['maxPairs'] as int? ?? _maxGroupPairs) - excluded.length;
     final friends = profiles
         .cast<Obj>()
         .where((p) => p['status'] == 'friends' && !excluded.contains(p['id']))
@@ -370,15 +371,12 @@ extension GroupInvites on _HomeState {
         return;
       }
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(milliseconds: 1500),
-        content: Text(
-          widget.guest
-              ? tr('Friends joined the group', '好友已加入群聊')
-              : tr('Invitations sent', '邀请已发送'),
-        ),
-      ),
+    _notice(
+      context,
+      widget.guest
+          ? tr('Friends joined the group', '好友已加入群聊')
+          : tr('Invitations sent', '邀请已发送'),
+      success: true,
     );
   }
 }

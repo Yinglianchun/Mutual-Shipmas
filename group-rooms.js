@@ -111,5 +111,29 @@ export function groupRooms(db,{all,one,run,ownerOf}){
    return 'waiting'
   }
  }
- return {lookup,list,access,sharedWith,mutate}
+ // Called inside the owner deletion transaction.
+ function removeAI(ai){
+  for(const {id,a,b,creator} of all('SELECT g.* FROM groupRooms g JOIN groupPairs p ON g.id=p.room WHERE p.ai=?',ai)){
+   run('DELETE FROM groupPairs WHERE room=? AND ai=?',id,ai)
+   const rows=roster(id),joined=rows.filter(p=>p.since!=null)
+   if(rows.length<2||joined.length===1||(!joined.length&&creator===ai)){
+    run('DELETE FROM groupPairs WHERE room=?',id)
+    run('DELETE FROM groupRooms WHERE id=?',id)
+    run('DELETE FROM groupAvatars WHERE a=? AND b=?',a,b)
+    run("DELETE FROM chats WHERE a=? AND b=? AND room='shared'",a,b)
+    continue
+   }
+   const next=creator===ai?joined[0].ai:creator
+   if(creator===ai)run('UPDATE groupRooms SET creator=? WHERE id=?',next,id)
+   run("DELETE FROM groupPairs WHERE room=? AND since IS NULL AND invitedBy IN (?,?)",id,ai+'/ai',ai+'/human')
+   run("UPDATE groupPairs SET invitedBy=? WHERE room=? AND invitedBy IN (?,?)",next+'/ai',id,ai+'/ai',ai+'/human')
+   // Move a grown two-pair room off the retired handle before deleting pair history.
+   if(a===ai||b===ai){
+    run("UPDATE chats SET a=?,b=? WHERE a=? AND b=? AND room='shared'",id,id,a,b)
+    run('UPDATE groupAvatars SET a=?,b=? WHERE a=? AND b=?',id,id,a,b)
+    run('UPDATE groupRooms SET a=id,b=id WHERE id=?',id)
+   }
+  }
+ }
+ return {lookup,list,access,sharedWith,mutate,removeAI}
 }

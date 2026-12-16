@@ -44,7 +44,7 @@ class _ReadingState extends State<_Reading> {
   late bool journal = widget.section == 'history' && notes.isNotEmpty;
   double edge = 0, dragStart = 0;
   bool moving = false, checked = false;
-  NetworkImage? photo;
+  ImageProvider? photo;
   bool latePhoto = false;
   Timer? wheelLock;
 
@@ -53,6 +53,8 @@ class _ReadingState extends State<_Reading> {
     super.didChangeDependencies();
     if (!checked && _webStory(a)) {
       checked = true;
+      final preview = a['coverPreview'] as String?;
+      if (preview != null) photo = _photoSource(preview);
       loadPhoto();
     }
   }
@@ -62,9 +64,10 @@ class _ReadingState extends State<_Reading> {
     bool failed = false;
     await precacheImage(image, context, onError: (_, _) => failed = true);
     if (!mounted || failed) return;
-    // Keep the compact cover and the current paragraph in place once reading starts.
+    // Upgrading a preview keeps the same cover and inline photo positions.
     setState(() {
-      latePhoto = moving || (scroll.hasClients && scroll.offset > 0);
+      latePhoto = photo == null &&
+          (moving || (scroll.hasClients && scroll.offset > 0));
       photo = image;
     });
   }
@@ -288,7 +291,7 @@ class _ReadingState extends State<_Reading> {
               if (latePhoto) ...[text, const SizedBox(height: 24)],
               if (photo != null) ...[
                 _PhotoLink(
-                  photo!.url,
+                  _storyPhotoUrl(lib, a['id']),
                   tr('Close', '关闭'),
                   radius: 3,
                   child: ClipRRect(

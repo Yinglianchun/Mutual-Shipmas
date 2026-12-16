@@ -1,6 +1,7 @@
 import {lookup} from 'node:dns'
 import {get} from 'node:https'
 import {isIP} from 'node:net'
+import {setTimeout as delay} from 'node:timers/promises'
 import {Parser} from 'htmlparser2'
 import ipaddr from 'ipaddr.js'
 import sharp from 'sharp'
@@ -100,6 +101,18 @@ async function load(article,fetch){
  if(!page)return
  const fallback=pageCover(page.bytes.toString('utf8'),page.url)
  if(fallback&&fallback.href!==direct?.href)return preview(fallback,fetch,signal)
+}
+
+// Send a small first frame with an opened capsule. A slow publisher must not
+// hold up the reader. The normal image request reuses the in-flight download.
+export async function capsulePreview(article,coverFor){
+ if(!article?.id.startsWith('news-'))return
+ try{
+  const bytes=await Promise.race([coverFor(article),delay(120)])
+  if(!bytes)return
+  const small=await sharp(bytes).resize(400,520,{fit:'inside',withoutEnlargement:true}).jpeg({quality:66}).toBuffer()
+  return 'data:image/jpeg;base64,'+small.toString('base64')
+ }catch{return undefined}
 }
 
 // Cache only after the caller has checked the current reader's access. The

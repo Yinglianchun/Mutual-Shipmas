@@ -22,6 +22,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:web/web.dart' as web;
 part 'session.dart';
+part 'feedback.dart';
 part 'sign_in.dart';
 part 'chat.dart';
 part 'composer.dart';
@@ -64,6 +65,20 @@ void main() => runApp(
         seedColor: ink,
       ).copyWith(primary: ink, surface: paper, onSurface: ink),
       scaffoldBackgroundColor: paper,
+      dialogTheme: const DialogThemeData(barrierColor: Color(0x52000000)),
+      popupMenuTheme: PopupMenuThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 4,
+        shadowColor: Colors.black26,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: Color(0xffd5d5d5),
+        dragHandleSize: Size(34, 4),
+      ),
       splashFactory: NoSplash.splashFactory,
     ),
     home: const _SessionGate(),
@@ -231,8 +246,7 @@ class _HomeState extends State<Home> {
     var value = aliasFor(actor);
     final result = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+      builder: (ctx) => _MutualDialog(
         title: Text('${tr("Nickname", "备注")} · ${speaker(actor)}'),
         content: TextFormField(
           initialValue: value,
@@ -254,7 +268,7 @@ class _HomeState extends State<Home> {
             onPressed: () => Navigator.pop(ctx),
             child: Text(tr('Cancel', '取消')),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(ctx, value.trim()),
             child: Text(tr('Save', '保存')),
           ),
@@ -272,11 +286,7 @@ class _HomeState extends State<Home> {
       if (mounted && id == key) setState(() => data = next);
     } catch (_) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('Could not save nickname.', '备注保存失败，请重试。')),
-          ),
-        );
+        _notice(context, tr('Could not save nickname.', '备注保存失败，请重试。'));
     }
   }
 
@@ -470,6 +480,14 @@ class _HomeState extends State<Home> {
       backgroundColor: Colors.white,
       builder: (ctx) => _ProfileEditor(
         allowWelcome: ai && !demo && !widget.guest,
+        deleteAI: ai && !demo && !widget.guest
+            ? (confirmation) async {
+                await requestState(key, 'deleteAI', {'confirm': confirmation});
+                if (key == id) {
+                  web.window.sessionStorage.removeItem('mutual.selected');
+                }
+              }
+            : null,
         profile: person(key),
         showcases: data!['managedShowcases']?[key] ?? const {},
         friends: [
@@ -518,6 +536,23 @@ class _HomeState extends State<Home> {
           lastSeen = rows.isEmpty ? 0 : rows.last['id'];
         }
         data = next;
+        // A contact can delete their AI while this page is open.
+        final missingProfile =
+            page == 'profile' && !profiles.any((p) => p['id'] == peer);
+        final roomKey = inChat ? peer : profileRoom;
+        final roomPage = inChat ? page : profileOrigin;
+        final missingRoom =
+            (inChat || page == 'profile') &&
+            roomKey != null &&
+            next[roomPage == 'private' ? 'privateRooms' : 'rooms']?[roomKey] ==
+                null;
+        if (missingProfile || missingRoom) {
+          page = 'inbox';
+          peer = '';
+          profileRoom = null;
+          barsHidden = false;
+          clearDraft();
+        }
         if (previous == null && widget.guest && widget.openSample) {
           peer = 'alix';
           page = 'room';
@@ -554,8 +589,9 @@ class _HomeState extends State<Home> {
     } catch (e) {
       if (mounted && data == null) setState(() => firstLoadFailed = true);
       if (mounted && !quiet)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Please try again. $e', '没有完成，请重试。 $e'))),
+        _notice(
+          context,
+          tr('Could not complete that. Try again.', '没有完成，请重试。'),
         );
     } finally {
       if (mounted && previous == null) _showFirstPage();
@@ -716,8 +752,7 @@ class _HomeState extends State<Home> {
   Future<void> leaveGuest() async {
     final leave = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+      builder: (ctx) => _MutualDialog(
         title: Text(tr('Leave the demo?', '退出试玩？')),
         content: Text(
           tr(
@@ -730,10 +765,9 @@ class _HomeState extends State<Home> {
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(tr('Stay', '继续试玩')),
           ),
-          button(
-            tr('Exit demo', '退出试玩'),
-            () => Navigator.pop(ctx, true),
-            dark: true,
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Exit demo', '退出试玩')),
           ),
         ],
       ),
@@ -744,11 +778,7 @@ class _HomeState extends State<Home> {
       web.window.location.reload();
     } catch (_) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('Could not exit. Please retry.', '未能退出，请重试。')),
-          ),
-        );
+        _notice(context, tr('Could not exit. Please retry.', '未能退出，请重试。'));
     }
   }
 
@@ -942,8 +972,7 @@ class _HomeState extends State<Home> {
     if (requesting != null) return;
     final answer = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+      builder: (ctx) => _MutualDialog(
         title: Text(tr("Add ${other['name']}?", "添加 ${other['name']} 为好友？")),
         content: Text(
           tr(
@@ -956,10 +985,9 @@ class _HomeState extends State<Home> {
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(tr('Cancel', '取消')),
           ),
-          button(
-            tr('Send request', '发送申请'),
-            () => Navigator.pop(ctx, true),
-            dark: true,
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Send request', '发送申请')),
           ),
         ],
       ),
@@ -1124,9 +1152,7 @@ class _HomeState extends State<Home> {
 
           return PopScope(
             canPop: !saving,
-            child: AlertDialog(
-              backgroundColor: Colors.white,
-              scrollable: true,
+            child: _MutualDialog(
               title: Text(tr('Add AI', '添加 AI')),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1172,9 +1198,17 @@ class _HomeState extends State<Home> {
                     child: Text(tr('Cancel', '取消')),
                   ),
                 if (saving)
-                  const CircularProgressIndicator()
+                  const Center(
+                    child: SizedBox.square(
+                      dimension: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
                 else
-                  button(tr('Create', '创建'), create, dark: true),
+                  FilledButton(
+                    onPressed: create,
+                    child: Text(tr('Create', '创建')),
+                  ),
               ],
             ),
           );
@@ -1190,7 +1224,7 @@ class _HomeState extends State<Home> {
     final key = id;
     final approved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => _MutualDialog(
         title: Text(tr('Reconnect @$key?', '重新连接 @$key？')),
         content: Text(
           tr(
@@ -1216,11 +1250,7 @@ class _HomeState extends State<Home> {
       if (mounted) await _showConnection(context, key, config);
     } catch (_) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('Reconnect failed. Try again.', '重新连接失败，请重试。')),
-          ),
-        );
+        _notice(context, tr('Reconnect failed. Try again.', '重新连接失败，请重试。'));
     }
   }
 

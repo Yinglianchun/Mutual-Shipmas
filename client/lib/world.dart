@@ -121,20 +121,6 @@ class _Library {
   }
 }
 
-void _windowAlert(BuildContext context, String message) {
-  final bar = ScaffoldMessenger.of(context);
-  final side = math.max(15.0, (MediaQuery.sizeOf(context).width - 410) / 2);
-  bar.hideCurrentSnackBar();
-  bar.showSnackBar(
-    SnackBar(
-      content: Text(message),
-      behavior: SnackBarBehavior.floating,
-      duration: const Duration(milliseconds: 2100),
-      margin: EdgeInsets.fromLTRB(side, 0, side, 76),
-    ),
-  );
-}
-
 class _WindowFrame extends StatelessWidget {
   const _WindowFrame(
     this.title,
@@ -240,7 +226,14 @@ class _WindowFrame extends StatelessWidget {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill(this.label, this.icon, this.tap, {this.light = false});
+  const _Pill(
+    this.label,
+    this.icon,
+    this.tap, {
+    this.light = false,
+    this.busy = false,
+  });
+  final bool busy;
   final String label;
   final IconData icon;
   final VoidCallback? tap;
@@ -248,8 +241,12 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _WindowPress(
     child: FilledButton.icon(
-      onPressed: tap,
+      onPressed: busy ? null : tap,
       style: FilledButton.styleFrom(
+        disabledForegroundColor: busy ? (light ? ink : Colors.white) : null,
+        disabledBackgroundColor: busy
+            ? (light ? const Color(0xffeeeeed) : ink)
+            : null,
         foregroundColor: light ? ink : Colors.white,
         backgroundColor: light ? const Color(0xffeeeeed) : ink,
         minimumSize: const Size(0, 48),
@@ -262,7 +259,16 @@ class _Pill extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 21, vertical: 16),
       ),
       label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      icon: Icon(icon, size: 18),
+      icon: busy
+          ? SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.8,
+                strokeCap: StrokeCap.round,
+                color: light ? ink : Colors.white,
+              ),
+            )
+          : Icon(icon, size: 18),
       iconAlignment: IconAlignment.end,
     ),
   );
@@ -347,7 +353,7 @@ class _WindowHomeState extends State<_WindowHome> {
       }
     } catch (_) {
       if (mounted)
-        _windowAlert(
+        _notice(
           context,
           tr('Could not open this story. Try again.', '文章打开失败，请重试。'),
         );

@@ -193,7 +193,7 @@ class _ShelfState extends State<_Shelf> {
       }
       if (mounted) setState(() {});
     } catch (_) {
-      if (mounted) _windowAlert(context, tr('Try again.', '请重试。'));
+      if (mounted) _notice(context, tr('Try again.', '请重试。'));
     } finally {
       opening = false;
     }
@@ -431,9 +431,9 @@ class _JournalEditorState extends State<_JournalEditor> {
   Future<bool> confirm(String question, String action) async =>
       await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => _MutualDialog(
+          danger: true,
           title: Text(question),
-          backgroundColor: Colors.white,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -468,7 +468,7 @@ class _JournalEditorState extends State<_JournalEditor> {
           !mounted)
         return;
     } else if (title.text.trim().isEmpty || body.text.trim().isEmpty) {
-      _windowAlert(
+      _notice(
         context,
         tr('Give your note a title and a few words.', '请写上标题和随笔正文。'),
       );
@@ -488,18 +488,19 @@ class _JournalEditorState extends State<_JournalEditor> {
       });
       if (!mounted) return;
       Navigator.pop(context);
-      _windowAlert(
+      _notice(
         context,
         remove
             ? tr('Note deleted', '随笔已删除')
             : shared
             ? tr('Saved for you and ${lib.name}', '已保存，你和 ${lib.name} 可见')
             : tr('Saved to your private journal', '已存入私密随笔'),
+        success: true,
       );
     } catch (_) {
       if (mounted) {
         setState(() => busy = false);
-        _windowAlert(
+        _notice(
           context,
           tr('Could not save this change. Try again.', '保存失败，内容还在，请重试。'),
         );
@@ -529,7 +530,7 @@ class _JournalEditorState extends State<_JournalEditor> {
         full = await lib.call('world_read', {'articleId': full['id']});
       } catch (_) {
         if (mounted)
-          _windowAlert(context, tr('Could not load the text.', '正文载入失败。'));
+          _notice(context, tr('Could not load the text.', '正文载入失败。'));
         return;
       }
     }

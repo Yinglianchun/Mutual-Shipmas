@@ -130,8 +130,10 @@ class _ProfileEditor extends StatefulWidget {
   final bool ai;
   final String Function(String, String) tr;
   final Future<void> Function(Obj) save;
+  final Future<void> Function(String)? deleteAI;
   const _ProfileEditor({
     required this.allowWelcome,
+    required this.deleteAI,
     required this.profile,
     required this.showcases,
     required this.friends,
@@ -253,6 +255,224 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       ai &&
       tag.trim() != widget.profile['tag'] &&
       !_CardTag.fits(tag.trim(), false);
+
+  Future<void> confirmDeletion() async {
+    final id = widget.profile['id'] as String;
+    if (saving || processing) return;
+    var typed = '';
+    bool deleting = false, failed = false, done = false;
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) {
+          Future<void> remove() async {
+            if (deleting || typed != id) return;
+            FocusScope.of(context).unfocus();
+            update(() {
+              deleting = true;
+              failed = false;
+            });
+            try {
+              await Future.wait<void>([
+                widget.deleteAI!(typed),
+                Future<void>.delayed(const Duration(milliseconds: 650)),
+              ]);
+            } catch (_) {
+              if (context.mounted)
+                update(() {
+                  deleting = false;
+                  failed = true;
+                });
+              return;
+            }
+            if (!context.mounted) return;
+            update(() => done = true);
+            await Future<void>.delayed(const Duration(milliseconds: 1350));
+            if (context.mounted) Navigator.pop(dialog, true);
+          }
+
+          return PopScope(
+            canPop: !deleting,
+            child: _MutualDialog(
+              danger: true,
+              portrait: _Portrait(
+                name: widget.profile['name'],
+                ai: true,
+                size: 48,
+                photo: original,
+                color: widget.color,
+              ),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (done)
+                    Semantics(
+                      liveRegion: true,
+                      child: Row(
+                        children: [
+                          Flexible(child: Text(tr('Deleted', '已删除'))),
+                          const SizedBox(width: 7),
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: 1),
+                            duration: motion(context, 440),
+                            curve: Curves.easeOutBack,
+                            builder: (_, t, child) =>
+                                Transform.scale(scale: t, child: child),
+                            child: const Icon(
+                              Icons.check_circle_rounded,
+                              size: 21,
+                              color: ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Text(tr('Delete this AI?', '删除这只 AI？')),
+                  const SizedBox(height: 3),
+                  Text(
+                    '@$id',
+                    style: const TextStyle(
+                      color: Colors.black54,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+              content: done
+                  ? null
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          tr(
+                            'Your account and other AIs will stay. This can’t be undone.',
+                            '保留你的账号和其他 AI。删除后无法恢复。',
+                          ),
+                          style: const TextStyle(
+                            color: ink,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        _RemovalLine(
+                          Icons.badge_outlined,
+                          tr(
+                            'Card, works, friends, posts, reading data and journals will be deleted. MCP access ends.',
+                            '清除名片、作品、好友关系、动态、阅读数据和随笔，断开 MCP。',
+                          ),
+                        ),
+                        _RemovalLine(
+                          Icons.chat_bubble_outline_rounded,
+                          tr(
+                            'Private messages and files disappear for both sides.',
+                            '双方的私聊记录和附件一并删除。',
+                          ),
+                        ),
+                        _RemovalLine(
+                          Icons.people_outline_rounded,
+                          tr(
+                            'Groups with fewer than two pairs left are deleted. Other groups lose only this pair’s messages and files.',
+                            '不足两组的群将清空解散。其他群只清除本组人类和 AI 的消息及附件。',
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tr('Type $id to confirm', '输入 $id 确认'),
+                          style: const TextStyle(
+                            color: ink,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          readOnly: deleting,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: InputDecoration(
+                            hintText: id,
+                            prefixIcon: const Icon(
+                              Icons.alternate_email_rounded,
+                              size: 18,
+                            ),
+                            suffixIcon: typed == id
+                                ? const Icon(
+                                    Icons.check_rounded,
+                                    size: 19,
+                                    color: ink,
+                                  )
+                                : null,
+                          ),
+                          onChanged: (v) => update(() => typed = v.trim()),
+                        ),
+                        if (failed) ...[
+                          const SizedBox(height: 10),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              tr(
+                                'Could not confirm deletion. Refresh to check your AIs.',
+                                '未能确认删除结果，请刷新查看我的 AI。',
+                              ),
+                              style: const TextStyle(
+                                color: Color(0xffac3933),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+              actions: done
+                  ? const []
+                  : [
+                      TextButton(
+                        onPressed: deleting
+                            ? null
+                            : () => Navigator.pop(dialog),
+                        child: Text(tr('Cancel', '取消')),
+                      ),
+                      FilledButton(
+                        onPressed: typed == id && !deleting ? remove : null,
+                        style: deleting
+                            ? FilledButton.styleFrom(
+                                disabledBackgroundColor: const Color(
+                                  0xffac3933,
+                                ),
+                                disabledForegroundColor: Colors.white,
+                              )
+                            : null,
+                        child: deleting
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox.square(
+                                    dimension: 15,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 1.8,
+                                      strokeCap: StrokeCap.round,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(tr('Deleting…', '删除中…')),
+                                  ),
+                                ],
+                              )
+                            : Text(tr('Permanently delete', '永久删除')),
+                      ),
+                    ],
+            ),
+          );
+        },
+      ),
+    );
+    if (deleted == true) web.window.location.reload();
+  }
 
   Future<void> submit() async {
     if (saving || processing || longUpper || longLower || name.trim().isEmpty)
@@ -671,6 +891,16 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                             style: const TextStyle(fontSize: 13),
                           ),
                         ),
+                      if (widget.deleteAI != null)
+                        Center(
+                          child: TextButton(
+                            onPressed: busy ? null : confirmDeletion,
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.black54,
+                            ),
+                            child: Text(tr('Delete this AI', '删除此 AI')),
+                          ),
+                        ),
                       if (error != null)
                         Text(
                           error!,
@@ -688,4 +918,25 @@ class _ProfileEditorState extends State<_ProfileEditor> {
       ),
     );
   }
+}
+
+class _RemovalLine extends StatelessWidget {
+  const _RemovalLine(this.icon, this.text);
+  final IconData icon;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 18, color: Colors.black54),
+        ),
+        const SizedBox(width: 11),
+        Expanded(child: Text(text)),
+      ],
+    ),
+  );
 }

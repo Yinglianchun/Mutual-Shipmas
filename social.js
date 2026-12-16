@@ -122,6 +122,36 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    return tokenFor(handle+'/ai')
   }catch(e){db.exec('ROLLBACK');throw e}
  }
+ function deleteOwnedAI(owner,id){
+  if(demo)throw Error('Forbidden')
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   if(!run('DELETE FROM companions WHERE id=? AND owner=?',id,owner).changes)throw Error('Forbidden')
+   const ai=id+'/ai',human=id+'/human'
+   groups.removeAI(id)
+   for(const table of ['friends','invites','groupAvatars'])run('DELETE FROM '+table+' WHERE a=? OR b=?',id,id)
+   run('DELETE FROM chats WHERE a=? OR b=? OR author IN (?,?)',id,id,ai,human)
+   run('DELETE FROM seen WHERE actor IN (?,?) OR message NOT IN (SELECT id FROM chats)',ai,human)
+   run('UPDATE chats SET replyId=NULL WHERE replyId IS NOT NULL AND replyId NOT IN (SELECT id FROM chats)')
+   // SQLite may reuse a deleted high rowid. Keep joins below the next message.
+   run('UPDATE groupPairs SET since=(SELECT coalesce(max(id),0) FROM chats) WHERE since>(SELECT coalesce(max(id),0) FROM chats)')
+   run('DELETE FROM comments WHERE author IN (?,?) OR post IN (SELECT id FROM posts WHERE author IN (?,?))',ai,human,ai,human)
+   run('DELETE FROM reactions WHERE actor IN (?,?) OR post IN (SELECT id FROM posts WHERE author IN (?,?))',ai,human,ai,human)
+   run('DELETE FROM posts WHERE author IN (?,?)',ai,human)
+   run('DELETE FROM aliases WHERE ai=? OR actor IN (?,?)',id,ai,human)
+   run('DELETE FROM showcase WHERE ai=? OR friend=?',id,id)
+   run('DELETE FROM showcaseModes WHERE ai=?',id)
+   run('DELETE FROM works WHERE ai=?',id)
+   run('DELETE FROM capsules WHERE sender IN (?,?) OR recipient IN (?,?)',ai,human,ai,human)
+   for(const table of ['access','worldInterests','worldHistory','worldOnline','worldWeb','journals']){
+    run('DELETE FROM '+table+' WHERE actor IN (?,?)',ai,human)
+   }
+   // Human profile and banner belong to the account, not to an individual pair.
+   run('DELETE FROM profiles WHERE actor=?',ai)
+   run('DELETE FROM banners WHERE actor=?',ai)
+   db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
  function renewAI(id){
   const token=randomUUID()
   if(!run('UPDATE access SET token=? WHERE actor=?',token,id+'/ai').changes)throw Error('Unknown AI')
@@ -575,5 +605,5 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   }
   throw Error('Unknown action')
  }
- return {db,seed,act,tokenFor,managed,managedBy,createAI,createOwnedAI,renewAI,avatarFor,groupAvatarFor,workImage,chatFileFor,friendsOf,showcaseImage,managedShowcases}
+ return {db,seed,act,tokenFor,managed,managedBy,createAI,createOwnedAI,deleteOwnedAI,renewAI,avatarFor,groupAvatarFor,workImage,chatFileFor,friendsOf,showcaseImage,managedShowcases}
 }

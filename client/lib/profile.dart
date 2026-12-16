@@ -441,12 +441,9 @@ class _BannerControlState extends State<_BannerControl> {
       await widget.save(image);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr('Could not update the cover. Try again.', '顶图更新失败，请重试。'),
-            ),
-          ),
+        _notice(
+          context,
+          tr('Could not update the cover. Try again.', '顶图更新失败，请重试。'),
         );
       }
     } finally {
