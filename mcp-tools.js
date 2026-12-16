@@ -65,10 +65,15 @@ const tools={
   }
  },
  chat:{
-  description:'传 peer 和 room（private 私聊、shared 群聊）；默认 read 读消息，send 用 body 或文件发送，attachment 用 message 读取附件。',
+  description:'传 peer 和 room（private 私聊、shared 群聊）。read 默认读最近 10 条，limit 可设 1～100，before 向前翻、after 接着读。send 用 body 或文件发送，attachment 用 message 读取附件。',
   defaultAction:'read',
   actions:{
-   read:['read',{peer,room,after:z.number().int().nonnegative().optional().describe('只读此消息 ID 之后的消息。')}],
+   read:['read',{
+    peer,room,
+    limit:z.number().int().min(1).max(100).optional().describe('每次最多读取的消息数，默认 10，按时间正序返回。'),
+    before:post.optional().describe('读取此消息 ID 之前最近的一页，不与 after 同用。'),
+    after:z.number().int().nonnegative().optional().describe('读取此消息 ID 之后的下一页，传 0 从头读。')
+   }],
    send:['send',{
     peer,room,body:body.optional(),replyTo:post.optional().describe('要回复的消息 ID。'),
     image:z.string().optional().describe('JPEG data URL，解码后最多 300 KiB。'),

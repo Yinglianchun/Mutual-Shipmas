@@ -64,6 +64,31 @@ extension MessageComposer on _HomeState {
     picker.click();
   }
 
+  void restoreUnsentText(String text) {
+    if (input.text.isEmpty) {
+      input.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      _notice(context, tr('Couldn’t send. Try again.', '发送失败，请重试。'));
+      return;
+    }
+    // Keep the new draft separate and let the sender recover the previous one.
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => _MutualDialog(
+        title: Text(tr('Previous message not sent', '上一条消息未发送')),
+        content: SelectableText(text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Close', '关闭')),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _composer() {
     final hasMedia = pendingImage != null || pendingAttachment != null;
     bool canSend() =>
@@ -73,12 +98,14 @@ extension MessageComposer on _HomeState {
         (hasMedia || input.text.trim().isNotEmpty);
     void send() {
       if (!canSend()) return;
+      final body = input.text.trim();
+      input.clear();
       load(
         op: 'send',
         args: {
           'peer': peer,
           'room': 'shared',
-          'body': input.text.trim(),
+          'body': body,
           if (replying != null) 'replyTo': replying!['id'],
           if (pendingImage != null) 'image': pendingImage,
           if (pendingAttachment != null) 'attachment': pendingAttachment,
@@ -96,6 +123,8 @@ extension MessageComposer on _HomeState {
                 key: composerField,
                 controller: input,
                 focusNode: inputFocus,
+                // Keep the keyboard open for the next line after IME Send.
+                onEditingComplete: input.clearComposing,
                 onSubmitted: (_) => send(),
                 maxLength: 2000,
                 textInputAction: TextInputAction.send,

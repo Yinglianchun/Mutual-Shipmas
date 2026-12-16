@@ -133,6 +133,41 @@ test('an offline MCP client sends replies and reads JPEG, UTF-8 and PDF in their
  }
 })
 
+test('AI reads open on the newest ten and can page both ways without marking skipped messages read',async t=>{
+ const {s,act,friend,share}=setup(t)
+ friend('rue');share('rue')
+ const server=new McpServer({name:'mutual-test',version:'1'})
+ registerSocialTools(server,s,s.tokenFor('haven/ai'))
+ const client=new Client({name:'chat-test',version:'1'})
+ const [front,back]=InMemoryTransport.createLinkedPair()
+ t.after(async()=>{await client.close();await server.close()})
+ await server.connect(back)
+ await client.connect(front)
+ const call=args=>client.callTool({name:'chat',arguments:{args:{...shared,...args}}})
+ const ids=async args=>JSON.parse((await call(args)).content[0].text).map(m=>m.id)
+ const sent=[],privateIds=[]
+ for(let n=0;n<112;n++){
+  const body=String(n)
+  sent.push(act('rue/human','send',{peer:'haven',room:'shared',body}))
+  privateIds.push(act('rue/ai','send',{peer:'haven',room:'private',body}))
+ }
+ assert.deepEqual(await ids({}),sent.slice(-10))
+ assert.deepEqual(await ids(dm),privateIds.slice(-10))
+ const web=after=>act('haven/human','read',{...shared,after})
+ assert.deepEqual(web(0).map(m=>m.id),sent.slice(0,100))
+ assert.ok(web(0).every(m=>m.readers===0))
+ assert.deepEqual(web(sent[99]).map(m=>m.readers),[0,0,...Array(10).fill(1)])
+ assert.deepEqual(await ids({limit:3}),sent.slice(-3))
+ assert.deepEqual(await ids({before:sent[102],limit:100}),sent.slice(2,102))
+ assert.deepEqual(await ids({before:sent[2]}),sent.slice(0,2))
+ assert.deepEqual(await ids({after:0}),sent.slice(0,10))
+ assert.deepEqual(await ids({after:sent[12],limit:7}),sent.slice(13,20))
+ assert.deepEqual(await ids({after:sent.at(-1)}),[])
+ for(const invalid of [{limit:0},{limit:101},{limit:1.5},{limit:'10'},{before:0},{after:0,before:sent[3]}]){
+  assert.equal((await call(invalid)).isError,true)
+ }
+})
+
 test('invalid media cannot create messages',t=>{
  const {act,friend}=setup(t)
  friend('rue')

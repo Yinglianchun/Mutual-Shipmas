@@ -91,7 +91,6 @@ class _BubbleArrivalState extends State<_BubbleArrival>
   late final clock = AnimationController(vsync: this);
   late final Rect? source = widget.source;
   late final bool delayed = widget.delayReply;
-  Rect? destination;
   SpringSimulation? flight;
   late final bool isNew = widget.fresh;
   bool done = false;
@@ -135,11 +134,10 @@ class _BubbleArrivalState extends State<_BubbleArrival>
         1,
         0,
       );
-      destination = end;
       portal.show();
     }
     clock.duration = Duration(
-      milliseconds: destination != null
+      milliseconds: flight != null
           ? 455
           : delayed
           ? 440
@@ -158,8 +156,13 @@ class _BubbleArrivalState extends State<_BubbleArrival>
     super.dispose();
   }
 
-  Widget flying(BuildContext context) {
-    final start = source!, end = destination!;
+  Widget flying(BuildContext context, OverlayChildLayoutInfo info) {
+    final start = source!;
+    // Another message or a keyboard resize can move this row mid-flight.
+    final end = MatrixUtils.transformRect(
+      info.childPaintTransform,
+      Offset.zero & info.childSize,
+    );
     return IgnorePointer(
       child: ExcludeSemantics(
         child: AnimatedBuilder(
@@ -248,7 +251,7 @@ class _BubbleArrivalState extends State<_BubbleArrival>
       animation: clock,
       child: widget.child,
       builder: (_, child) {
-        if (destination != null) return Opacity(opacity: 0, child: child);
+        if (flight != null) return Opacity(opacity: 0, child: child);
         final t = _ease.transform(
           delayed
               ? ((clock.value * 440 - 140) / 300).clamp(0.0, 1.0)
@@ -262,7 +265,7 @@ class _BubbleArrivalState extends State<_BubbleArrival>
     );
     return source == null
         ? content
-        : OverlayPortal(
+        : OverlayPortal.overlayChildLayoutBuilder(
             controller: portal,
             overlayChildBuilder: flying,
             child: content,

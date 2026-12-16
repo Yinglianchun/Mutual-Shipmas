@@ -584,7 +584,6 @@ class _HomeState extends State<Home> {
         }
         if (op == 'send' &&
             (page == 'room' ? peer : profileRoom) == args['peer']) {
-          if (input.text.trim() == args['body']) input.clear();
           if (replying?['id'] == args['replyTo']) replying = null;
           if (pendingImage == args['image']) pendingImage = null;
           if (pendingAttachment == args['attachment']) pendingAttachment = null;
@@ -604,6 +603,13 @@ class _HomeState extends State<Home> {
       }
     } catch (e) {
       if (mounted && data == null) setState(() => firstLoadFailed = true);
+      if (mounted &&
+          op == 'send' &&
+          (page == 'room' ? peer : profileRoom) == args['peer'] &&
+          (args['body'] as String).isNotEmpty) {
+        restoreUnsentText(args['body']);
+        return;
+      }
       if (mounted && !quiet)
         _notice(
           context,

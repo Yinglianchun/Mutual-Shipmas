@@ -352,8 +352,8 @@ extension Conversation on _HomeState {
     final m = messages[i] as Obj;
     final actor = m['author'] as String, mid = m['id'] as int;
     final mine = actor == (page == 'private' ? '$id/ai' : '$id/human');
-    // My AI shares my side of the group, but only I send from the composer.
-    final ownSide = mine || actor == '$id/ai';
+    // In groups my AI shares my color, while only my own messages sit right.
+    final useMyColor = mine || actor == '$id/ai';
     final sent = _sent(m);
     final group = i == 0 || _separate(_sent(messages[i - 1]), sent);
     final first = group || messages[i - 1]['author'] != actor;
@@ -368,13 +368,13 @@ extension Conversation on _HomeState {
       name,
       if (!sampleAI) actor.endsWith('/ai') ? 'AI' : tr('Human', '人类'),
     ].join(' · ');
-    final color = ownSide ? _HomeState.tones[themeIndex] : Colors.white;
+    final color = useMyColor ? _HomeState.tones[themeIndex] : Colors.white;
     final corners = BorderRadiusDirectional.only(
       topStart: Radius.circular(first ? 20 : 4),
       bottomStart: Radius.circular(last ? 20 : 4),
       topEnd: const Radius.circular(20),
       bottomEnd: const Radius.circular(20),
-    ).resolve(ownSide ? TextDirection.rtl : TextDirection.ltr);
+    ).resolve(mine ? TextDirection.rtl : TextDirection.ltr);
     final count = m['readers'] ?? 0;
     final recipients = m['recipients'] ?? groupSize(peer) - 1;
     final receipt = count == 0
@@ -420,7 +420,7 @@ extension Conversation on _HomeState {
               if (!expanded) toggleMessage(mid);
             },
             child: Row(
-              textDirection: ownSide ? TextDirection.rtl : TextDirection.ltr,
+              textDirection: mine ? TextDirection.rtl : TextDirection.ltr,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 first
@@ -434,7 +434,7 @@ extension Conversation on _HomeState {
                             width: 44,
                             height: 44,
                             child: Align(
-                              alignment: ownSide
+                              alignment: mine
                                   ? Alignment.topRight
                                   : Alignment.topLeft,
                               child: portrait(actor),
@@ -445,7 +445,7 @@ extension Conversation on _HomeState {
                     : const SizedBox(width: 44),
                 Flexible(
                   child: Column(
-                    crossAxisAlignment: ownSide
+                    crossAxisAlignment: mine
                         ? CrossAxisAlignment.end
                         : CrossAxisAlignment.start,
                     children: [
@@ -483,6 +483,7 @@ extension Conversation on _HomeState {
                                 page == 'room' &&
                                     mine &&
                                     fresh &&
+                                    input.text.isEmpty &&
                                     image == null &&
                                     file == null
                                 ? _origin(composerField.currentContext)
@@ -532,7 +533,7 @@ extension Conversation on _HomeState {
                       AnimatedSize(
                         duration: motion(context, 180),
                         curve: glide,
-                        alignment: ownSide
+                        alignment: mine
                             ? Alignment.topRight
                             : Alignment.topLeft,
                         onEnd: () {

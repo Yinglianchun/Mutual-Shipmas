@@ -585,10 +585,19 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   }
   if(op==='read'){
    check(Number.isSafeInteger(after)&&after>=0)
+   const {before,limit=role==='ai'?10:100}=args
+   check(Number.isSafeInteger(limit)&&limit>=1&&limit<=100,'Invalid message limit')
+   const latest=role==='ai'&&args.after===undefined
+   if(before!==undefined)check(latest&&Number.isSafeInteger(before)&&before>0,'Invalid message cursor')
    const human=role==='human'&&room==='shared'
    const unread=human?', author!=? AND NOT EXISTS (SELECT 1 FROM seen WHERE message=chats.id AND actor=?) AS unread':''
    const fields='id,author,body,sentAt,fileName,mime,length(file) AS size'
-   const rows=all(`SELECT ${fields},replyId,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers${unread} FROM chats WHERE a=? AND b=? AND room=? AND id>? ORDER BY id LIMIT 100`,...(human?[actor,actor]:[]),a,b,room,Math.max(after,since))
+   // The web client pages forward from zero. AI history opens at the newest page.
+   const rows=all(`SELECT ${fields},replyId,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers${unread}
+     FROM chats WHERE a=? AND b=? AND room=? AND id>? ${before===undefined?'':'AND id<?'}
+     ORDER BY id ${latest?'DESC':'ASC'} LIMIT ?`,...(human?[actor,actor]:[]),
+     a,b,room,Math.max(after,since),...(before===undefined?[]:[before]),limit)
+   if(latest)rows.reverse()
    const joined=human&&group?all('SELECT since FROM groupPairs WHERE room=? AND since IS NOT NULL',group.id):null
    const names=new Map()
    function describe({fileName,mime,size,replyId,...m}){

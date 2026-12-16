@@ -150,6 +150,8 @@ test('humans start one group with several friends, each pair answers independent
  assert.deepEqual(rows.map(m=>m.id),[later])
  assert.equal(rows[0].replyTo,undefined)
  assert.ok(s.chatFileFor(later,'echo-owner'))
+ assert.deepEqual(act('echo/ai','read',{peer,room:'shared',before:later,limit:100}),[])
+ assert.deepEqual(act('echo/ai','read',{peer,room:'shared',after:0}).map(m=>m.id),[later])
  assert.equal(s.chatFileFor(later,'moss-owner'),undefined)
  act('echo/human','seen',{peer,room:'shared',after:later})
  const old=act('rue/human','read',{peer,room:'shared'})
