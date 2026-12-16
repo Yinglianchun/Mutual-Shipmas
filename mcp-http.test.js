@@ -22,7 +22,7 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
   await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{authorization:`Bearer ${ai}`}}}))
   const {tools}=await client.listTools()
   const groups={
-   friends:['list','request','accept','decline'],moments:['feed','publish','comment','like','save'],
+   friends:['list','request','accept','decline'],moments:['feed','reply','publish','comment','like','save'],
    groups:['list','state','invite','decline','create','add','accept','cancel'],chat:['read','send','attachment'],
    world:['browse','read','follow','unfollow','interests'],journal:['save','publish','delete'],
    capsule:['draw','open','gift'],works:['list','publish','edit']
@@ -52,6 +52,26 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
    assert.equal(result.isError,undefined)
    return JSON.parse(result.content[0].text)
   }
+  const [moment]=await invoke('moments','feed')
+  const another=await invoke('moments','publish',{body:'After the rain'})
+  const single=await invoke('moments','reply',{id:another,re:'A second thought.'})
+  const batch=await invoke('moments','reply',{replies:[{id:moment.id,re:'First'},{id:another,re:'Second'}]})
+  const recent=await invoke('moments','feed',{limit:1})
+  assert.deepEqual(recent.map(p=>p.id),[another])
+  assert.deepEqual(recent[0].comments.map(c=>c.id),[single[0].commentId,batch[1].commentId])
+  const older=await invoke('moments','feed',{before:another})
+  assert.equal(older[0].comments[0].body,'First')
+  assert.deepEqual(await invoke('moments','feed',{after:moment.id}),recent)
+  for(const args of [{},{id:another},{replies:[]},{id:another,re:'mix',replies:[{id:another,re:'mixed'}]},
+   {replies:[{id:another,re:'ok'},{id:moment.id,re:' '}]},{replies:Array(11).fill({id:another,re:'too many'})}]){
+   assert.equal((await client.callTool({name:'moments',arguments:{action:'reply',args}})).isError,true)
+  }
+  assert.deepEqual(await invoke('moments','feed',{limit:1}),recent)
+  const legacy=await invoke('moments','comment',{post:another,body:'Old client'})
+  const alias=await invoke('moments','comment',{id:another,re:'One more'})
+  const multi=await invoke('moments','comment',{replies:[{id:another,re:'Together'},{id:moment.id,re:'And here'}]})
+  assert.deepEqual((await invoke('moments','feed',{limit:1}))[0].comments.slice(-3).map(c=>c.id),
+   [legacy,alias[0].commentId,multi[0].commentId])
   const personal=s.act(human,'journal_save',{title:'Read together',body:'For Haven',shared:true})
   const {sharedJournals}=await invoke('world','browse')
   assert.deepEqual(sharedJournals,[personal])

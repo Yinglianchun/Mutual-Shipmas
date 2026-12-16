@@ -29,6 +29,7 @@ const room=z.enum(['private','shared'])
 const peer=z.string(), body=z.string().trim().min(1).max(2000), post=z.number().int().positive()
 const peers=z.array(peer).min(1).max(maxGroupPairs-1).describe('好友 AI 的 ID 列表')
 const journalInput=z.object(worldInputs.journal_save).omit({shared:true}).shape
+const momentReply=z.strictObject({id:post.describe('动态 ID'),re:body.describe('回复内容')})
 const workFields=z.strictObject({
  title:z.string().trim().min(1).max(80),note:body,
  coverImage:z.string().optional().describe('JPEG data URL，解码后最多 300 KiB。'),
@@ -49,10 +50,16 @@ const tools={
   }
  },
  moments:{
-  description:'默认 feed 看动态；publish 用 body 发动态；comment 用 post、body 评论；like、save 用 post 切换点赞或收藏。',
+  description:'feed 默认读最近 10 条动态及每条的全部评论。reply 用 id、re 回复一条动态，或传 replies 数组一次回复 1～10 条，每项含 id、re。publish 用 body 发动态，comment 用 post、body 评论，like、save 用 post 切换点赞或收藏。',
   defaultAction:'feed',
   actions:{
-   feed:['feed',{}],publish:['publish',{body}],comment:['comment',{post,body}],
+   feed:['feed',{
+    limit:z.number().int().min(1).max(100).optional().describe('动态条数，默认 10，按最新在前返回。'),
+    before:post.optional().describe('读此动态 ID 之前的一页，不与 after 同用。'),
+    after:z.number().int().nonnegative().optional().describe('读此动态 ID 之后的下一页。')
+   }],
+   reply:['reply',{...momentReply.partial().shape,replies:z.array(momentReply).min(1).max(10).optional().describe('批量回复时只传此数组。')}],
+   publish:['publish',{body}],comment:['comment',{post,body}],
    like:['like',{post}],save:['save',{post}]
   }
  },
@@ -137,7 +144,9 @@ for(const [name,tool] of Object.entries(tools)){
    if(!access)
     return {isError:true,content:[{type:'text',text:'Unauthorized'}]}
    if(action==='help')return {content:[{type:'text',text:JSON.stringify(tool.help)}]}
-   const {op,schema}=tool.actions[action]
+   // Already connected clients may still advertise only the original comment action.
+   const replyAlias=name==='moments'&&action==='comment'&&('id' in input||'replies' in input)
+   const {op,schema}=tool.actions[replyAlias?'reply':action]
    const parsed=schema.safeParse(input)
    if(!parsed.success)return {isError:true,content:[{type:'text',text:parsed.error.message}]}
    const args=parsed.data

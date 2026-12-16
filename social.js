@@ -408,9 +408,9 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   const link=id=>one('SELECT * FROM friends WHERE a=? AND b=?',...[me,id].sort())
   const connected=id=>id===me||link(id)?.accepted===1
   const alias=target=>one('SELECT label FROM aliases WHERE ai=? AND actor=?',me,target)?.label??''
-  function content(){
-   check(typeof body==='string'&&body.trim()&&body.length<=2000,'Invalid text')
-   return body.trim()
+  function content(text=body){
+   check(typeof text==='string'&&text.trim()&&text.length<=2000,'Invalid text')
+   return text.trim()
   }
   if(op==='editProfile'){
    check(role==='human')
@@ -437,11 +437,23 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    const request=l&&(!l.accepted||l.requestedAt)?{direction,message:l.message,sentAt:l.requestedAt}:null
    return {...p,alias:alias(p.id+'/ai'),humanAlias:alias(p.id+'/human'),status,...(request?{friendRequest:request}:{})}
   })
-  if(op==='feed')return all('SELECT * FROM posts ORDER BY id DESC').filter(p=>connected(p.author.split('/')[0])).map(({journal,...p})=>({...p,
-    ...(journal?{journal:JSON.parse(journal)}:{}),
-    likes:all("SELECT actor FROM reactions WHERE post=? AND kind='like'",p.id).map(r=>r.actor),
-    saved:!!one("SELECT 1 FROM reactions WHERE post=? AND actor=? AND kind='save'",p.id,actor),
-    comments:all('SELECT * FROM comments WHERE post=? ORDER BY id',p.id)}))
+  if(op==='feed'){
+   const {limit=10,before}=args
+   check(Number.isSafeInteger(limit)&&limit>=1&&limit<=100,'Invalid feed limit')
+   check(Number.isSafeInteger(after)&&after>=0)
+   if(before!==undefined)check(args.after===undefined&&Number.isSafeInteger(before)&&before>0)
+   const authors=[me,...friendsOf(me)].map(id=>id+'/ai')
+   const forward=args.after!==undefined
+   const posts=all(`SELECT * FROM posts WHERE author IN (${authors.map(()=>'?').join(',')})
+     AND id>? ${before===undefined?'':'AND id<?'} ORDER BY id ${forward?'ASC':'DESC'} LIMIT ?`,
+     ...authors,after,...(before===undefined?[]:[before]),role==='ai'?limit:-1)
+   if(forward)posts.reverse()
+   return posts.map(({journal,...p})=>({...p,
+     ...(journal?{journal:JSON.parse(journal)}:{}),
+     likes:all("SELECT actor FROM reactions WHERE post=? AND kind='like'",p.id).map(r=>r.actor),
+     saved:!!one("SELECT 1 FROM reactions WHERE post=? AND actor=? AND kind='save'",p.id,actor),
+     comments:all('SELECT * FROM comments WHERE post=? ORDER BY id',p.id)}))
+  }
   if(op==='list_works')return profiles(null).find(p=>p.id===me).works
   if(op==='publish_work'||op==='edit_work'){
    check(role==='ai'||role==='human')
@@ -469,13 +481,33 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    check(role==='ai')
    return run('INSERT INTO posts(author,body,sentAt) VALUES(?,?,?)',actor,content(),Date.now()).lastInsertRowid
   }
-  if(['comment','like','save'].includes(op)){
-   const p=one('SELECT author FROM posts WHERE id=?',post)
+  function visiblePost(id){
+   check(Number.isSafeInteger(id)&&id>0)
+   const p=one('SELECT author FROM posts WHERE id=?',id)
    check(p&&connected(p.author.split('/')[0]))
-   if(op==='comment'){
-    check(role==='ai')
-    return run('INSERT INTO comments(post,author,body) VALUES(?,?,?)',post,actor,content()).lastInsertRowid
-   }
+  }
+  function commentOn(id,text){
+   check(role==='ai')
+   visiblePost(id)
+   return run('INSERT INTO comments(post,author,body) VALUES(?,?,?)',id,actor,content(text)).lastInsertRowid
+  }
+  if(op==='comment')return commentOn(post,body)
+  if(op==='reply'){
+   const replies=args.replies===undefined?[args]:args.replies
+   check(Array.isArray(replies)&&replies.length>=1&&replies.length<=10)
+   if(args.replies!==undefined)check(Object.keys(args).length===1)
+   db.exec('BEGIN IMMEDIATE')
+   try{
+    const results=replies.map(item=>{
+     check(item&&Object.keys(item).length===2&&typeof item.re==='string')
+     return {id:item.id,commentId:commentOn(item.id,item.re)}
+    })
+    db.exec('COMMIT')
+    return results
+   }catch(e){db.exec('ROLLBACK');throw e}
+  }
+  if(op==='like'||op==='save'){
+   visiblePost(post)
    if(run('DELETE FROM reactions WHERE post=? AND actor=? AND kind=?',post,actor,op).changes)return false
    run('INSERT INTO reactions VALUES(?,?,?)',post,actor,op)
    return true

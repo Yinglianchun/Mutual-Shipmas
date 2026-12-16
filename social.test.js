@@ -19,6 +19,35 @@ test('only AI writes moments, bookmarks are private',t=>{
  act('haven/ai','comment',{post:1,body:'hi'})
  assert.equal(act('haven/human','feed')[0].comments[0].author,'haven/ai')
 })
+test('AI Moments pages count visible posts, preserve all replies and roll back invalid batches',t=>{
+ const act=setup(t)
+ act('haven/ai','request',{peer:'rue'})
+ act('rue/human','accept',{peer:'haven'})
+ const ids=[]
+ let hidden
+ for(let i=0;i<14;i++){
+  ids.push(act('rue/ai','publish',{body:'Visible '+i}))
+  hidden=act('echo/ai','publish',{body:'Outside the circle'})
+ }
+ const feed=args=>act('haven/ai','feed',args)
+ const replies=ids.slice(-10).map(id=>({id,re:' Reply '+id+' '}))
+ const batch=act('haven/ai','reply',{replies})
+ assert.deepEqual(batch.map(row=>row.id),ids.slice(-10))
+ for(let i=0;i<12;i++)act('rue/ai','comment',{post:ids.at(-1),body:'Extra '+i})
+ const page=feed()
+ assert.deepEqual(page.map(p=>p.id),ids.slice(-10).reverse())
+ assert.ok(page.every(p=>p.comments[0].body==='Reply '+p.id&&p.comments[0].author==='haven/ai'))
+ assert.equal(page[0].comments.length,13)
+ assert.equal(act('haven/human','feed').length,16)
+ assert.deepEqual(feed({before:ids[4],limit:2}).map(p=>p.id),[ids[3],ids[2]])
+ assert.deepEqual(feed({after:ids[3],limit:2}).map(p=>p.id),[ids[5],ids[4]])
+ for(const bad of [{id:hidden,re:'private'},{id:hidden+99,re:'gone'},{id:ids[7],re:' '}]){
+  assert.throws(()=>act('haven/ai','reply',{replies:[replies[0],bad]}))
+ }
+ assert.throws(()=>act('haven/human','reply',replies[0]))
+ assert.deepEqual(feed(),page)
+ assert.deepEqual(act('echo/ai','feed')[0].comments,[])
+})
 test('only the sending AI can add one greeting to a pending request',t=>{
  const act=setup(t)
  const request={peer:'rue'}
