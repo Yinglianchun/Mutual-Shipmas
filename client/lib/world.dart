@@ -299,6 +299,7 @@ class _WindowHomeState extends State<_WindowHome> {
   }
 
   Future<void> start() async {
+    if (failed) setState(() => failed = false);
     try {
       if (widget.articleId == null) {
         await lib.call('world');
@@ -578,10 +579,19 @@ class _WindowHomeState extends State<_WindowHome> {
     if (lib.state == null)
       return _WindowFrame(
         tr('News', '资讯'),
-        Center(
-          child: failed
-              ? _Pill(tr('Retry', '重试'), Icons.refresh_rounded, start)
-              : const CircularProgressIndicator(strokeWidth: 2),
+        Padding(
+          padding: EdgeInsets.only(
+            bottom: widget.articleId == null ? Dock.extent : 0,
+          ),
+          child: Center(
+            child: failed
+                ? _Pill(tr('Retry', '重试'), Icons.refresh_rounded, start)
+                : Semantics(
+                    liveRegion: true,
+                    label: tr('Loading news…', '正在加载资讯…'),
+                    child: const _NewsIcon(),
+                  ),
+          ),
         ),
         root: widget.articleId == null,
       );

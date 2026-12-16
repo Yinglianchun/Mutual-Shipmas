@@ -90,10 +90,21 @@ try{
  assert.deepEqual((await session()).managed,['haven'])
  await shot('connect')
  // Don't overwrite the OS clipboard with the temporary AI's key.
- await p.evaluate(()=>Object.defineProperty(navigator.clipboard,'writeText',{value:async value=>{window.testConfig=value}}))
- await click(150,432)
+ await p.evaluate(()=>{
+  window.writes=0
+  Object.defineProperty(navigator.clipboard,'writeText',{value:async value=>{
+   window.testConfig=value
+   window.writes++
+  }})
+ })
+ await p.mouse.click(150,432);await wait(140);await shot('copying')
  const config=await p.evaluate(()=>JSON.parse(window.testConfig))
  assert.equal(config.mcpServers['mutual-haven'].url,url+'/mcp')
+ await click(150,432);await wait(330);await shot('copied')
+ await click(150,432)
+ assert.equal(await p.evaluate(()=>window.writes),1,'Ignore repeat taps during copying and confirmation')
+ await wait(1050);await click(150,432)
+ assert.equal(await p.evaluate(()=>window.writes),2,'Allow copying again after confirmation')
  await click(320,550);await wait(450)
  await shot('chats')
  await click(305,792);await shot('me')
@@ -119,7 +130,7 @@ try{
  assert.equal(new URL(p.url()).search,'')
  assert.equal((await session()).email,email)
  await wait(720);await click(305,792);await shot('switched')
- await click(309,701);await wait(1300)
+ await click(309,660);await wait(1300)
  assert.equal((await session()).email,null)
  await shot('out')
  console.log('errors',errors)

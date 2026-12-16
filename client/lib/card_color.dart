@@ -354,9 +354,13 @@ class _CardPaper extends StatefulWidget {
 class _CardPaperState extends State<_CardPaper> {
   late ImageProvider source = _photoSource(widget.url);
   Future<List<Color>>? palette;
+  Widget? paper;
   @override
   void didUpdateWidget(_CardPaper oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url || oldWidget.match != widget.match) {
+      paper = null;
+    }
     if (oldWidget.url != widget.url) {
       source = _photoSource(widget.url);
       palette = null;
@@ -366,7 +370,8 @@ class _CardPaperState extends State<_CardPaper> {
   @override
   Widget build(BuildContext context) {
     if (widget.match) palette ??= _edgeColors(source);
-    return RepaintBoundary(
+    // Keep the photo, masks and sampled paper intact while the card text changes.
+    return paper ??= RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -412,6 +417,7 @@ class _CardPaperState extends State<_CardPaper> {
                   padding: const EdgeInsets.only(left: 2, bottom: 2),
                   child: Image(
                     image: source,
+                    gaplessPlayback: widget.url.startsWith('data:'),
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),

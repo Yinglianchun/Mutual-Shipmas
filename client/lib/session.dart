@@ -202,7 +202,7 @@ Future<void> _showConnection(
   final config = const JsonEncoder.withIndent('  ').convert(value);
   final zh = web.window.localStorage.getItem('mutual.locale') == 'zh';
   String tr(String en, String cn) => zh ? cn : en;
-  bool copied = false, manual = false, expanded = false;
+  bool copying = false, copied = false, manual = false, expanded = false;
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -236,35 +236,70 @@ Future<void> _showConnection(
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 minimumSize: const Size(0, 46),
+                disabledBackgroundColor: ink,
+                disabledForegroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              icon: Icon(
-                copied ? Icons.check_rounded : Icons.copy_rounded,
-                size: 17,
+              icon: copying
+                  ? const SizedBox.square(
+                      dimension: 17,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        strokeCap: StrokeCap.round,
+                        color: Colors.white,
+                      ),
+                    )
+                  : copied
+                  ? TweenAnimationBuilder<double>(
+                      tween: Tween(begin: .45, end: 1),
+                      duration: motion(ctx, 230),
+                      curve: Curves.easeOutBack,
+                      builder: (_, scale, child) =>
+                          Transform.scale(scale: scale, child: child),
+                      child: const Icon(Icons.check_rounded, size: 17),
+                    )
+                  : const Icon(Icons.copy_rounded, size: 17),
+              label: Semantics(
+                liveRegion: true,
+                child: Text(
+                  copying
+                      ? tr('Copying…', '正在复制…')
+                      : copied
+                      ? tr('Copied', '已复制')
+                      : tr('Copy MCP config', '复制 MCP 配置'),
+                ),
               ),
-              label: Text(
-                copied
-                    ? tr('Copied', '已复制')
-                    : tr('Copy MCP config', '复制 MCP 配置'),
-              ),
-              onPressed: () async {
-                try {
-                  await Clipboard.setData(ClipboardData(text: config));
-                  if (ctx.mounted)
-                    update(() {
-                      copied = true;
-                      manual = false;
-                    });
-                } catch (_) {
-                  if (ctx.mounted)
-                    update(() {
-                      copied = false;
-                      manual = expanded = true;
-                    });
-                }
-              },
+              onPressed: copying || copied
+                  ? null
+                  : () async {
+                      if (copying || copied) return;
+                      update(() => copying = true);
+                      try {
+                        // Write during the tap, then give the button time to acknowledge it.
+                        await Clipboard.setData(ClipboardData(text: config));
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 450),
+                        );
+                        if (!ctx.mounted) return;
+                        update(() {
+                          copying = false;
+                          copied = true;
+                          manual = false;
+                        });
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 1600),
+                        );
+                        if (ctx.mounted) update(() => copied = false);
+                      } catch (_) {
+                        if (ctx.mounted)
+                          update(() {
+                            copying = copied = false;
+                            manual = expanded = true;
+                          });
+                      }
+                    },
             ),
             const SizedBox(height: 16),
             if (manual) ...[

@@ -45,7 +45,7 @@ try{
  }
  await click(305,768)
  if(process.argv.includes('work')){
-   await click(206,501);await shot('new-work')
+   await click(156,501);await shot('new-work')
    await type(115,477,'Weather atlas')
    await type(104,541,'Collected skies from the morning train.')
    await type(102,717,'https://github.com/example/atlas')

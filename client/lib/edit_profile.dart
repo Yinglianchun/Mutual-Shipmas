@@ -6,6 +6,34 @@ ImageProvider _photoSource(String url) {
   return NetworkImage(Uri.base.resolve(url).toString());
 }
 
+// A fresh MemoryImage with newly decoded bytes loses its frame on every keystroke.
+class _ProfilePhoto extends StatefulWidget {
+  const _ProfilePhoto(this.url, {required this.fallback});
+  final String url;
+  final Widget fallback;
+
+  @override
+  State<_ProfilePhoto> createState() => _ProfilePhotoState();
+}
+
+class _ProfilePhotoState extends State<_ProfilePhoto> {
+  late ImageProvider source = _photoSource(widget.url);
+
+  @override
+  void didUpdateWidget(_ProfilePhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.url != oldWidget.url) source = _photoSource(widget.url);
+  }
+
+  @override
+  Widget build(BuildContext context) => Image(
+    image: source,
+    fit: BoxFit.cover,
+    gaplessPlayback: widget.url.startsWith('data:'),
+    errorBuilder: (_, _, _) => widget.fallback,
+  );
+}
+
 class _Portrait extends StatelessWidget {
   final String name;
   final String? photo;
@@ -41,13 +69,7 @@ class _Portrait extends StatelessWidget {
         dimension: size,
         child: ColoredBox(
           color: color,
-          child: url == null
-              ? initial
-              : Image(
-                  image: _photoSource(url),
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => initial,
-                ),
+          child: url == null ? initial : _ProfilePhoto(url, fallback: initial),
         ),
       ),
     );

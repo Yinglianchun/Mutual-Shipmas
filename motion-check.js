@@ -108,8 +108,16 @@ try{
  const chooser=p.waitForEvent('filechooser',{timeout:9500})
  await click(195,577);await (await chooser).setFiles('motion-haven-profile.png');await pause(500)
  await shot('avatar-crop');await click(326,210)
+ const decodes=await p.evaluate(()=>{
+  if(!window.ImageDecoder)return false
+  const decode=ImageDecoder.prototype.decode
+  window.draftDecodes=0
+  ImageDecoder.prototype.decode=function(...args){window.draftDecodes++;return decode.apply(this,args)}
+  return true
+ })
  await replace(90,689,'Rain')
  await replace(90,752,'Listening to the rain.')
+ if(decodes)assert.equal(await p.evaluate(()=>window.draftDecodes),0,'Typing must not decode the draft photo again')
  await click(333,490)
  const me=()=>act('haven/human','plaza').find(p=>p.status==='self')
  assert.equal(me().human,'Rain')

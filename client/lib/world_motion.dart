@@ -1,5 +1,138 @@
 part of 'main.dart';
 
+// One outline throughout the cycle. The photo stretches into a meridian and
+// the headline and columns bend into parallels, then settle back into print.
+class _NewsIcon extends StatefulWidget {
+  const _NewsIcon();
+  @override
+  State<_NewsIcon> createState() => _NewsIconState();
+}
+
+class _NewsIconState extends State<_NewsIcon>
+    with SingleTickerProviderStateMixin {
+  late final loop = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2700),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      loop.reset();
+    } else if (!loop.isAnimating) {
+      loop.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    loop.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: const Size.square(80),
+      painter: _NewsIconPainter(loop),
+    ),
+  );
+}
+
+class _NewsIconPainter extends CustomPainter {
+  _NewsIconPainter(this.loop) : super(repaint: loop);
+  final AnimationController loop;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Skip the flash on a cache hit, without pausing at the loop seam.
+    if (loop.isAnimating &&
+        (loop.lastElapsedDuration?.inMilliseconds ?? 0) < 120)
+      return;
+    final angle = loop.value * math.pi * 2;
+    final wave = (1 - math.cos(angle)) / 2;
+    final t = wave * wave * (3 - 2 * wave);
+    final swing = math.sin(angle);
+    double mix(double page, double globe) => page + (globe - page) * t;
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 2.8
+      ..color = _pageInk;
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2 - 2 * math.sin(2 * angle));
+    canvas.rotate(-.14 * swing + .19 * t);
+    final body = RRect.fromLTRBXY(
+      -29,
+      mix(-25, -29),
+      mix(19, 29),
+      mix(25, 29),
+      mix(5, 29),
+      mix(5, 29),
+    );
+    // The rolled edge rounds out into the far rim of the globe.
+    if (t < 1) {
+      final rim = RRect.fromLTRBXY(
+        mix(-18, -29),
+        mix(-13, -29),
+        29,
+        mix(25, 29),
+        mix(5, 29),
+        mix(5, 29),
+      );
+      canvas.drawRRect(rim, line);
+    }
+    canvas.drawRRect(body, Paint()..color = _paperWhite);
+    canvas.drawRRect(body, line);
+
+    final x = mix(-14, 0);
+    final y = mix(4, 0);
+    final rx = mix(7, 14 + 5 * swing);
+    final ry = mix(9, 29);
+    final tile = RRect.fromLTRBXY(
+      x - rx,
+      y - ry,
+      x + rx,
+      y + ry,
+      mix(1.6, rx),
+      mix(1.6, ry),
+    );
+    canvas.drawRRect(
+      tile,
+      Paint()..color = Color.lerp(_pageInk, _paperWhite, t)!,
+    );
+    canvas.drawRRect(tile, line..strokeWidth = 2.3);
+
+    void parallel(
+      double left,
+      double right,
+      double top,
+      double latitude,
+      double bend,
+      double weight,
+    ) {
+      final edge = math.sqrt(29 * 29 - latitude * latitude);
+      final height = mix(top, latitude);
+      canvas.drawPath(
+        Path()
+          ..moveTo(mix(left, -edge), height)
+          ..quadraticBezierTo(0, height + bend * t, mix(right, edge), height),
+        line..strokeWidth = mix(weight, 2.3),
+      );
+    }
+
+    parallel(-20, 10, -15, -14, 7, 3.6);
+    parallel(0, 10, -2, 0, 0, 2.6);
+    parallel(0, 7, 10, 14, -7, 2.6);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_NewsIconPainter old) => old.loop != loop;
+}
+
 class _ToTop extends StatelessWidget {
   const _ToTop({
     required this.visible,

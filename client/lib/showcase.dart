@@ -50,11 +50,9 @@ class _ShowcaseSlot extends StatelessWidget {
     final thumbnail = switch (entry?['type']) {
       'friend' when friend != null => friendPortrait(friend!['id']),
       'work' when work != null => _coverFor(owner, work),
-      'image' => Image(
-        image: _photoSource(entry!['url']),
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) =>
-            const Icon(Icons.broken_image_outlined, size: 17),
+      'image' => _ProfilePhoto(
+        entry!['url'],
+        fallback: const Icon(Icons.broken_image_outlined, size: 17),
       ),
       _ => ColoredBox(
         color: grey,

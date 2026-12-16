@@ -637,17 +637,36 @@ class _HomeState extends State<Home> {
       child: Text(text),
     ),
   );
+  Widget settingsButton(String text, VoidCallback tap, {bool dark = false}) =>
+      Press(
+        child: TextButton(
+          style: TextButton.styleFrom(
+            backgroundColor: dark ? ink : grey,
+            foregroundColor: dark ? Colors.white : ink,
+            visualDensity: VisualDensity.standard,
+            minimumSize: const Size(44, 32),
+            padding: EdgeInsets.symmetric(
+              horizontal: MediaQuery.sizeOf(context).width < 350 ? 5 : 10,
+              vertical: 5,
+            ),
+          ),
+          onPressed: tap,
+          child: Text(text, style: const TextStyle(fontSize: 12)),
+        ),
+      );
+  double get settingsGap =>
+      ((MediaQuery.sizeOf(context).height - 700) / 10).clamp(3.0, 12.0);
   Widget box(List<Widget> items) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(18),
-    margin: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+    padding: EdgeInsets.symmetric(horizontal: 16, vertical: settingsGap + 6),
+    margin: EdgeInsets.fromLTRB(16, 0, 16, 8 + settingsGap / 2),
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(18),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
+      spacing: settingsGap,
       children: items,
     ),
   );
@@ -1284,7 +1303,7 @@ class _HomeState extends State<Home> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           title(tr('Language', '语言'), 16),
-          button(zh ? 'English' : '简体中文', switchLanguage),
+          settingsButton(zh ? 'English' : '简体中文', switchLanguage),
         ],
       ),
       bubbleColor(),
@@ -1294,7 +1313,7 @@ class _HomeState extends State<Home> {
         children: [
           Expanded(child: title(tr('My AIs', '我的小机'))),
           if (!widget.guest && data!['managed'] != null)
-            button(tr('+ Add AI', '＋ 添加小机'), addAI, dark: true),
+            settingsButton(tr('+ Add AI', '＋ 添加小机'), addAI, dark: true),
         ],
       ),
       hint(
@@ -1337,13 +1356,13 @@ class _HomeState extends State<Home> {
           onTap: () => load(asId: key, dest: 'me'),
         ),
       Wrap(
-        spacing: 8,
-        runSpacing: 8,
+        spacing: 5,
+        runSpacing: 2,
         children: [
-          button(tr('View card', '查看名片'), () => go('profile', id)),
-          button(tr('+ Add work', '＋ 添加作品'), addWork),
+          settingsButton(tr('View card', '查看名片'), () => go('profile', id)),
+          settingsButton(tr('+ Add work', '＋ 添加作品'), addWork),
           if (!demo && !widget.guest)
-            button(tr('Reconnect MCP', '重新连接 MCP'), renewConnection),
+            settingsButton(tr('Reconnect MCP', '重新连接 MCP'), renewConnection),
         ],
       ),
     ]),
@@ -1356,7 +1375,7 @@ class _HomeState extends State<Home> {
             '这里是独立的样例社区，回复来自预设内容。退出或 30 分钟后会清除本次修改。',
           ),
         ),
-        button(tr('Exit demo', '退出试玩'), leaveGuest),
+        settingsButton(tr('Exit demo', '退出试玩'), leaveGuest),
       ])
     else if (!demo)
       box([
@@ -1369,7 +1388,10 @@ class _HomeState extends State<Home> {
           ),
           trailing: TextButton(
             onPressed: () => _logout(context),
-            child: Text(tr('Sign out', '退出登录')),
+            child: Text(
+              tr('Sign out', '退出登录'),
+              style: const TextStyle(fontSize: 12),
+            ),
           ),
         ),
       ])

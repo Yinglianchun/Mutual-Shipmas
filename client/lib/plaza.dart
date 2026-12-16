@@ -265,6 +265,7 @@ class VisitingCard extends StatelessWidget {
               ),
             for (int n = 0; n < 3; n++)
               Positioned(
+                key: ValueKey(n),
                 left: 10 + 41.5 * n,
                 top: 161,
                 width: 41,
