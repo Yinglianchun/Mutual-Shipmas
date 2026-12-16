@@ -208,8 +208,16 @@ class _SignInState extends State<_SignIn> {
               ),
             ),
           ),
+          Text(
+            tr(
+              'Scripted tour · Guest data clears on exit or after 30 min',
+              '引导对话为预设内容，退出或 30 分钟后清除试玩数据',
+            ),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 11, color: Color(0xff737371)),
+          ),
           if (error != null) _AuthError(error!),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
           TextButton(
             style: TextButton.styleFrom(
               minimumSize: const Size(0, 44),
@@ -223,9 +231,7 @@ class _SignInState extends State<_SignIn> {
                 const SizedBox(width: 10),
                 Flexible(
                   child: Text(
-                    MediaQuery.sizeOf(context).width < 380
-                        ? tr('Preview chat', '示例群聊')
-                        : tr('Preview a group chat', '看看示例群聊'),
+                    tr('Meet Haven · Guided chat', '跟 Haven 体验聊天'),
                     style: const TextStyle(
                       fontSize: 13,
                       color: Color(0xff50504d),

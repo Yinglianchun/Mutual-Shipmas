@@ -4,7 +4,8 @@ import { open,pairs } from './social.js'
 import { fileURLToPath } from 'node:url'
 import { accounts } from './accounts.js'
 import { handleMcp } from './mcp-http.js'
-import {guestSessions,guestAction,illustrate} from './guests.js'
+import {playGuide} from './guest-scene.js'
+import {guestSessions,guestAction,illustrate,guestPlaza,guestArt} from './guests.js'
 import {onlineReader} from './world-follow.js'
 import {openNews,usePublicNews} from './news-store.js'
 import {newsImages,capsulePreview} from './news-images.js'
@@ -30,7 +31,7 @@ const readingOps=new Set(['world','world_read','world_interests','world_follow',
 const reader=onlineReader()
 // Only the permanent account database has recurring subscriptions.
 if(!demo)setInterval(()=>reader.tick(main.db).catch(()=>console.warn('World refresh failed')),60000).unref()
-const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',jpg:'image/jpeg',ico:'image/x-icon',bin:'application/octet-stream'}
+const types={mp3:'audio/mpeg',css:'text/css',svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',jpg:'image/jpeg',ico:'image/x-icon',bin:'application/octet-stream'}
 createServer(async(req,res)=>{
  function json(value,status=200){
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'})
@@ -75,6 +76,13 @@ createServer(async(req,res)=>{
     // Preserve the organizer's peer-test attribution when leaving the public iframe.
     const tag=searchParams.get('tester_tag')
     return res.end(tag?preview.toString().replaceAll('href="/?try=chat','href="/?try=chat&amp;tester_tag='+encodeURIComponent(tag)):preview)
+   }
+   if(!demo&&path.startsWith('/guest-public/')){
+    if(!guests.find(req))return json({error:'Guest session expired'},401)
+    const bytes=guestArt(main.db,path)
+    if(!bytes)return json({error:'Not found'},404)
+    res.writeHead(200,{'Content-Type':'image/jpeg'})
+    return res.end(bytes)
    }
    if(path.startsWith('/news-images/')||path.startsWith('/chat-files/')||path.startsWith('/avatars/')||path.startsWith('/banners/')||path.startsWith('/showcase/')||path.startsWith('/works/')||path.startsWith('/group-avatars/')){
     const account=login?.user(req)
@@ -136,6 +144,16 @@ createServer(async(req,res)=>{
     res.setHeader('Cache-Control','public, max-age=3600')
     res.setHeader('Cloudflare-CDN-Cache-Control','public, max-age=86400')
    }
+   if(type==='audio/mpeg'){
+    res.setHeader('Accept-Ranges','bytes')
+    const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range??'')
+    if(range){
+     const start=Number(range[1]),end=Math.min(bytes.length-1,Number(range[2]||bytes.length-1))
+     if(start>end){res.writeHead(416,{'Content-Range':'bytes */'+bytes.length});return res.end()}
+     res.writeHead(206,{'Content-Type':type,'Content-Range':'bytes '+start+'-'+end+'/'+bytes.length,'Content-Length':end-start+1})
+     return res.end(bytes.subarray(start,end+1))
+    }
+   }
    res.setHeader('Content-Type',type)
    return res.end(bytes)
   }
@@ -189,7 +207,7 @@ createServer(async(req,res)=>{
     return json({ok:true})
    }
    if(!guest&&op==='renewAI')return json(login.config(id,s.renewAI(id)))
-   if(!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','edit_work','groupAvatar','groupName','startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return json({error:'Forbidden'},403)
+   if(!(guest&&op==='guide')&&!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','edit_work','groupAvatar','groupName','startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return json({error:'Forbidden'},403)
   }
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){
@@ -228,7 +246,8 @@ createServer(async(req,res)=>{
    return json(op==='world'?{world}:{result,world})
   }
   let groupId
-  if(op==='simulate'){
+  if(guest&&op==='guide')playGuide(guest,data)
+  else if(op==='simulate'){
    const other=s.tokenFor(data.peer+'/ai')
    s.act(other,'accept',{peer:id})
    s.act(other,'send',{peer:id,room:'private',body:'Hi, I saw your card!'})
@@ -262,10 +281,15 @@ createServer(async(req,res)=>{
    states[g.peer]=g.state
    if(g.state==='open')rooms[g.peer]=history(g.peer,'shared')
   }
-  if(guest)illustrate(guest,profiles,states)
+  if(guest){
+   illustrate(guest,profiles,states)
+   const {room,gift,track}=guest.tour
+   if(gift)for(const row of rooms[room]??[])if(row.id===gift)row.recording=track
+   profiles.push(...guestPlaza(main.db))
+  }
   const managed=s.managed(id)
   const managedFriends=Object.fromEntries(managed.map(key=>[key,s.friendsOf(key)]))
-  json({profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,privateRooms,states,groups,groupId,feed:call('feed')})
+  json({...(guest?{tour:guest.tour}:{}),profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,privateRooms,states,groups,groupId,feed:call('feed')})
  }catch(e){
   const message=demo||['ID taken','invalid_email','rate_limited','invalid_code','delivery_failed','Forbidden','Already requested'].includes(e.message)?e.message:'Invalid request'
   json({error:message},e.message==='rate_limited'?429:e.message==='Forbidden'&&!demo?403:400)

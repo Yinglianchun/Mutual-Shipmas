@@ -1,7 +1,8 @@
 part of 'main.dart';
 
 class _RandomWindow extends StatefulWidget {
-  const _RandomWindow(this.lib, {required this.refresh});
+  const _RandomWindow(this.lib, {required this.refresh, this.enter = false});
+  final bool enter;
   final _Library lib;
   final VoidCallback refresh;
   @override
@@ -12,6 +13,18 @@ class _RandomWindowState extends State<_RandomWindow> {
   _Library get lib => widget.lib;
   String tr(String en, String cn) => lib.tr(en, cn);
   final globe = GlobalKey();
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enter)
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            globe.currentContext != null &&
+            ModalRoute.of(context)?.isCurrent == true)
+          draw(town: true);
+      });
+  }
+
   bool working = false;
   Future<void> draw({bool town = false}) async {
     if (working) return;

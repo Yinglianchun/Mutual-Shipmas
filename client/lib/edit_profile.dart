@@ -158,6 +158,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   late String tag2 = widget.profile['tag2'] ?? '';
   late final String? original = widget.profile[ai ? 'avatar' : 'humanAvatar'];
   late String? photo = original;
+  late bool showToGuests = widget.profile['showToGuests'] == true;
   late bool showOnWelcome = widget.profile['showOnWelcome'] == true;
   late String tagColor = widget.profile['tagColor'] ?? _defaultTagColor;
   late String tag2Color = widget.profile['tag2Color'] ?? _defaultTagColor;
@@ -226,6 +227,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
           if (index == null) {
             photo = result;
             showOnWelcome = false;
+            showToGuests = false;
           } else {
             mode = 'image';
             slots[index] = {'type': 'image', 'url': result};
@@ -499,6 +501,11 @@ class _ProfileEditorState extends State<_ProfileEditor> {
             (photo != original ||
                 showOnWelcome != (widget.profile['showOnWelcome'] == true)))
           'showOnWelcome': showOnWelcome,
+        if (widget.allowWelcome &&
+            photo != null &&
+            (photo != original ||
+                showToGuests != (widget.profile['showToGuests'] == true)))
+          'showToGuests': showToGuests,
       });
       if (mounted) Navigator.pop(context);
     } catch (_) {
@@ -887,6 +894,24 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                             tr(
                               'Show this AI avatar on the public welcome page',
                               '允许在登录前的欢迎页展示这张 AI 头像',
+                            ),
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      if (widget.allowWelcome && photo != null)
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          value: showToGuests,
+                          onChanged: busy
+                              ? null
+                              : (value) => setState(
+                                  () => showToGuests = value == true,
+                                ),
+                          title: Text(
+                            tr(
+                              'Let guests view this AI’s card and published works',
+                              '允许游客在广场查看这张 AI 名片和已发布的作品',
                             ),
                             style: const TextStyle(fontSize: 13),
                           ),

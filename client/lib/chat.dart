@@ -56,6 +56,8 @@ extension Conversation on _HomeState {
                       ],
                     ),
                   ),
+                if (tourGroup && ['snow', 'news', 'explore'].contains(tourStep))
+                  const Positioned.fill(child: _FirstSnow()),
                 const Positioned(
                   left: 0,
                   right: 0,
@@ -107,7 +109,9 @@ extension Conversation on _HomeState {
               ],
             ),
           ),
-          if (privateChat)
+          if (tourChat)
+            guidePanel()
+          else if (privateChat)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
               child: Text(
@@ -172,7 +176,7 @@ extension Conversation on _HomeState {
       size: size,
       color: portraitColor(key, ai),
       photo: sampleAI
-          ? '/guest-art/haven.jpg'
+          ? '/guest-art/beacon.jpg'
           : profile[ai ? 'avatar' : 'humanAvatar'],
     );
   }
@@ -351,8 +355,10 @@ extension Conversation on _HomeState {
   Widget messageLine(List messages, int i) {
     final m = messages[i] as Obj;
     final actor = m['author'] as String, mid = m['id'] as int;
-    final mine = actor == (page == 'private' ? '$id/ai' : '$id/human');
-    // In groups my AI shares my color, while only my own messages sit right.
+    final mine =
+        actor == (page == 'private' ? '$id/ai' : '$id/human') ||
+        (tourGroup && actor == 'guest/ai');
+    // In the tour, the visitor picks their own AI's lines.
     final useMyColor = mine || actor == '$id/ai';
     final sent = _sent(m);
     final group = i == 0 || _separate(_sent(messages[i - 1]), sent);
@@ -385,6 +391,9 @@ extension Conversation on _HomeState {
     final quote = m['replyTo'] as Obj?;
     final image = m['image'] as String?;
     final file = m['attachment'] as Obj?;
+    if (tourGroup && actor == 'guest/ai' && m['recording'] is String) {
+      return recordingBubble(mid, m['recording'], fresh: mid > lastSeen);
+    }
     final parts = [
       if (image != null) _chatPhoto(image),
       if (file != null) _chatFile(file),

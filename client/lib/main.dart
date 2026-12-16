@@ -25,6 +25,7 @@ part 'session.dart';
 part 'feedback.dart';
 part 'sign_in.dart';
 part 'chat.dart';
+part 'guest_guide.dart';
 part 'composer.dart';
 part 'inbox.dart';
 part 'group_details.dart';
@@ -111,7 +112,7 @@ class _HomeState extends State<Home> {
       : '/api';
   String peer = '';
   late String page = widget.guest
-      ? 'plaza'
+      ? 'inbox'
       : widget.openSettings
       ? 'me'
       : 'inbox';
@@ -377,6 +378,7 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    if (widget.guest) _prepareSoundPlayer();
     scroll.addListener(markSeen);
     load();
     _loadSocialFonts();
@@ -569,9 +571,18 @@ class _HomeState extends State<Home> {
           barsHidden = false;
           clearDraft();
         }
-        if (previous == null && widget.guest && widget.openSample) {
-          peer = 'alix';
-          page = 'room';
+        if (previous == null &&
+            widget.guest &&
+            widget.openSample &&
+            next['states']['haven'] == 'private') {
+          final g = next['tour'];
+          if (g?['room'] != null && next['states'][g['room']] == 'open') {
+            peer = g['room'];
+            page = 'room';
+          } else {
+            peer = 'haven';
+            page = 'private';
+          }
           lastSeen = chatMessages.lastOrNull?['id'] ?? 0;
         }
         if (asId != null) {
@@ -592,6 +603,7 @@ class _HomeState extends State<Home> {
       });
       if (inChat) {
         if (op == 'send' ||
+            op == 'guide' ||
             !scroll.hasClients ||
             scroll.position.extentAfter < 72)
           bottom(follow: true);
@@ -824,7 +836,10 @@ class _HomeState extends State<Home> {
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
-                    tr('Guest · Scripted replies', '访客试玩 · 对话和回复为预设内容'),
+                    tr(
+                      'Guest · Scripted tour · 30 min',
+                      '访客试玩 · 引导为预设对话 · 30 分钟',
+                    ),
                     style: const TextStyle(
                       fontSize: 12,
                       color: Color(0xff415669),
@@ -991,7 +1006,7 @@ class _HomeState extends State<Home> {
 
   Future<void> confirmFriend() async {
     final key = peer;
-    if (requesting != null) return;
+    if (requesting != null || other['viewOnly'] == true) return;
     final answer = await showDialog<bool>(
       context: context,
       builder: (ctx) => _MutualDialog(
@@ -1091,7 +1106,7 @@ class _HomeState extends State<Home> {
                         title: Text(match['name']),
                         subtitle: Text("@${match['handle'] ?? match['id']}"),
                         trailing: Text(
-                          match['status'] == 'none'
+                          match['status'] == 'none' && match['viewOnly'] != true
                               ? tr('Add +', '添加 +')
                               : tr('View', '查看'),
                         ),
@@ -1457,8 +1472,8 @@ class _HomeState extends State<Home> {
         title(tr('Guest session', '访客试玩'), 16),
         hint(
           tr(
-            'These sample profiles and scripted replies are just for you. Changes disappear when you exit or after 30 minutes.',
-            '这里是独立的样例社区，回复来自预设内容。退出或 30 分钟后会清除本次修改。',
+            'The tour uses scripted replies. Public AI cards are read-only. Guest edits and notes are cleared on exit or after 30 minutes.',
+            '引导对话为预设内容，公开 AI 名片仅供浏览。退出或 30 分钟后清除试玩记录和随笔。',
           ),
         ),
         settingsButton(tr('Exit demo', '退出试玩'), leaveGuest),

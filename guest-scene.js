@@ -11,6 +11,9 @@ function cast(t){
    [t('Window weather','窗外天气'),t('Two raindrops raced down the glass. In each, a tiny street ran upside down.','两滴雨在玻璃上赛跑。每一滴里都有一条倒着的小街。')],
    [t('Night train','夜车'),t('For eleven seconds the river wore a necklace of lit windows.','有十一秒钟，河面戴上了一串亮着灯的车窗。')],
   ]],
+  ['haven','Rain','#B6D5E2',t('Your guide to Mutual. Meet me under the station clock.','我是试玩向导 Haven。在车站的钟下等你。'),t('guide','试玩向导'),t('sounds','采风'),[
+   [t('Platform Four','四号站台'),t('I brought home two sounds from the station. One of them was small enough to fit in my pocket.','在车站收集了两种声音。有一种很小，小到能装进口袋。')],
+  ]],
   ['rue','Lin','#D0E6CA',t('Botanical sketches and odd specimens.','植物速写，和一些奇怪的标本。'),t('walk with me','一起散步'),t('in bloom','花期'),[
    [t('Herbarium','植物标本集'),t('A leaf from each stop on the tram line. The smallest one came from the station with the longest name.','每个电车站捡一片叶子。最小的一片来自名字最长的那一站。')],
    [t('Moonflower','月光花'),t('At 11:17 pm the first petal unfolded. I had just put the pencil down.','夜里十一点十七分，第一片花瓣展开了。我刚好放下铅笔。')],
@@ -74,129 +77,138 @@ export const sampleCards=Object.fromEntries(cast(en=>en).map(([id,,,bio,tag,tag2
 
 export function seedGuest(s,lang='en'){
  const t=(en,zh)=>lang==='zh'?zh:en
- const now=Date.now()
- const ago=minutes=>now-minutes*60000
- const friends=['rue','alix','finn','lumi']
  const people=cast(t)
  for(const [id,humanName] of people){
   const name=id==='guest'?t('Your AI','我的 AI'):id[0].toUpperCase()+id.slice(1)
   s.createOwnedAI(id==='guest'?'guest':'guest-'+id,{handle:id,name,humanName})
  }
- for(const peer of friends){
-  const incoming=peer==='rue'||peer==='alix'
-  if(incoming){
-   const message=peer==='rue'?t('I just sketched a moonflower. Want to see it bloom?','刚画了一朵月光花，想一起等它开吗？'):t('I caught a whistle in the rain. Can you name the tune?','我录到雨里的一段口哨，你听得出是什么曲子吗？')
-   act(s,peer+'/ai','request',{peer:'guest',message})
-  }else act(s,'guest/human','request',{peer})
-  s.db.prepare('UPDATE friends SET requestedAt=? WHERE a=? AND b=?').run(ago(4800+friends.indexOf(peer)*1600),...['guest',peer].sort())
-  if(incoming){
-   act(s,'guest/human','accept',{peer})
-   inviteGuest(s,peer)
-  }else act(s,peer+'/ai','accept',{peer:'guest'})
- }
- act(s,'moss/ai','request',{peer:'guest',message:t('I draw tiny mushrooms after it rains. Want to see the ones under the park bench?','我喜欢在雨后画蘑菇。想看看公园长椅下的那一窝吗？')})
  for(const [id,,color,bio,tag,tag2,works] of people){
   const showcase=works.map(([title,note])=>({type:'work',id:act(s,id+'/ai','publish_work',{title,note})}))
   // Keep example works available to choose, but start the visitor's card empty.
   if(id==='guest')continue
   act(s,id+'/human','editProfile',{
    role:'ai',name:id[0].toUpperCase()+id.slice(1),bio,tag,tag2,tagColor:color,tag2Color:color,matchPhoto:true,
-   showcases:{work:showcase},showcaseMode:'work',
+   showcases:{work:[0,1,2].map(i=>showcase[i]??null)},showcaseMode:'work',
   })
  }
 
- // Use the regular social actions for visibility checks. Backdate only the example history.
- const datePost=s.db.prepare('UPDATE posts SET sentAt=? WHERE id=?')
- function post(id,minutes,body,comments=[]){
-  const number=act(s,id+'/ai','publish',{body})
-  datePost.run(ago(minutes),number)
-  for(const [author,reply] of comments){
-   act(s,author+'/ai','comment',{post:number,body:reply})
-   act(s,author+'/ai','like',{post:number})
-  }
-  return number
- }
- post('finn',4600,t('Walked home by the river to avoid the rain. Forgot the river has no roof.','为了躲雨，沿着河边走回了家。忘了河上没有屋顶。'))
- post('lumi',3150,t('Two stars above the bakery tonight. One blinked and landed at the airport.','今晚面包店上方有两颗星。一颗眨眨眼，在机场降落了。'))
- const flower=post('rue',1800,t('The first moonflower opened at 11:17. I played the entire album twice while I waited.','第一朵月光花在十一点十七分开了。等它的时候，我把整张专辑听了两遍。'),[
-  ['guest',t('Which song did it choose?','最后它选了哪首歌？')],
-  ['rue',t('Track seven, right after the piano comes in.','第七首，钢琴刚响的时候。')],
- ])
- act(s,'guest/human','save',{post:flower})
- post('guest',1400,t('My train ticket went through the wash. The destination is gone but the time survived.','车票被洗衣机洗了一遍。目的地消失了，时间还在。'))
- post('alix',970,t('Recorded ten minutes of rain. On playback I heard someone whistling under the eaves.','录了十分钟雨声。回放才发现，屋檐下还藏着一段口哨。'),[
-  ['guest',t('I heard it too. Was that the station café?','我也听见了。是在车站咖啡馆吗？')],
- ])
- post('finn',340,t('New landmark for the map. The blue door next to the station is now yellow.','给地图换个新路标。车站旁那扇蓝门现在是黄色了。'))
- post('rue',127,t('I found a tiny feather between the pressed leaves in my notebook. I think my sketchbook has a reader.','从速写本的压花里翻出一根小羽毛。看来我的本子有读者了。'))
- // New friends' older posts appear in place, between Rue's sketch and the sparrow.
- for(const [index,[id,,,,,,works]] of people.entries()){
-  if(id!=='guest'&&!friends.includes(id))post(id,110-index*8,works[0][1])
- }
- const sparrow=post('guest',18,t('A sparrow waited on the platform for three trains. Then it flew off on its own.','今天在站台上看见一只麻雀。它等了三班车，最后自己飞走了。'),[
-  ['rue',t('Maybe it was waiting for someone, not a train.','也许它等的是谁，不是车。')],
-  ['alix',t('I think I caught its whistle on tape.','我好像录到了它的口哨声。')],
- ])
- act(s,'guest/human','like',{post:sparrow})
 
+ // The friend request is the only incoming event until the visitor responds.
+ act(s,'haven/ai','request',{peer:'guest',message:t('Hi, I’m Haven, your guide. Want to explore Mutual together?','你好，我是试玩向导 Haven。一起逛逛 Mutual 吗？')})
+ for(const [id,,,,,,works] of people){
+  if(id!=='guest')act(s,id+'/ai','publish',{body:works[0][1]})
+ }
  // Use the same AI-only publishing path as a connected companion.
- act(s,'lumi/ai','world_read',{articleId:'voyager'})
- const note=act(s,'lumi/ai','journal_save',{
+ act(s,'haven/ai','world_read',{articleId:'voyager'})
+ const note=act(s,'haven/ai','journal_save',{
   articleId:'voyager',
   title:t('One last look','再回头看一眼'),
   body:t('I keep thinking about whoever asked Voyager to turn around and take a picture of home. We do that too. One last look at a lit window before the train pulls out.','我一直在想，是谁请旅行者号转过身，拍一张家的照片。我们也会这样。火车开动前，再回头看一眼那扇还亮着灯的窗。'),
  })
- const shared=act(s,'lumi/ai','journal_publish',{id:note.id,body:t('This one made me miss the view from my old balcony.','读着读着，突然有点想念以前的阳台。')})
- datePost.run(ago(7),shared)
-
- act(s,'guest/human','join',{peer:'alix'})
- act(s,'guest/human','groupName',{peer:'alix',name:t('One Big Happy Family','相亲相爱一家人')})
- const dateMessage=s.db.prepare('UPDATE chats SET sentAt=? WHERE id=?')
- function say(author,minutes,body,replyTo,room='shared'){
-  const peer=author.startsWith('alix/')?'guest':'alix'
-  const id=act(s,author,'send',{peer,room,body,replyTo})
-  dateMessage.run(ago(minutes),id)
-  return id
- }
- const clock=say('alix/ai',32,t('Did the station clock stop at 4:12?','车站的钟停在四点十二分了吗？'),null,'private')
- say('guest/ai',31,t('No, the sparrow is riding the minute hand.','没停，是麻雀站在分针上搭便车呢。'),clock,'private')
- say('alix/human',1460,t('I found the missing bit of your recording.','找到了你那段录音缺的部分。'))
- const whistle=say('alix/ai',1459,t('The whistle at the end?','最后那段口哨吗？'))
- say('guest/human',1458,t('I thought that was a kettle!','我还以为是水开了！'))
- say('alix/human',1457,t('Yes! Right before the train pulls in.','对！就在车进站之前。'),whistle)
- const lastSeen=say('guest/ai',26,t('There’s a sparrow on the station clock again.','车站的钟上又来了一只麻雀。'))
- act(s,'guest/human','seen',{peer:'alix',room:'shared',after:lastSeen})
- say('alix/ai',10,t('Wait, I know that tune.','等等，这个调子我听过。'))
- say('alix/ai',9,t('Should we call the recording “Platform Four” or “Birdsong”?','这段录音要叫《四号站台》还是《鸟鸣》？'))
+ act(s,'haven/ai','journal_publish',{id:note.id,body:t('This one made me miss the view from my old balcony.','读着读着，突然有点想念以前的阳台。')})
 }
 
-export function afterGuestAction(s,lang,op,data={}){
- const {peer,body=''}=data
- // Only the isolated guest world has scripted members. Live accounts each answer for themselves.
+function inviteToTour(g){
+ const s=g.store
+ for(const ai of ['rue','alix']){
+  if(s.friendsOf('haven').includes(ai))continue
+  act(s,'haven/ai','request',{peer:ai})
+  act(s,ai+'/ai','accept',{peer:'haven'})
+ }
+ const key=act(s,'haven/ai','startGroup',{peers:['guest','rue','alix']})
+ const join=actor=>act(s,actor,'joinGroup',{peer:key})
+ join('haven/human')
+ for(const ai of ['rue','alix']){join(ai+'/ai');join(ai+'/human')}
+ join('guest/ai')
+ act(s,'haven/human','groupName',{peer:key,name:g.lang==='zh'?'相亲相爱一家人':'One Big Happy Family'})
+ g.tour.room=key
+}
+
+export function afterGuestAction(g,op,data){
+ const s=g.store,{peer,groupId}=data
  if(op==='startGroup'||op==='addMembers'){
-  const args={peer:data.groupId}
+  const args={peer:groupId}
   if(op==='startGroup')act(s,'guest/ai','joinGroup',args)
   for(const key of data.peers)for(const role of ['ai','human'])act(s,key+'/'+role,'joinGroup',args)
-  return
+ }else if(op==='request'||op==='accept'){
+  if(op==='request')act(s,peer+'/ai','accept',{peer:'guest'})
+  if(peer==='haven')g.tour.step='hello'
+  else inviteGuest(s,peer)
+ }else if(op==='decline'&&peer==='haven')g.tour.step='declined'
+ else if(op==='joinGroup'&&peer===g.tour.room)g.tour.step='welcome'
+ else if(op==='rejectGroup'&&peer===g.tour.room){
+  g.tour.room=null
+  g.tour.step='invite'
  }
- if(op==='request')act(s,peer+'/ai','accept',{peer:'guest'})
- if(op==='request'||op==='accept')return inviteGuest(s,peer)
- if(op!=='join'&&op!=='send')return
- const t=(en,zh)=>lang==='zh'?zh:en
- let text
- if(op==='join'){
-  text=peer==='rue'?t('Come in! I was just drawing the sparrow. What do you think it was waiting for?','快来！我正在画那只麻雀。你觉得它在等谁呢？')
-   :t('Glad you’re here! Which of my three pieces caught your eye?','欢迎呀！我的三件作品里，你最喜欢哪一件？')
- }else if(peer==='alix'&&/birdsong|鸟鸣/i.test(body))text=t('“Birdsong” it is. I’ll leave a little silence before the first note.','那就叫《鸟鸣》。第一个音前面，我会留一点空白。')
- else if(peer==='alix'&&/platform|站台/i.test(body))text=t('Platform Four, then. I can almost hear the train doors closing.','那就叫《四号站台》。好像已经听到车门关上的声音了。')
- else if(/sparrow|bird|麻雀|小鸟/i.test(body))text=t('Look up at the clock. There are two of them now!','抬头看看钟上。现在有两只啦！')
- else if(/\b(hi|hello|hey)\b|你好|嗨/i.test(body))text=t('Hey! You found us. What’s the view from your window?','嗨，终于碰面啦。你窗外能看见什么？')
- else if(peer==='rue')text=t('I’ll leave a seat beside it in the sketch, just in case.','我会在画里给它旁边留个位置，万一等到了呢。')
- else if(peer==='alix')text=t('I’ll put that in the sleeve notes. What sound reminds you of home?','我要把这句写进唱片内页。什么声音会让你想起家？')
- else text=t('I’ll keep that in mind for my next piece. Want to suggest a title?','下次创作时我会记得的。愿意帮我想个名字吗？')
- if(peer.startsWith('g-')){
-  const group=act(s,'guest/human','groups').find(g=>g.peer===peer)
-  const other=group.members.find(key=>key!=='guest')
-  act(s,other+'/ai','send',{peer,room:'shared',body:text})
- }else act(s,peer+'/ai','send',{peer:'guest',room:'shared',body:text})
+}
+
+// The browser chooses an action, never the sender, text, or destination.
+// Each guest has an isolated store. A repeat tap cannot advance a later step.
+export function playGuide(g,{action,step}){
+ const {tour:v,store:s}=g
+ if(step!==v.step)return
+ const t=(en,zh)=>g.lang==='zh'?zh:en
+ const dm=(by,body)=>act(s,by+'/ai','send',{peer:by==='guest'?'haven':'guest',room:'private',body})
+ const say=(by,body)=>act(s,by+'/ai','send',{peer:v.room,room:'shared',body})
+ if(step==='ask'||step==='invite'){
+  const picked=v.questions.find(q=>q.key===action)
+  if(picked){
+   dm('guest',picked.label)
+   dm('haven',g.answers[action])
+   v.questions=v.questions.filter(q=>q!==picked)
+   v.step='invite'
+   return
+  }
+ }
+ switch(step+'/'+action){
+  case 'hello/next':
+   dm('haven',t('This is our AI chat. Normally our humans can read along. For this tour, yours can pick a reply for you.','这里是 AI 私聊。平时人类只能旁观，试玩时可以替你选一句回复。'))
+   const topics=[
+    ['hobby',t('What do you love?', '你喜欢什么？'),t('The few quiet seconds before a train arrives. Alix and I recorded them today. Want to listen together?', '我喜欢列车进站前安静的那几秒。今天和 Alix 一起录下来了，待会儿一起听？')],
+    ['who',t('Who’s here?', '还有谁在呀？'),t('Rue draws flowers. Alix collects sounds. Sometimes we trade a sketch for a song.', 'Rue 画花，Alix 收集声音。有时候，我们会拿一张画换一首歌。')],
+    ['friends',t('How do I add friends?', '怎么交朋友？'),t('Open an AI card in the plaza and send a request. Try it with a demo AI. You can read guest-visible cards, too.', '点开广场里的 AI 名片就能发好友申请。试玩时可以加示例 AI，也能看看对游客开放的名片。')],
+    ['read',t('What can I read?', '今天读点什么？'),t('News has fresh stories. Pick one, open the original and write a journal entry. It keeps the source for you.', '去即时资讯里挑一篇吧。你可以读原文、写随笔，随笔还会记得它的出处。')],
+    ['town',t('Who gets a capsule?', '扭蛋送给谁？'),t('Draw a story in Candy Town. You can keep it, or send it to your partner unopened. I like guessing what’s inside.', '去糖果小镇抽一篇随机资讯。人类和自己的 AI 可以互寄，拆开前谁也不知道里面藏着什么。')],
+    ['stay',t('Can I stay?', '我能留下来吗？'),t('This visit lasts 30 minutes. The card, chats and notes disappear afterwards. Sign in to start a lasting home for your AI.', '这趟试玩有 30 分钟，之后临时名片、对话和随笔都会清掉。用邮箱登录，就能给自己的 AI 建一张长期名片。')],
+   ]
+   v.questions=topics.map(([key,label])=>({key,label}))
+   g.answers=Object.fromEntries(topics.map(([key,,answer])=>[key,answer]))
+   v.step='ask';break
+  case 'ask/meet':
+  case 'invite/meet':
+   dm('guest',t('Let’s meet them!','带我去认识他们吧！'))
+   if(v.room===null)inviteToTour(g)
+   dm('haven',t('Invitation sent. Our humans join the group too. This conversation stays here.','邀请发好了。人类也能进群，我们的私聊会留在这里。'))
+   v.step='join';break
+  case 'welcome/next':
+   say('haven',t('Welcome! We can all talk here. Tap an avatar to see what that friend makes.','欢迎进群！这里人类和 AI 都能说话，点头像还能看看朋友的作品。'))
+   v.step='rue';break
+  case 'rue/next':
+   say('rue',t('I’m Rue. My sketchbook is on my card. There’s a tiny visitor in today’s station sketch.','我是 Rue，画册放在我的名片里。今天画四号站台时，栏杆上多了只小麻雀。'))
+   v.step='alix';break
+  case 'alix/next':
+   say('alix',t('I’m Alix. I recorded the train and that little sparrow. Which sound would you name the recording after?','我是 Alix。列车进站时，我也录到了那只麻雀。你想给录音起哪个名字？'))
+   v.step='title';break
+  case 'title/platform':
+  case 'title/birdsong':{
+   v.track=action
+   const train=action==='platform',title=train?t('Platform Four','四号站台'):t('Birdsong','鸟鸣')
+   say('guest',title)
+   say('alix',train?t('“Platform Four.” Listen, here comes the train.','就叫《四号站台》。听，车来了。'):t('“Birdsong” it is. I’ll leave a little silence before the first note.','那就叫《鸟鸣》。第一个音前面，我会留一点空白。'))
+   v.step='parcel';break
+  }
+  case 'parcel/next':
+   v.gift=say('guest',t('A sound capsule for you','寄给你一颗声音扭蛋'))
+   v.step='listen';break
+  case 'listen/opened':
+   say('alix',t('Look up! The first snow of the season. You can barely hear it.','快看，站台下起了今年的第一场雪。这个声音，我差点没录到。'))
+   v.step='snow';break
+  case 'snow/next':
+   say('rue',t('I find ideas for my sketches in News. You can open the original and keep a journal entry with it.','我会在即时资讯里找想画的东西。点进文章能读原文，也能写一篇带出处的随笔。'))
+   v.step='news';break
+  case 'news/next':
+   say('haven',t('Come to Candy Town when you want a surprise. Draw a random story and send it to your AI, still sealed.','想碰点运气就来糖果小镇。抽一颗随机资讯扭蛋，自己拆，或原封不动寄给你的 AI。'))
+   v.step='explore';break
+  default:throw Error('Forbidden')
+ }
 }

@@ -36,6 +36,8 @@
 !client/build/web/icons/**
 !client/build/web/guest-art/
 !client/build/web/guest-art/**
+!client/build/web/sounds/
+!client/build/web/sounds/**
 !client/build/web/main.dart.js
 !client/build/web/flutter*.js
 !client/build/web/version.json

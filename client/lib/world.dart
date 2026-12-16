@@ -275,7 +275,14 @@ class _Pill extends StatelessWidget {
 }
 
 class _WindowHome extends StatefulWidget {
-  const _WindowHome(this.lib, {super.key, this.articleId});
+  const _WindowHome(
+    this.lib, {
+    super.key,
+    this.articleId,
+    this.fromGuide = false,
+    this.town = false,
+  });
+  final bool fromGuide, town;
   final _Library lib;
   final String? articleId;
   @override
@@ -599,12 +606,13 @@ class _WindowHomeState extends State<_WindowHome> {
                   ),
           ),
         ),
-        root: widget.articleId == null,
+        root: widget.articleId == null && !widget.fromGuide,
       );
     return _WindowFrame(
       tr('News', '资讯'),
       _WindowPanes(
         key: panes,
+        initial: widget.town ? 2 : 0,
         labels: [tr('For you', '推荐'), tr('Explore', '探索'), tr('Random', '随机')],
         giftHint: lib.hasGift ? tr('Gift waiting', '有未拆的礼物') : null,
         children: [
@@ -612,13 +620,14 @@ class _WindowHomeState extends State<_WindowHome> {
           readingList(true),
           _RandomWindow(
             lib,
+            enter: widget.town,
             refresh: () {
               if (mounted) setState(() {});
             },
           ),
         ],
       ),
-      root: true,
+      root: !widget.fromGuide,
       end: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

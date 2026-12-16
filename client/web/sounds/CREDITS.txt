@@ -1,0 +1,17 @@
+Mutual · Sound capsules / 声音扭蛋
+Original recordings under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+
+Platform Four / 四号站台
+“train arriving at the station” — launemax, Freesound
+https://freesound.org/people/launemax/sounds/250516/
+https://cdn.freesound.org/previews/250/250516_389377-hq.mp3
+00:02.85 – 00:18.85 · 16.0 seconds
+
+Birdsong / 鸟鸣
+“House sparrow.wav” — straget, Freesound
+https://freesound.org/people/straget/sounds/404663/
+https://cdn.freesound.org/previews/404/404663_7707368-hq.mp3
+00:00.76 – 00:13.46 · 12.7 seconds
+
+Each recording was trimmed, filtered, loudness-adjusted and faded. Both use stereo MP3 at 160 kb/s. Waveform bars are generated from the final audio.
+The illustration and interface belong to the Mutual demo and are separate from the CC0 recordings.

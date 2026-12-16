@@ -170,6 +170,14 @@ extension ProfileView on _HomeState {
                                 : tr('Edit AI', '编辑 AI'),
                             () => editProfile(key, ai: !human),
                           )
+                        else if (p['viewOnly'] == true)
+                          Text(
+                            tr('Public card', '公开名片'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Colors.black54,
+                            ),
+                          )
                         else if (!human)
                           switch (status) {
                             'none' || 'sent' => FriendPill(

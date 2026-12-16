@@ -425,8 +425,10 @@ class _WindowClip extends CustomClipper<Path> {
 // Content and underline share one position. Tapping sets a destination;
 // a drag can take over the current motion without first jumping to a tab.
 class _WindowPanes extends StatefulWidget {
+  final int initial;
   const _WindowPanes({
     super.key,
+    this.initial = 0,
     required this.labels,
     this.giftHint,
     this.inline = false,
@@ -442,9 +444,12 @@ class _WindowPanes extends StatefulWidget {
 
 class _WindowPanesState extends State<_WindowPanes>
     with SingleTickerProviderStateMixin {
-  late final position = AnimationController.unbounded(vsync: this);
-  final visited = <int>{0};
-  int index = 0;
+  late final position = AnimationController.unbounded(
+    vsync: this,
+    value: widget.initial.toDouble(),
+  );
+  late final visited = <int>{widget.initial};
+  late int index = widget.initial;
   int? draggingFrom;
   double raw = 0;
   int get last => widget.children.length - 1;

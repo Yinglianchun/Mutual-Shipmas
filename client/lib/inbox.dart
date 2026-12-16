@@ -293,6 +293,8 @@ extension ChatsView on _HomeState {
                         ),
                   );
                 }
+                if (query.isEmpty && inboxTab == 0 && tourStep == 'request')
+                  return guestWelcome();
                 if (query.isEmpty && inboxTab == 2 && matches.isEmpty) {
                   return _emptyNotice(
                     Icons.groups_outlined,
@@ -649,7 +651,10 @@ extension ChatsView on _HomeState {
         state == 'private' && data!['privateRooms']?[key] != null;
     final Obj? last = shared || privateChat ? rows.lastOrNull : null;
     final unread = shared ? rows.where((m) => m['unread'] == 1).length : 0;
-    final attention = state == 'received' || state == 'invited';
+    final attention =
+        state == 'received' ||
+        state == 'invited' ||
+        (key == 'haven' && privateChat && tourStep == 'hello');
     final invitation = key.startsWith('g-') && !shared ? _group(key) : null;
     return Material(
       color: Colors.white,
@@ -933,6 +938,10 @@ extension ChatsView on _HomeState {
     }
     chatSearch.clear();
     await load(op: op, args: {'peer': key});
+    if (mounted && op == 'accept' && key == 'haven' && tourStep == 'hello') {
+      go('private', 'haven');
+      return;
+    }
     if (mounted &&
         (widget.guest || page == 'inbox') &&
         op == 'join' &&
