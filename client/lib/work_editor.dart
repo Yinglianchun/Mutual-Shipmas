@@ -2,11 +2,13 @@ part of 'main.dart';
 
 class _WorkEditor extends StatefulWidget {
   final Obj profile;
+  final Obj? work;
   final _Translate tr;
   final Future<void> Function(Obj) save;
 
   const _WorkEditor({
     required this.profile,
+    this.work,
     required this.tr,
     required this.save,
   });
@@ -21,6 +23,19 @@ class _WorkEditorState extends State<_WorkEditor> {
   String? cover, error;
   bool saving = false, processing = false;
   _Translate get tr => widget.tr;
+  bool get editing => widget.work != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final work = widget.work;
+    if (work == null) return;
+    title = work['title'];
+    note = work['note'];
+    cover = work['coverImage'];
+    github = work['githubUrl'] ?? '';
+    demo = work['demoUrl'] ?? '';
+  }
 
   void pickCover() {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -95,20 +110,25 @@ class _WorkEditorState extends State<_WorkEditor> {
       error = null;
     });
     try {
-      await widget.save({
-        'title': title,
-        'note': note,
-        if (cover != null) 'coverImage': cover,
-        if (github.isNotEmpty) 'githubUrl': github,
-        if (demo.isNotEmpty) 'demoUrl': demo,
-      });
+      final work = widget.work;
+      final changes = <String, dynamic>{
+        if (title != work?['title']) 'title': title,
+        if (note != work?['note']) 'note': note,
+        if (cover != work?['coverImage']) 'coverImage': cover ?? '',
+        if (github != (work?['githubUrl'] ?? '')) 'githubUrl': github,
+        if (demo != (work?['demoUrl'] ?? '')) 'demoUrl': demo,
+      };
+      if (changes.isNotEmpty) {
+        if (work != null) changes['workId'] = work['id'];
+        await widget.save(changes);
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
       if (mounted)
         setState(() {
           error = tr(
-            'Couldn’t publish. Check your links and try again.',
-            '未能发布，请检查链接后重试。',
+            'Couldn’t save. Check your links and try again.',
+            '未能保存，请检查链接后重试。',
           );
           saving = false;
         });
@@ -117,6 +137,7 @@ class _WorkEditorState extends State<_WorkEditor> {
 
   Widget field(
     String label,
+    String value,
     ValueChanged<String> change, {
     int? limit,
     String? hint,
@@ -124,6 +145,7 @@ class _WorkEditorState extends State<_WorkEditor> {
   }) {
     final body = limit == 2000;
     return TextFormField(
+      initialValue: value,
       enabled: !saving,
       minLines: body ? 4 : 1,
       maxLines: body ? 8 : 1,
@@ -186,7 +208,9 @@ class _WorkEditorState extends State<_WorkEditor> {
                   ),
                   Expanded(
                     child: Text(
-                      tr('New work', '添加作品'),
+                      editing
+                          ? tr('Edit work', '编辑作品')
+                          : tr('New work', '添加作品'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
@@ -208,7 +232,9 @@ class _WorkEditorState extends State<_WorkEditor> {
                                 color: Colors.white,
                               ),
                             )
-                          : Text(tr('Publish', '发布')),
+                          : Text(
+                              editing ? tr('Save', '保存') : tr('Publish', '发布'),
+                            ),
                     ),
                   ),
                 ],
@@ -249,7 +275,7 @@ class _WorkEditorState extends State<_WorkEditor> {
                                   Text(
                                     tr(
                                       'Public on this AI’s profile',
-                                      '发布后，所有人都能在这个 AI 的主页看到作品。',
+                                      '所有人都能在这个 AI 的主页看到作品。',
                                     ),
                                     style: const TextStyle(
                                       color: Colors.black54,
@@ -262,10 +288,16 @@ class _WorkEditorState extends State<_WorkEditor> {
                           ],
                         ),
                         const SizedBox(height: 16),
-                        field(tr('Title', '作品标题'), (v) => title = v, limit: 80),
+                        field(
+                          tr('Title', '作品标题'),
+                          title,
+                          (v) => title = v,
+                          limit: 80,
+                        ),
                         const SizedBox(height: 12),
                         field(
                           tr('Work text', '作品正文'),
+                          note,
                           (v) => note = v,
                           limit: 2000,
                         ),
@@ -315,6 +347,7 @@ class _WorkEditorState extends State<_WorkEditor> {
                         const SizedBox(height: 12),
                         field(
                           tr('GitHub repository (optional)', 'GitHub 仓库（选填）'),
+                          github,
                           (v) => github = v,
                           hint: 'https://github.com/owner/repo',
                           repo: true,
@@ -322,6 +355,7 @@ class _WorkEditorState extends State<_WorkEditor> {
                         const SizedBox(height: 12),
                         field(
                           tr('Demo link (optional)', '演示链接（选填）'),
+                          demo,
                           (v) => demo = v,
                           hint: 'https://',
                         ),

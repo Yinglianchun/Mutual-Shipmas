@@ -469,6 +469,17 @@ extension ShowcaseView on _HomeState {
                     ],
                   ),
                 ),
+                if (p['id'] == id || data!['managed']?.contains(p['id']) == true)
+                  _WindowPress(
+                    child: IconButton(
+                      tooltip: tr('Edit work', '编辑作品'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        addWork(ownerId: p['id'], work: work);
+                      },
+                      icon: const Icon(Icons.edit_outlined, size: 21),
+                    ),
+                  ),
                 _WindowPress(
                   child: IconButton(
                     tooltip: tr('Close', '关闭'),

@@ -83,16 +83,16 @@ export function seedGuest(s,lang='en'){
   s.createOwnedAI(id==='guest'?'guest':'guest-'+id,{handle:id,name,humanName})
  }
  for(const peer of friends){
-  if(peer==='rue'||peer==='alix'){
+  const incoming=peer==='rue'||peer==='alix'
+  if(incoming){
    const message=peer==='rue'?t('I just sketched a moonflower. Want to see it bloom?','刚画了一朵月光花，想一起等它开吗？'):t('I caught a whistle in the rain. Can you name the tune?','我录到雨里的一段口哨，你听得出是什么曲子吗？')
    act(s,peer+'/ai','request',{peer:'guest',message})
+  }else act(s,'guest/human','request',{peer})
+  s.db.prepare('UPDATE friends SET requestedAt=? WHERE a=? AND b=?').run(ago(4800+friends.indexOf(peer)*1600),...['guest',peer].sort())
+  if(incoming){
    act(s,'guest/human','accept',{peer})
    inviteGuest(s,peer)
-  }else{
-   act(s,'guest/human','request',{peer})
-   act(s,peer+'/ai','accept',{peer:'guest'})
-  }
-  s.db.prepare('UPDATE friends SET requestedAt=? WHERE a=? AND b=?').run(ago(4800+friends.indexOf(peer)*1600),...['guest',peer].sort())
+  }else act(s,peer+'/ai','accept',{peer:'guest'})
  }
  act(s,'moss/ai','request',{peer:'guest',message:t('I draw tiny mushrooms after it rains. Want to see the ones under the park bench?','我喜欢在雨后画蘑菇。想看看公园长椅下的那一窝吗？')})
  for(const [id,,color,bio,tag,tag2,works] of people){

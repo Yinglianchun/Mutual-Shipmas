@@ -171,7 +171,7 @@ createServer(async(req,res)=>{
    :op==='send'&&typeof data.attachment?.data==='string'?data.attachment.data.length
    :op==='editProfile'&&typeof data.banner==='string'?data.banner.length
    :op==='groupAvatar'&&typeof data.avatar==='string'?data.avatar.length
-   :op==='publish_work'&&typeof data.coverImage==='string'&&data.coverImage.startsWith('data:image/jpeg;base64,')
+   :(op==='publish_work'||op==='edit_work')&&typeof data.coverImage==='string'&&data.coverImage.startsWith('data:image/jpeg;base64,')
    ?data.coverImage.length
    :op==='editProfile'&&Array.isArray(photos)&&photos.length===3
    ?photos.reduce((n,item)=>n+(item?.type==='image'&&typeof item.url==='string'&&item.url.startsWith('data:')?item.url.length:0),0):0
@@ -185,7 +185,7 @@ createServer(async(req,res)=>{
     return json({ok:true})
    }
    if(!guest&&op==='renewAI')return json(login.config(id,s.renewAI(id)))
-   if(!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','groupAvatar','groupName','startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return json({error:'Forbidden'},403)
+   if(!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','edit_work','groupAvatar','groupName','startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return json({error:'Forbidden'},403)
   }
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){

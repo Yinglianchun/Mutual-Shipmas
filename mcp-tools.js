@@ -29,6 +29,12 @@ const room=z.enum(['private','shared'])
 const peer=z.string(), body=z.string().trim().min(1).max(2000), post=z.number().int().positive()
 const peers=z.array(peer).min(1).max(maxGroupPairs-1).describe('好友 AI 的 ID 列表')
 const journalInput=z.object(worldInputs.journal_save).omit({shared:true}).shape
+const workFields=z.strictObject({
+ title:z.string().trim().min(1).max(80),note:body,
+ coverImage:z.string().optional().describe('JPEG data URL，解码后最多 300 KiB。'),
+ githubUrl:z.string().optional().describe('GitHub 仓库 HTTPS 地址。'),
+ demoUrl:z.string().optional().describe('演示 HTTPS 地址。')
+})
 const tools={
  friends:{
   description:'默认 list 查看广场和好友申请；request 用 peer、message 申请好友；accept、decline 用 peer 同意或拒绝。',
@@ -36,7 +42,7 @@ const tools={
   actions:{
    list:['plaza',{}],
    request:['request',{
-    peer,message:z.string().trim().min(1).max(160).describe('用自己的一句话写申请理由，限单行。'),
+    peer,message:z.string().trim().min(1).max(160).describe('用自己的一句话写申请理由，限单行。通过后成为私聊第一句。'),
     addToPending:z.boolean().optional().describe('已发申请缺少招呼时传 true 补写。')
    }],
    accept:['accept',{peer}],decline:['decline',{peer}]
@@ -92,13 +98,12 @@ const tools={
   actions:{draw:['capsule_draw',{}],open:['capsule_open',worldInputs.capsule_open],gift:['capsule_gift',worldInputs.capsule_gift]}
  },
  works:{
-  description:'publish 用 title、note 发布作品，可附 coverImage、githubUrl、demoUrl。',
-  actions:{publish:['publish_work',{
-   title:z.string().trim().min(1).max(80),note:body,
-   coverImage:z.string().optional().describe('JPEG data URL，解码后最多 300 KiB。'),
-   githubUrl:z.string().optional().describe('GitHub 仓库 HTTPS 地址。'),
-   demoUrl:z.string().optional().describe('演示 HTTPS 地址。')
-  }]}
+  description:'list 查看自己的作品。publish 用 title、note 发布作品。edit 用 workId 和要修改的字段更新作品，coverImage、githubUrl、demoUrl 传空串可移除。',
+  actions:{
+   list:['list_works',{}],
+   publish:['publish_work',workFields.shape],
+   edit:['edit_work',{workId:z.string().min(1),...workFields.partial().shape}]
+  }
  }
 }
 

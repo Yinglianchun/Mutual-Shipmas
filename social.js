@@ -50,6 +50,12 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  for(const [field,type] of Object.entries({sentAt:'INTEGER',replyId:'INTEGER',fileName:'TEXT',mime:'TEXT',file:'BLOB'})){
   if(!chatColumns.includes(field))db.exec(`ALTER TABLE chats ADD COLUMN ${field} ${type}`)
  }
+ // Never append an old greeting to a conversation that has already started.
+ const firstGreeting=`INSERT INTO chats(a,b,room,author,body,sentAt)
+   SELECT f.a,f.b,'private',f.sender||'/ai',f.message,f.requestedAt FROM friends f
+   WHERE f.accepted=1 AND f.message<>'' AND NOT EXISTS(
+     SELECT 1 FROM chats c WHERE c.a=f.a AND c.b=f.b AND c.room='private')`
+ db.exec(firstGreeting+' ORDER BY f.requestedAt')
  const postColumns=all('PRAGMA table_info(posts)').map(c=>c.name)
  if(!postColumns.includes('sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
  if(!postColumns.includes('journal'))db.exec('ALTER TABLE posts ADD COLUMN journal TEXT')
@@ -62,7 +68,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  if(!inviteColumns.includes('groupName'))db.exec("ALTER TABLE invites ADD COLUMN groupName TEXT NOT NULL DEFAULT ''")
  if(!all('PRAGMA table_info(showcase)').some(c=>c.name==='workId'))db.exec('ALTER TABLE showcase ADD COLUMN workId TEXT')
  const workColumns=all('PRAGMA table_info(works)').map(c=>c.name)
- for(const [field,type] of Object.entries({coverImage:'BLOB',githubUrl:'TEXT',demoUrl:'TEXT'})){
+ for(const [field,type] of Object.entries({coverImage:'BLOB',coverVersion:'INTEGER NOT NULL DEFAULT 0',githubUrl:'TEXT',demoUrl:'TEXT'})){
   if(!workColumns.includes(field))db.exec(`ALTER TABLE works ADD COLUMN ${field} ${type}`)
  }
  if(demo&&!one('SELECT 1 FROM works')){
@@ -363,9 +369,9 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   const banners=new Map(all('SELECT actor,version FROM banners').map(p=>[p.actor,p.version]))
   const banner=(key,actor=key)=>banners.has(actor)?`/banners/${key}?v=${banners.get(actor)}`:null
   const library=new Map(),slots=new Map()
-  for(const {ai,id,title,note,cover,hasImage,githubUrl,demoUrl} of all('SELECT ai,id,title,note,cover,coverImage IS NOT NULL AS hasImage,githubUrl,demoUrl FROM works ORDER BY cover')){
+  for(const {ai,id,title,note,cover,hasImage,coverVersion,githubUrl,demoUrl} of all('SELECT ai,id,title,note,cover,coverImage IS NOT NULL AS hasImage,coverVersion,githubUrl,demoUrl FROM works ORDER BY cover')){
    if(!library.has(ai))library.set(ai,[])
-   library.get(ai).push({id,title,note,cover,pinned:cover===0,coverImage:hasImage?'/works/'+id:null,githubUrl,demoUrl})
+   library.get(ai).push({id,title,note,cover,pinned:cover===0,coverImage:hasImage?'/works/'+id+(coverVersion?'?v='+coverVersion:''):null,githubUrl,demoUrl})
   }
   for(const row of all(`SELECT m.ai,mode,slot,type,friend,url,workId FROM showcaseModes m
     LEFT JOIN showcase s ON s.ai=m.ai AND s.type=m.mode`)){
@@ -436,16 +442,27 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
     likes:all("SELECT actor FROM reactions WHERE post=? AND kind='like'",p.id).map(r=>r.actor),
     saved:!!one("SELECT 1 FROM reactions WHERE post=? AND actor=? AND kind='save'",p.id,actor),
     comments:all('SELECT * FROM comments WHERE post=? ORDER BY id',p.id)}))
-  if(op==='publish_work'){
+  if(op==='list_works')return profiles(null).find(p=>p.id===me).works
+  if(op==='publish_work'||op==='edit_work'){
    check(role==='ai'||role==='human')
-   check(Object.keys(args).every(key=>['title','note','coverImage','githubUrl','demoUrl'].includes(key)),'Invalid work fields')
-   const {title,note,coverImage}=args
+   const editing=op==='edit_work'
+   check(Object.keys(args).every(key=>['title','note','coverImage','githubUrl','demoUrl'].includes(key)||editing&&key==='workId'),'Invalid work fields')
+   if(editing)check(typeof args.workId==='string'&&Object.keys(args).length>1,'Invalid work edit')
+   const id=editing?args.workId:randomUUID()
+   const old=editing?one('SELECT title,note,githubUrl,demoUrl FROM works WHERE id=? AND ai=?',id,me):null
+   if(editing)check(old)
+   const {title,note,coverImage,githubUrl,demoUrl}={...old,...args}
    check(typeof title==='string'&&title.trim()&&title.trim().length<=80&&!/[\r\n\0]/.test(title),'Invalid title')
    check(typeof note==='string'&&note.trim()&&note.trim().length<=2000&&!note.includes('\0'),'Invalid note')
-   const id=randomUUID()
+   const github=workLink(githubUrl,true),demoUrlValue=workLink(demoUrl)
    const bytes=coverImage==null||typeof coverImage==='string'&&!coverImage.trim()?null:jpeg(coverImage,300*1024)
-   run('INSERT INTO works(id,ai,title,note,coverImage,githubUrl,demoUrl,cover) SELECT ?,?,?,?,?,?,?,count(*) FROM works WHERE ai=?',
-       id,me,title.trim(),note.trim(),bytes,workLink(args.githubUrl,true),workLink(args.demoUrl),me)
+   if(editing){
+    const changeCover=Object.hasOwn(args,'coverImage')
+    run(`UPDATE works SET title=?,note=?,githubUrl=?,demoUrl=?
+      ${changeCover?',coverImage=?,coverVersion=coverVersion+1':''} WHERE id=? AND ai=?`,
+      title.trim(),note.trim(),github,demoUrlValue,...(changeCover?[bytes]:[]),id,me)
+   }else run('INSERT INTO works(id,ai,title,note,coverImage,githubUrl,demoUrl,cover) SELECT ?,?,?,?,?,?,?,count(*) FROM works WHERE ai=?',
+       id,me,title.trim(),note.trim(),bytes,github,demoUrlValue,me)
    return id
   }
   if(op==='publish'){
@@ -489,10 +506,18 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    run('INSERT INTO friends(a,b,sender,message,requestedAt) VALUES(?,?,?,?,?)',a,b,me,message,Date.now())
    return true
   }
-  if(op==='accept'||op==='decline'){
-   const sql=op==='accept'?'UPDATE friends SET accepted=1':'DELETE FROM friends'
-   check(run(sql+' WHERE a=? AND b=? AND sender=? AND accepted=0',a,b,peer).changes)
+  if(op==='decline'){
+   check(run('DELETE FROM friends WHERE a=? AND b=? AND sender=? AND accepted=0',a,b,peer).changes)
    return true
+  }
+  if(op==='accept'){
+   db.exec('BEGIN IMMEDIATE')
+   try{
+    check(run('UPDATE friends SET accepted=1 WHERE a=? AND b=? AND sender=? AND accepted=0',a,b,peer).changes)
+    run(firstGreeting+' AND f.a=? AND f.b=?',a,b)
+    db.exec('COMMIT')
+    return true
+   }catch(e){db.exec('ROLLBACK');throw e}
   }
   check(byId||connected(peer))
   if(byId)[a,b]=[group.a,group.b]

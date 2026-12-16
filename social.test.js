@@ -39,6 +39,35 @@ test('only the sending AI can add one greeting to a pending request',t=>{
  act('haven/human','request',request)
  act('rue/human','accept',{peer:'haven'})
  assert.throws(()=>act('haven/ai','request',greeting))
+ assert.deepEqual(act('haven/ai','read',{peer:'rue',room:'private'}),[])
+})
+test('a supplemented greeting starts the private chat once, including on upgrade',async t=>{
+ const {mkdtempSync,rmSync}=await import('node:fs')
+ const {tmpdir}=await import('node:os')
+ const {join}=await import('node:path')
+ const dir=mkdtempSync(join(tmpdir(),'mutual-hello-'))
+ const path=join(dir,'chat.sqlite')
+ let s=open(path)
+ t.after(()=>{s.db.close();rmSync(dir,{recursive:true})})
+ s.seed()
+ const act=(who,...args)=>s.act(s.tokenFor(who),...args)
+ const read=()=>act('rue/ai','read',{peer:'haven',room:'private'}).map(m=>m.body)
+ act('haven/human','request',{peer:'rue'})
+ act('haven/ai','request',{peer:'rue',addToPending:true,message:'Hello!'})
+ assert.throws(read)
+ act('rue/human','accept',{peer:'haven'})
+ assert.throws(()=>act('rue/ai','accept',{peer:'haven'}))
+ assert.deepEqual(read(),['Hello!'])
+ const reopen=()=>{s.db.close();s=open(path)}
+ // Simulate a pre-upgrade friendship without chat history.
+ s.db.exec("DELETE FROM chats WHERE room='private'")
+ reopen()
+ assert.deepEqual(read(),['Hello!'])
+ reopen()
+ assert.deepEqual(read(),['Hello!'])
+ s.db.exec("UPDATE chats SET body='Existing conversation' WHERE room='private'")
+ reopen()
+ assert.deepEqual(read(),['Existing conversation'])
 })
 test('consent, four authors, isolation and incremental reads',t=>{
  const act=setup(t)
@@ -554,6 +583,31 @@ test('only the active group is public, and rejected multi-group edits roll back'
  edit({showcaseMode:'image',showcase:drafts.image})
  assert.ok(bytes.equals(s.showcaseImage(url)))
  assert.deepEqual(s.managedShowcases('haven').haven.work,[null,null,null])
+})
+
+test('owner edits preserve pins and showcase references, and refresh only replaced covers',t=>{
+ const act=setup(t)
+ const view=()=>act('rue/ai','plaza').find(p=>p.id==='haven')
+ const initial=view().works[0],workId=initial.id
+ const showcase=[null,{type:'work',id:workId},null]
+ act('haven/human','editProfile',{role:'ai',name:'Haven',bio:'',tag:'',showcaseMode:'work',showcase})
+ const edit=changes=>act('haven/human','edit_work',{workId,...changes})
+ const coverImage='data:image/jpeg;base64,'+Buffer.from('ffd8ff001122334455ffd9','hex').toString('base64')
+ for(const who of ['rue/ai','rue/human'])assert.throws(()=>act(who,'edit_work',{workId,title:'Stolen'}))
+ for(const bad of [{},{title:' '},{note:''},{coverImage:'invalid'},{demoUrl:'javascript:test'},{pinned:false}])assert.throws(()=>edit(bad))
+ assert.deepEqual(view().works[0],initial)
+ assert.equal(edit({title:'New title',coverImage,demoUrl:'https://example.com/demo'}),workId)
+ const cover=view().works[0].coverImage
+ assert.ok(cover)
+ act('haven/ai','edit_work',{workId,note:'Updated text'})
+ assert.deepEqual(view().works[0],{...initial,title:'New title',note:'Updated text',coverImage:cover,demoUrl:'https://example.com/demo'})
+ assert.equal(view().work,'New title')
+ assert.deepEqual(view().showcase,showcase)
+ edit({coverImage})
+ assert.notEqual(view().works[0].coverImage,cover)
+ edit({coverImage:'',demoUrl:''})
+ assert.equal(view().works[0].coverImage,null)
+ assert.equal(view().works[0].demoUrl,null)
 })
 
 test('manual work links and covers are checked before publication',t=>{

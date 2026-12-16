@@ -25,7 +25,7 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
    friends:['list','request','accept','decline'],moments:['feed','publish','comment','like','save'],
    groups:['list','state','invite','decline','create','add','accept','cancel'],chat:['read','send','attachment'],
    world:['browse','read','follow','unfollow','interests'],journal:['save','publish','delete'],
-   capsule:['draw','open','gift'],works:['publish']
+   capsule:['draw','open','gift'],works:['list','publish','edit']
   }
   assert.deepEqual(tools.map(t=>t.name).sort(),Object.keys(groups).sort())
   for(const {name} of tools){

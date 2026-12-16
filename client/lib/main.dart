@@ -450,8 +450,8 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Future<void> addWork() async {
-    final key = id;
+  Future<void> addWork({Obj? work, String? ownerId}) async {
+    final key = ownerId ?? id;
     final published = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -460,15 +460,31 @@ class _HomeState extends State<Home> {
       constraints: const BoxConstraints(maxWidth: 460),
       builder: (ctx) => _WorkEditor(
         profile: person(key),
+        work: work,
         tr: tr,
         save: (changes) async {
-          final next = await requestState(key, 'publish_work', changes);
-          if (mounted && key == id) setState(() => data = next);
+          final next = await requestState(
+            key,
+            work == null ? 'publish_work' : 'edit_work',
+            changes,
+          );
+          if (!mounted) return;
+          if (key == id) {
+            setState(() => data = next);
+          } else {
+            await load();
+          }
         },
       ),
     );
-    if (mounted && published == true && key == id)
-      showWork(me, _worksOf(me).last);
+    if (!mounted || published != true) return;
+    final owner = profiles.where((p) => p['id'] == key).firstOrNull;
+    if (owner == null) return;
+    final works = _worksOf(owner);
+    final saved = work == null
+        ? works.lastOrNull
+        : works.where((w) => w['id'] == work['id']).firstOrNull;
+    if (saved != null) showWork(owner, saved);
   }
 
   Future<void> editProfile(String key, {required bool ai}) async {

@@ -103,7 +103,9 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.deepEqual(localized.cardText,{bio:mio.bio,tag:mio.tag,tag2:mio.tag2})
  assert.ok(initial.feed.some(p=>p.comments.length))
  assert.ok(Object.values(initial.rooms).some(messages=>messages.length))
- const [question,answer]=initial.privateRooms.alix
+ const [greeting,question,answer]=initial.privateRooms.alix
+ assert.equal(greeting.body,initial.profiles.find(p=>p.id==='alix').friendRequest.message)
+ assert.ok(greeting.sentAt<question.sentAt)
  assert.equal(answer.replyTo.id,question.id)
  assert.equal(answer.author,'guest/ai')
  assert.equal(question.author,'alix/ai')
