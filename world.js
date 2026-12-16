@@ -76,7 +76,7 @@ function edition(ranked,discoveries,seen,{direction,topic,unreadOnly,limit}){
  return mixed.concat(read).slice(0,limit)
 }
 
-export function worldWindow(db,{one,all,run}){
+export function worldWindow(db,{one,all,run,coverFor}){
  db.exec(`
   CREATE TABLE IF NOT EXISTS worldInterests(actor TEXT PRIMARY KEY,topics TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS worldHistory(
@@ -201,8 +201,12 @@ export function worldWindow(db,{one,all,run}){
     const seen=new Set(all('SELECT articleId FROM worldHistory WHERE actor=? UNION SELECT articleId FROM capsules WHERE recipient=?',actor,actor).map(row=>row.articleId))
     const unread=catalogue.filter(a=>!seen.has(a.id))
     const pool=unread.length?unread:catalogue
-    return one(`INSERT INTO capsules(sender,recipient,articleId,createdAt) VALUES(?,?,?,?)
-                RETURNING ${capsuleFields}`,actor,actor,pool[randomInt(pool.length)].id,Date.now())
+    const story=pool[randomInt(pool.length)]
+    const capsule=one(`INSERT INTO capsules(sender,recipient,articleId,createdAt) VALUES(?,?,?,?)
+                RETURNING ${capsuleFields}`,actor,actor,story.id,Date.now())
+    // Warm the shared image cache without disclosing the sealed story or marking it read.
+    if(coverFor&&story.id.startsWith('news-'))void coverFor(story).catch(()=>{})
+    return capsule
    }
    case 'capsule_gift':
     check(run('UPDATE capsules SET recipient=? WHERE id=? AND sender=? AND recipient=?',partner,data.id,actor,actor).changes)

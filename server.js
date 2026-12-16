@@ -16,18 +16,18 @@ if(publicOrigin&&(demo||localMail||!publicOrigin.startsWith('https://')||new URL
 }
 const file=demo?'social.sqlite':localMail?'mutual-local.sqlite':'mutual.sqlite'
 const database=(demo?process.env.DEMO_DB:process.env.MUTUAL_DB)||fileURLToPath(new URL(file,import.meta.url))
-const main=open(database,{demo})
+const coverFor=newsImages()
+const main=open(database,{demo,coverFor})
 if(process.env.MUTUAL_NEWS!=='off')main.prepareNews=openNews(main.db)
 if(demo)main.seed()
 const port=Number(demo?process.env.DEMO_PORT||4176:process.env.MUTUAL_PORT||4190)
 const origin=publicOrigin||'http://127.0.0.1:'+port,host=new URL(origin).host
 const login=demo?null:accounts(main,{origin,localMail})
-const guests=demo?null:guestSessions(origin)
+const guests=demo?null:guestSessions(origin,coverFor)
 // Browser requests always use the human of the selected pair. Publishing a
 // journal is available only to an AI through its own MCP credentials.
 const readingOps=new Set(['world','world_read','world_interests','world_follow','world_unfollow','journal_save','journal_delete','capsule_draw','capsule_gift','capsule_open'])
 const reader=onlineReader()
-const coverFor=newsImages()
 // Only the permanent account database has recurring subscriptions.
 if(!demo)setInterval(()=>reader.tick(main.db).catch(()=>console.warn('World refresh failed')),60000).unref()
 const types={svg:'image/svg+xml',txt:'text/plain',html:'text/html',js:'text/javascript',json:'application/json',wasm:'application/wasm',ttf:'font/ttf',otf:'font/otf',png:'image/png',jpg:'image/jpeg',ico:'image/x-icon',bin:'application/octet-stream'}

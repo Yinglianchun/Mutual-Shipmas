@@ -170,14 +170,25 @@ class _RandomWindowState extends State<_RandomWindow> {
         );
       },
     );
-    // The pop result arrives before the reverse animation finishes.
-    await sheet?.completed;
+    if (result != 'open') await sheet?.completed;
     if (!mounted || result == null) return;
     try {
       final gift = result == 'gift';
       final a = await lib.call(gift ? 'capsule_gift' : 'capsule_open', {
         'id': capsule['id'],
       });
+      if (!mounted) return;
+      // Start decoding while the sheet closes. The reader uses this same image key.
+      if (!gift && _webStory(a)) {
+        unawaited(
+          precacheImage(
+            NetworkImage(_storyPhotoUrl(lib, a['id'])),
+            context,
+            onError: (_, _) {},
+          ),
+        );
+      }
+      if (!gift) await sheet?.completed;
       if (!mounted) return;
       widget.refresh();
       if (gift) {

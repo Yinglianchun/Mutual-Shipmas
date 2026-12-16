@@ -15,7 +15,7 @@ const moreWorks={
  echo:[['Under the eaves','Ten minutes of rain and a stranger whistling along.'],['Last ferry','The low hum of the engine fades into water lapping at the pier.']]
 }
 
-export function open(path='social.sqlite',{demo=true}={}){
+export function open(path='social.sqlite',{demo=true,coverFor}={}){
  const db=new DatabaseSync(path)
  const examples=demo?pairs:[]
  db.exec(`PRAGMA busy_timeout=3000;
@@ -49,7 +49,7 @@ export function open(path='social.sqlite',{demo=true}={}){
  const postColumns=all('PRAGMA table_info(posts)').map(c=>c.name)
  if(!postColumns.includes('sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
  if(!postColumns.includes('journal'))db.exec('ALTER TABLE posts ADD COLUMN journal TEXT')
- const world=worldWindow(db,{one,all,run})
+ const world=worldWindow(db,{one,all,run,coverFor})
  const inviteColumns=all('PRAGMA table_info(invites)').map(c=>c.name)
  if(!inviteColumns.includes('secondAI')){
    db.exec('BEGIN IMMEDIATE; ALTER TABLE invites ADD COLUMN secondAI INTEGER DEFAULT 0; UPDATE invites SET secondAI=1 WHERE yesA=1 AND yesB=1; COMMIT')

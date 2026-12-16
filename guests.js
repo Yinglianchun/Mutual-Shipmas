@@ -3,7 +3,7 @@ import {open} from './social.js'
 import {seedGuest,afterGuestAction,sampleCards} from './guest-scene.js'
 
 // Guest credentials identify one temporary world, never an account or an MCP client.
-export function guestSessions(origin){
+export function guestSessions(origin,coverFor){
  const sessions=new Map()
  const secure=origin.startsWith('https://')
  const name=secure?'__Host-mutual_guest':'mutual_guest_'+new URL(origin).port
@@ -30,7 +30,7 @@ export function guestSessions(origin){
   sweep()
   // The Docker service has 384 MiB. Bound anonymous SQLite stores and uploads.
   if(sessions.size>=80)return false
-  const id=randomUUID(),store=open(':memory:',{demo:false})
+  const id=randomUUID(),store=open(':memory:',{demo:false,coverFor})
   lang=lang==='zh'?'zh':'en'
   try{
    store.db.exec('PRAGMA max_page_count=640')

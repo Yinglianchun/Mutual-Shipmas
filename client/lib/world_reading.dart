@@ -45,6 +45,7 @@ class _ReadingState extends State<_Reading> {
   double edge = 0, dragStart = 0;
   bool moving = false, checked = false;
   NetworkImage? photo;
+  bool latePhoto = false;
   Timer? wheelLock;
 
   @override
@@ -60,9 +61,12 @@ class _ReadingState extends State<_Reading> {
     final image = NetworkImage(_storyPhotoUrl(lib, a['id']));
     bool failed = false;
     await precacheImage(image, context, onError: (_, _) => failed = true);
-    // Don't displace a reader who has already started scrolling on a slow link.
-    if (!mounted || failed || (scroll.hasClients && scroll.offset > 0)) return;
-    setState(() => photo = image);
+    if (!mounted || failed) return;
+    // Keep the compact cover and the current paragraph in place once reading starts.
+    setState(() {
+      latePhoto = moving || (scroll.hasClients && scroll.offset > 0);
+      photo = image;
+    });
   }
 
   @override
@@ -224,6 +228,7 @@ class _ReadingState extends State<_Reading> {
     final date = a['publishedAt'];
     final linked = notes;
     final prose = _readerSerif(15.5, height: 2, color: const Color(0xff48564d));
+    final text = SelectableText(body.isEmpty ? summary : body, style: prose);
     const meta = TextStyle(
       fontSize: 11.5,
       color: _pageMuted,
@@ -280,6 +285,7 @@ class _ReadingState extends State<_Reading> {
                 const Divider(height: 1, color: _pageRule),
                 const SizedBox(height: 26),
               ],
+              if (latePhoto) ...[text, const SizedBox(height: 24)],
               if (photo != null) ...[
                 _PhotoLink(
                   photo!.url,
@@ -299,7 +305,7 @@ class _ReadingState extends State<_Reading> {
                 _StoryArt(a, height: 184, section: widget.section),
                 const SizedBox(height: 22),
               ],
-              SelectableText(body.isEmpty ? summary : body, style: prose),
+              if (!latePhoto) text,
               const SizedBox(height: 36),
               Center(
                 child: Text('·', style: _readerSerif(24, color: _pageMuted)),
@@ -354,7 +360,9 @@ class _ReadingState extends State<_Reading> {
             child: LayoutBuilder(
               builder: (ctx, box) {
                 final height = box.maxHeight;
-                edge = photo == null ? math.max(280.0, height * .48) : height;
+                edge = photo == null || latePhoto
+                    ? math.max(280.0, height * .48)
+                    : height;
                 final host =
                     Uri.tryParse(
                       a['url'] ?? '',

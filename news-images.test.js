@@ -49,6 +49,34 @@ test('previews deduplicate downloads, return bounded JPEGs and try the article o
  assert.equal(info.width,1000)
 })
 
+test('a sealed draw starts its cover immediately, even for a gift, and opening reuses that download',async t=>{
+ const started=[]
+ const pending=Promise.withResolvers()
+ const coverFor=newsImages(async link=>{
+  started.push(link.href)
+  await pending.promise
+  return {url:link,bytes:photo}
+ })
+ const main=open(':memory:',{demo:false,coverFor})
+ const guest=open(':memory:',{demo:false,coverFor})
+ t.after(()=>{pending.resolve();guest.db.close();main.db.close()})
+ saveNews(main.db,[{...article,id:'news-one',title:'Stars',topic:'space',source:'Science',summary:'Tonight',body:'Stars tonight.',publishedAt:Date.now()}])
+ usePublicNews(guest.db,main.db)
+ guest.createOwnedAI('owner',{handle:'guest',name:'Guest',humanName:'Reader'})
+ const act=(role,op,args={})=>guest.act(guest.tokenFor('guest/'+role),op,args)
+ const sealed=act('ai','capsule_draw')
+ assert.deepEqual(started,[article.imageUrl])
+ assert.deepEqual(Object.keys(sealed).sort(),['createdAt','from','id','to'])
+ act('ai','capsule_gift',{id:sealed.id})
+ assert.deepEqual(act('human','world').history,[])
+ assert.deepEqual(act('ai','world').history,[])
+ const opened=act('human','capsule_open',{id:sealed.id})
+ const requested=coverFor(opened)
+ pending.resolve()
+ assert.ok((await requested).length)
+ assert.deepEqual(started,[article.imageUrl])
+})
+
 test('missing previews are cached briefly and a full first viewport is queued, not dropped',async()=>{
  let count=0,active=0,peak=0
  const cover=newsImages(async()=>{
