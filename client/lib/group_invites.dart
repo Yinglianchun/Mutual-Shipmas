@@ -135,7 +135,7 @@ extension GroupInvites on _HomeState {
       if (!creating) ..._groupPairs(key),
       for (final p in pendingPairs(g)) p['ai'],
     };
-    final capacity = (g?['maxPairs'] as int? ?? 5) - excluded.length;
+    final capacity = (g?['maxPairs'] as int? ?? _maxGroupPairs) - excluded.length;
     final friends = profiles
         .cast<Obj>()
         .where((p) => p['status'] == 'friends' && !excluded.contains(p['id']))

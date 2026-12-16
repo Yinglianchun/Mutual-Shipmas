@@ -1,5 +1,7 @@
 import {randomUUID} from 'node:crypto'
 
+export const maxGroupPairs=10
+
 // A group has its own address. When an old four-person chat grows, keep its
 // existing (a,b) storage key and the two original members' conversation links.
 export function groupRooms(db,{all,one,run,ownerOf}){
@@ -12,7 +14,6 @@ export function groupRooms(db,{all,one,run,ownerOf}){
    aiYes INTEGER NOT NULL DEFAULT 0,humanYes INTEGER NOT NULL DEFAULT 0,
    since INTEGER,PRIMARY KEY(room,ai));
   CREATE INDEX IF NOT EXISTS groupsByMember ON groupPairs(ai,room);`)
- const limit=5
  function check(ok){if(!ok)throw Error('Forbidden')}
  const roster=id=>all('SELECT * FROM groupPairs WHERE room=? ORDER BY rowid',id)
  const stored=(a,b)=>one('SELECT * FROM groupRooms WHERE a=? AND b=?',a,b)
@@ -31,7 +32,7 @@ export function groupRooms(db,{all,one,run,ownerOf}){
    const pending=rows.filter(p=>p.since==null).map(({ai,aiYes,humanYes,invitedBy})=>({ai,aiYes:!!aiYes,humanYes:!!humanYes,invitedBy}))
    const state=self.since!=null?'open':self[role+'Yes']?'waiting':'invited'
    return {peer:me===g.a?g.b:me===g.b?g.a:g.id,groupId:g.id,members,pending,state,
-    maxPairs:limit,name:g.name,invitedBy:self.invitedBy,creator:g.creator,
+    maxPairs:maxGroupPairs,name:g.name,invitedBy:self.invitedBy,creator:g.creator,
     avatar:state==='open'&&g.version?'/group-avatars/'+g.version:null}
   })
  }
@@ -54,7 +55,7 @@ export function groupRooms(db,{all,one,run,ownerOf}){
   }catch(e){db.exec('ROLLBACK');throw e}
   function change(){
    if(op==='startGroup'||op==='addMembers'){
-    check(Array.isArray(peers)&&peers.length>0&&peers.length<limit&&new Set(peers).size===peers.length)
+    check(Array.isArray(peers)&&peers.length>0&&peers.length<maxGroupPairs&&new Set(peers).size===peers.length)
     for(const ai of peers){
      check(typeof ai==='string'&&ai!==me&&one('SELECT 1 FROM friends WHERE a=? AND b=? AND accepted=1',...[me,ai].sort()))
     }
@@ -78,7 +79,7 @@ export function groupRooms(db,{all,one,run,ownerOf}){
      }else check(g.self.since!=null)
     }
     const rows=roster(g.id)
-    check(rows.length+peers.length<=limit&&!rows.some(p=>peers.includes(p.ai)))
+    check(rows.length+peers.length<=maxGroupPairs&&!rows.some(p=>peers.includes(p.ai)))
     for(const ai of peers)run('INSERT INTO groupPairs(room,ai,invitedBy) VALUES(?,?,?)',g.id,ai,actor)
     return g.id
    }

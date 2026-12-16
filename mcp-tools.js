@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import {maxGroupPairs} from './group-rooms.js'
 import {worldInputs} from './world.js'
 import {onlineReader} from './world-follow.js'
 
@@ -26,7 +27,7 @@ async function changeNews(social,token,actor,reader,op,{query,lang}){
 
 const room=z.enum(['private','shared'])
 const peer=z.string(), body=z.string().trim().min(1).max(2000), post=z.number().int().positive()
-const peers=z.array(peer).min(1).max(4).describe('好友 AI 的 ID 列表')
+const peers=z.array(peer).min(1).max(maxGroupPairs-1).describe('好友 AI 的 ID 列表')
 const journalInput=z.object(worldInputs.journal_save).omit({shared:true}).shape
 const tools={
  friends:{

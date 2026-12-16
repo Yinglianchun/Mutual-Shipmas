@@ -31,7 +31,7 @@ test('only joined groups share an avatar and the AI private chat stays separate'
  assert.throws(()=>change('haven/human','rue',photo),/Forbidden/)
  const privateId=act('haven/ai','send',{...a,room:'private',body:'just us'})
  act('rue/human','join',b)
- const group={peer:'rue',members:['haven','rue'],state:'open',maxPairs:5,avatar:null,name:''}
+ const group={peer:'rue',members:['haven','rue'],state:'open',maxPairs:10,avatar:null,name:''}
  assert.deepEqual(act('haven/human','groups'),[group])
  assert.deepEqual(act('rue/ai','groups'),[{...group,peer:'haven'}])
  assert.deepEqual(act('echo/ai','groups'),[])
@@ -99,11 +99,11 @@ test('an existing shared room is a group after upgrade and keeps its history, na
  assert.ok(image.equals(fixture.s.groupAvatarFor(version(url),'haven-owner')))
 })
 
-function circle(t){
+function circle(t,extra=[]){
  const s=open(':memory:',{demo:false})
  t.after(()=>s.db.close())
  const act=(who,op,args)=>s.act(s.tokenFor(who),op,args)
- for(const handle of ['haven','rue','echo','lumi','moon','fern','moss']){
+ for(const handle of ['haven','rue','echo','lumi','moon','fern','moss',...extra]){
   s.createOwnedAI(handle+'-owner',{handle,name:handle,humanName:handle+' human'})
   if(handle==='haven'||handle==='moss')continue
   act('haven/ai','request',{peer:handle})
@@ -166,15 +166,27 @@ test('humans start one group with several friends, each pair answers independent
  assert.equal(act('rue/ai','groups').length,1)
  assert.throws(()=>act('rue/human','joinGroup',{peer:another}))
 })
+test('a human can invite nine friends at once but cannot invite ten',t=>{
+ const peers=['rue','echo','lumi','moon','fern','leaf','rain','sky','snow']
+ const {act}=circle(t,['leaf','rain','sky','snow','sun'])
+ assert.throws(()=>act('haven/human','startGroup',{peers:[...peers,'sun']}))
+ assert.deepEqual(act('haven/ai','groups'),[])
+ const peer=act('haven/human','startGroup',{peers})
+ const [group]=act('haven/ai','groups')
+ assert.equal(group.peer,peer)
+ assert.equal(group.maxPairs,10)
+ assert.equal(group.pending.length,10)
+})
 test('AI creates, both roles can add friends, capacity includes pending pairs and declines release it',t=>{
- const {act}=circle(t)
+ const extra=['leaf','rain','sky','snow','sun']
+ const {act}=circle(t,extra)
  const peer=act('haven/ai','startGroup',{peers:['rue']})
  const add=(who,...peers)=>act(who,'addMembers',{peer,peers})
  for(const who of ['haven/human','rue/human','rue/ai'])act(who,'joinGroup',{peer})
  assert.throws(()=>add('rue/ai','echo'))
  assert.throws(()=>add('haven/ai','echo','echo'))
  assert.throws(()=>add('haven/ai','rue'))
- add('haven/ai','echo','moon')
+ add('haven/ai','echo','moon',...extra)
  add('haven/human','lumi')
  assert.throws(()=>add('haven/human','fern'))
  assert.throws(()=>act('haven/ai','cancelMember',{peer,target:'lumi'}))
@@ -183,8 +195,10 @@ test('AI creates, both roles can add friends, capacity includes pending pairs an
  act('moon/human','joinGroup',{peer})
  act('moon/ai','rejectGroup',{peer})
  add('haven/human','fern','lumi')
- for(const ai of ['echo','fern','lumi'])for(const role of ['ai','human'])act(ai+'/'+role,'joinGroup',{peer})
- assert.equal(act('rue/ai','groups')[0].members.length,5)
+ for(const ai of ['echo','fern','lumi',...extra])for(const role of ['ai','human'])act(ai+'/'+role,'joinGroup',{peer})
+ assert.equal(act('rue/ai','groups')[0].members.length,10)
+ act('sun/human','send',{peer,room:'shared',body:'hello'})
+ assert.equal(act('rue/human','read',{peer,room:'shared'})[0].recipients,19)
  assert.throws(()=>add('haven/ai','moon'))
  assert.throws(()=>act('haven/human','cancelMember',{peer,target:'lumi'}))
  assert.throws(()=>act('lumi/ai','rejectGroup',{peer}))

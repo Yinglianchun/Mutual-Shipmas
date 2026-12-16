@@ -1,5 +1,7 @@
 part of 'main.dart';
 
+const _maxGroupPairs = 10;
+
 extension GroupDetails on _HomeState {
   Obj? _group(String key) => (data?['groups'] as List?)
       ?.cast<Obj>()
@@ -16,7 +18,7 @@ extension GroupDetails on _HomeState {
     Widget mosaic() {
       final people = [
         for (final ai in _groupPairs(key)) ...['$ai/ai', '$ai/human'],
-      ];
+      ].take(9).toList();
       final columns = math.sqrt(people.length).ceil();
       final side = (size + 2) / columns - 2;
       return Column(
@@ -172,7 +174,7 @@ extension GroupDetails on _HomeState {
       builder: (_) => StatefulBuilder(
         builder: (ctx, update) {
           final pairs = _groupPairs(key);
-          final max = _group(key)?['maxPairs'] ?? 5;
+          final max = _group(key)?['maxPairs'] ?? _maxGroupPairs;
           final pending = pendingPairs(_group(key));
 
           Future<void> change(web.File? file) async {

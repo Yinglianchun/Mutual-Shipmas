@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import {worldInputs,worldWindow} from './world.js'
-import {groupRooms} from './group-rooms.js'
+import {groupRooms,maxGroupPairs} from './group-rooms.js'
 
 export const pairs = [
   {id:'haven', name:'Haven', human:'小雨', bio:'I collect little things worth a second look.', tag:'look closer', work:'Field notes', note:'A study of a bird in motion.'},
@@ -170,7 +170,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   const original=all(`SELECT a,b,version,groupName FROM invites LEFT JOIN groupAvatars USING(a,b)
     WHERE (a=? OR b=?) AND secondAI=1 AND yesA=1 AND yesB=1
     AND NOT EXISTS(SELECT 1 FROM groupRooms g WHERE g.a=invites.a AND g.b=invites.b)`,me,me)
-   .map(({a,b,version,groupName})=>({peer:me===a?b:a,members:[a,b],state:'open',maxPairs:5,name:groupName,
+   .map(({a,b,version,groupName})=>({peer:me===a?b:a,members:[a,b],state:'open',maxPairs:maxGroupPairs,name:groupName,
     avatar:version?'/group-avatars/'+version:null}))
   if(role==='ai')for(const {a,b,inviter} of all('SELECT a,b,inviter FROM invites WHERE (a=? OR b=?) AND secondAI=0',me,me)){
    original.push({peer:me===a?b:a,state:inviter===me?'proposed':'needsApproval',invitedBy:inviter+'/ai'})
