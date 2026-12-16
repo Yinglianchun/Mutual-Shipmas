@@ -1,7 +1,7 @@
 import * as T from './three.js';
 import { $, V, town, reveal, reduced, ease, clamp } from './view.js';
 import { machine } from './machine.js';
-import { zh, tr, notify } from './controls.js';
+import { notify } from './controls.js';
 
 const stage = $('stage'),
   pad = $('move-pad'),
@@ -70,9 +70,9 @@ function hint() {
   const holding = gesture?.kind === 'knob';
   const text = holding
     ? gesture.ready
-      ? tr('Let go!', '松手吧！')
-      : tr('A little further…', '再向右拧一点…')
-    : tr('Turn right, then let go', '向右拧到底，再松手');
+      ? 'Let go!'
+      : 'A little further…'
+    : 'Turn right, then let go';
   if (caption.textContent !== text) caption.textContent = text;
   action.hidden = !canTurn();
   action.disabled = !!holding;
@@ -272,10 +272,7 @@ function input() {
   canvas.setAttribute('role', 'application');
   canvas.setAttribute(
     'aria-label',
-    tr(
-      'Drag to look around. Arrow keys to move. Turn the handle to the right and release, or press E.',
-      '拖动环顾，方向键移动。向右拧到底再松手，或按 E 键。',
-    ),
+    'Drag to look around. Arrow keys to move. Turn the handle to the right and release, or press E.',
   );
   action.onclick = () => {
     spin();
@@ -285,10 +282,10 @@ function input() {
     pad.hidden = !pad.hidden;
     $('walk').setAttribute('aria-expanded', String(!pad.hidden));
   };
-  $('walk').setAttribute('aria-label', tr('Walk around town', '在小镇散步'));
-  $('return').textContent = tr('Back to the machine', '回到扭蛋机前');
+  $('walk').setAttribute('aria-label', 'Walk around town');
+  $('return').textContent = 'Back to the machine';
   $('return').onclick = home;
-  const labels = zh ? ['前进', '左转', '后退', '右转'] : ['Forward', 'Turn left', 'Back', 'Turn right'];
+  const labels = ['Forward', 'Turn left', 'Back', 'Turn right'];
   Array.from(pad.children).forEach((button, i) => button.setAttribute('aria-label', labels[i]));
   window.addEventListener('keydown', (e) => {
     if (!active() || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'BUTTON') return;
@@ -454,7 +451,7 @@ async function boot() {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     $('loading').hidden = false;
-    $('loading').querySelector('span').textContent = tr('Restoring the scene…', '画面暂停了，正在恢复…');
+    $('loading').querySelector('span').textContent = 'Restoring the scene…';
   });
   canvas.addEventListener('webglcontextrestored', () => {
     shadows();
@@ -499,9 +496,6 @@ async function boot() {
 boot().catch((e) => {
   console.error(e);
   loading.hidden = false;
-  loading.querySelector('span').textContent = tr(
-    '3D unavailable. Use the quick draw instead.',
-    '暂时无法打开 3D 小镇，可以使用快速抽取。',
-  );
+  loading.querySelector('span').textContent = '3D unavailable. Use the quick draw instead.';
   notify('error');
 });

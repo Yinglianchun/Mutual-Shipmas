@@ -24,7 +24,7 @@ class _RandomWindowState extends State<_RandomWindow> {
           opaque: false,
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
-          pageBuilder: (_, _, _) => _TownScene(lib, y: y),
+          pageBuilder: (_, _, _) => _TownScene(y: y),
         ),
       );
       if (!mounted || result != true) return;
@@ -227,38 +227,34 @@ class _RandomWindowState extends State<_RandomWindow> {
                       'assets/candy-town.svg',
                       key: globe,
                       height: (limits.maxHeight * .41).clamp(167, 266),
-                      semanticsLabel: tr('Candy machine', '扭蛋机'),
+                      semanticsLabel: 'Candy machine',
                     ),
                   ),
                 ),
               ),
             ),
             const SizedBox(height: 11),
-            Text(
-              tr('Candy Town', '糖果小镇'),
+            const Text(
+              'Candy Town',
               style: TextStyle(
-                fontFamily: lib.zh ? 'CardSong' : 'Cormorant',
-                fontFamilyFallback: const ['NotoSC'],
-                fontSize: lib.zh ? 34 : 46,
-                fontStyle: lib.zh ? FontStyle.normal : FontStyle.italic,
+                fontFamily: 'Cormorant',
+                fontSize: 46,
+                fontStyle: FontStyle.italic,
                 height: 1.11,
-                letterSpacing: lib.zh ? 0 : -1.3,
+                letterSpacing: -1.3,
               ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 10),
-            Text(
-              tr(
-                'Turn the handle and see what\nthe world sends you.',
-                '转动旋钮，看看世界\n今天寄来了什么。',
-              ),
+            const Text(
+              'Turn the handle and see what\nthe world sends you.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: _faint, height: 1.45, fontSize: 15),
+              style: TextStyle(color: _faint, height: 1.45, fontSize: 15),
             ),
             const SizedBox(height: 22),
             Center(
               child: _Pill(
-                tr('Step inside', '走进小镇'),
+                'Step inside',
                 Icons.arrow_forward_rounded,
                 () => draw(town: true),
               ),
@@ -267,9 +263,9 @@ class _RandomWindowState extends State<_RandomWindow> {
               child: _WindowPress(
                 child: TextButton(
                   onPressed: () => draw(),
-                  child: Text(
-                    tr('Quick draw', '直接抽取'),
-                    style: const TextStyle(color: _faint, fontSize: 13),
+                  child: const Text(
+                    'Quick draw',
+                    style: TextStyle(color: _faint, fontSize: 13),
                   ),
                 ),
               ),
@@ -403,9 +399,8 @@ class _CandyBall extends StatelessWidget {
 
 // The grey capsule picks up the colours of the street as the scene warms up.
 class _TownArrival extends StatelessWidget {
-  const _TownArrival(this.progress, this.zh);
+  const _TownArrival(this.progress);
   final Animation<double> progress;
-  final bool zh;
 
   @override
   Widget build(BuildContext context) {
@@ -476,11 +471,11 @@ class _TownArrival extends StatelessWidget {
                 ),
                 const SizedBox(height: 15),
                 Text(
-                  zh ? '走进糖果小镇' : 'Entering Candy Town',
+                  'Entering Candy Town',
                   style: TextStyle(
-                    fontFamily: zh ? 'CardSong' : 'Cormorant',
-                    fontSize: zh ? 23 : 28,
-                    fontStyle: zh ? FontStyle.normal : FontStyle.italic,
+                    fontFamily: 'Cormorant',
+                    fontSize: 28,
+                    fontStyle: FontStyle.italic,
                     color: Color.lerp(ink, const Color(0xff753c42), color),
                   ),
                 ),
@@ -533,8 +528,7 @@ class _CandyProgress extends CustomPainter {
 // Mount the 3D scene only while inside the town. The game never gets an actor,
 // article, journal or session token. It can request exactly one sealed draw.
 class _TownScene extends StatefulWidget {
-  const _TownScene(this.lib, {required this.y});
-  final _Library lib;
+  const _TownScene({required this.y});
   final double y;
   @override
   State<_TownScene> createState() => _TownSceneState();
@@ -639,21 +633,20 @@ class _TownSceneState extends State<_TownScene>
 
   @override
   Widget build(BuildContext context) {
-    final tr = widget.lib.tr;
     final ms = motion(context, 670).inMilliseconds;
     if (failed)
       return _WindowFrame(
-        tr('Candy Town', '糖果小镇'),
+        'Candy Town',
         Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const _CandyBall(76),
               const SizedBox(height: 24),
-              Text(tr('3D is unavailable here.', '当前设备暂时无法打开 3D 小镇。')),
+              const Text('3D is unavailable here.'),
               const SizedBox(height: 18),
               _Pill(
-                tr('Quick draw', '直接抽取'),
+                'Quick draw',
                 Icons.auto_awesome_outlined,
                 () => close(true),
               ),
@@ -676,9 +669,7 @@ class _TownSceneState extends State<_TownScene>
                     color: Colors.transparent,
                     child: Stack(
                       children: [
-                        Positioned.fill(
-                          child: _TownArrival(progress, widget.lib.zh),
-                        ),
+                        Positioned.fill(child: _TownArrival(progress)),
                         SafeArea(
                           child: ColoredBox(
                             color: Colors.transparent,
@@ -689,6 +680,7 @@ class _TownSceneState extends State<_TownScene>
                                   const SizedBox(width: 6),
                                   IconButton(
                                     onPressed: () => close(false),
+                                    tooltip: 'Back',
                                     icon: const Icon(
                                       Icons.chevron_left_rounded,
                                       size: 26,
@@ -697,7 +689,7 @@ class _TownSceneState extends State<_TownScene>
                                   const Spacer(),
                                   TextButton(
                                     onPressed: () => close(true),
-                                    child: Text(tr('Quick draw', '直接抽取')),
+                                    child: const Text('Quick draw'),
                                   ),
                                   const SizedBox(width: 9),
                                 ],
@@ -718,7 +710,7 @@ class _TownSceneState extends State<_TownScene>
                 onElementCreated: (element) {
                   final f = element as web.HTMLIFrameElement;
                   frame = f;
-                  f.title = tr('Candy Town', '糖果小镇');
+                  f.title = 'Candy Town';
                   f.style
                     ..border = '0'
                     ..width = '100%'
@@ -732,8 +724,7 @@ class _TownSceneState extends State<_TownScene>
                       'transition',
                       'clip-path ${ms}ms cubic-bezier(.46,0,.18,1)',
                     );
-                  f.src =
-                      '/town/index.html?guided=1&lang=${widget.lib.zh ? 'zh' : 'en'}';
+                  f.src = '/town/index.html?guided=1';
                 },
               ),
             ),

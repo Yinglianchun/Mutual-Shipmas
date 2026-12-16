@@ -63,8 +63,9 @@ async function check(browser, mode) {
     const prompt = frame.locator('#action')
     if (!reduced) assert.equal(await prompt.isVisible(), false, 'Wait for the camera to reach the handle')
     await prompt.waitFor({ state:'visible' })
-    assert.equal(await prompt.innerText(), touch ? '向右拧到底，再松手' : 'Turn right, then let go')
-    assert.equal(await frame.locator('h1').innerText(), touch ? '糖果小镇' : 'Candy Town')
+    assert.equal(await prompt.innerText(), 'Turn right, then let go')
+    assert.equal(await frame.locator('h1').innerText(), 'Candy Town')
+    assert.equal(await frame.locator('html').getAttribute('lang'), 'en')
     if (reduced) {
       await prompt.click()
     } else {
@@ -89,7 +90,7 @@ async function check(browser, mode) {
       assert.ok(await prompt.isVisible(), 'A partial turn should spring back')
       await pointer('Start')
       await pointer('Move', 70)
-      await frame.getByText(touch ? '松手吧！' : 'Let go!', { exact: true }).waitFor()
+      await frame.getByText('Let go!', { exact: true }).waitFor()
       await page.waitForTimeout(300)
       assert.deepEqual(await events(), [ready])
       await pointer('End')
@@ -123,7 +124,7 @@ async function checkWhileLoading(browser, action) {
       await page.goto('http://127.0.0.1:' + host.address().port + '/?lang=zh', { waitUntil: 'commit' })
       const frame = page.frameLocator('iframe')
       const button = frame.getByRole('button', {
-        name: action === 'quick' ? '直接抽' : '返回',
+        name: action === 'quick' ? 'Quick draw' : 'Back',
         exact: true,
       })
       await button.click()
