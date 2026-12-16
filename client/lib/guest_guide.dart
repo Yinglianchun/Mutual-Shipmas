@@ -390,12 +390,17 @@ extension GuestGuide on _HomeState {
         child: Padding(
           padding: const EdgeInsets.only(top: 16),
           child: Row(
+            textDirection: groupAIOnRight
+                ? TextDirection.ltr
+                : TextDirection.rtl,
             mainAxisAlignment: MainAxisAlignment.end,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Flexible(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: groupAIOnRight
+                      ? CrossAxisAlignment.end
+                      : CrossAxisAlignment.start,
                   children: [
                     Text(
                       speaker('guest/ai'),

@@ -45,7 +45,7 @@ try{
  }
  await click(305,768)
  if(process.argv.includes('work')){
-   await click(156,501);await shot('new-work')
+   await click(156,545);await shot('new-work')
    await type(115,477,'Weather atlas')
    await type(104,541,'Collected skies from the morning train.')
    await type(102,717,'https://github.com/example/atlas')
@@ -67,11 +67,11 @@ try{
      await opened.close()
    }
    await click(10,500)
-   await click(331,442);await click(75,373);await click(130,735);await shot('work-list')
+   await click(331,486);await click(75,373);await click(130,735);await shot('work-list')
    await click(187,772);await shot('cover-card');await click(334,159)
    assert.equal(me().showcase[0].id,work.id)
  }else{
-   await click(333,445);await shot('edit')
+   await click(333,489);await shot('edit')
    assert.equal(me().nameFont,'cormorant')
    const title=()=>p.screenshot({clip:{x:56,y:216,width:117,height:39}})
    const labels=()=>p.screenshot({clip:{x:106,y:557,width:222,height:210}})
@@ -112,7 +112,7 @@ try{
      return [...ctx.getImageData(10,10,1,1).data]
    },me().avatar)
    assert(pixel[2]>pixel[0]+70,'Expected blue sky at the top after repositioning')
-   await p.reload();await wait(1700);await click(305,768);await click(333,445);await wait(550)
+   await p.reload();await wait(1700);await click(305,768);await click(333,489);await wait(550)
    await shot('restored')
    assert.ok((await title()).equals(selected),'The selected font should survive reload')
    assert.notDeepEqual(await band(),white)

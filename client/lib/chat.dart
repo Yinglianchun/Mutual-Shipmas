@@ -355,11 +355,12 @@ extension Conversation on _HomeState {
   Widget messageLine(List messages, int i) {
     final m = messages[i] as Obj;
     final actor = m['author'] as String, mid = m['id'] as int;
-    final mine =
-        actor == (page == 'private' ? '$id/ai' : '$id/human') ||
-        (tourGroup && actor == 'guest/ai');
-    // In the tour, the visitor picks their own AI's lines.
-    final useMyColor = mine || actor == '$id/ai';
+    final myAI = actor == '$id/ai';
+    // Placement is independent of who sent the message and gets a receipt.
+    final mine = page == 'private'
+        ? myAI
+        : actor == '$id/human' || (tourGroup && myAI);
+    final alignRight = page == 'room' && myAI ? groupAIOnRight : mine;
     final sent = _sent(m);
     final group = i == 0 || _separate(_sent(messages[i - 1]), sent);
     final first = group || messages[i - 1]['author'] != actor;
@@ -374,13 +375,13 @@ extension Conversation on _HomeState {
       name,
       if (!sampleAI) actor.endsWith('/ai') ? 'AI' : tr('Human', '人类'),
     ].join(' · ');
-    final color = useMyColor ? _HomeState.tones[themeIndex] : Colors.white;
+    final color = mine || myAI ? _HomeState.tones[themeIndex] : Colors.white;
     final corners = BorderRadiusDirectional.only(
       topStart: Radius.circular(first ? 20 : 4),
       bottomStart: Radius.circular(last ? 20 : 4),
       topEnd: const Radius.circular(20),
       bottomEnd: const Radius.circular(20),
-    ).resolve(mine ? TextDirection.rtl : TextDirection.ltr);
+    ).resolve(alignRight ? TextDirection.rtl : TextDirection.ltr);
     final count = m['readers'] ?? 0;
     final recipients = m['recipients'] ?? groupSize(peer) - 1;
     final receipt = count == 0
@@ -429,7 +430,7 @@ extension Conversation on _HomeState {
               if (!expanded) toggleMessage(mid);
             },
             child: Row(
-              textDirection: mine ? TextDirection.rtl : TextDirection.ltr,
+              textDirection: alignRight ? TextDirection.rtl : TextDirection.ltr,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 first
@@ -443,7 +444,7 @@ extension Conversation on _HomeState {
                             width: 44,
                             height: 44,
                             child: Align(
-                              alignment: mine
+                              alignment: alignRight
                                   ? Alignment.topRight
                                   : Alignment.topLeft,
                               child: portrait(actor),
@@ -454,7 +455,7 @@ extension Conversation on _HomeState {
                     : const SizedBox(width: 44),
                 Flexible(
                   child: Column(
-                    crossAxisAlignment: mine
+                    crossAxisAlignment: alignRight
                         ? CrossAxisAlignment.end
                         : CrossAxisAlignment.start,
                     children: [
@@ -542,7 +543,7 @@ extension Conversation on _HomeState {
                       AnimatedSize(
                         duration: motion(context, 180),
                         curve: glide,
-                        alignment: mine
+                        alignment: alignRight
                             ? Alignment.topRight
                             : Alignment.topLeft,
                         onEnd: () {

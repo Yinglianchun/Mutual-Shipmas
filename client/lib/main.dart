@@ -138,6 +138,8 @@ class _HomeState extends State<Home> {
   late final cards = PageController(initialPage: index, viewportFraction: .78);
   late int index = widget.guest ? 308 : 301;
   int lastSeen = 0;
+  static const _groupAIKey = 'mutual.chat.groupAISide';
+  bool groupAIOnRight = web.window.localStorage.getItem(_groupAIKey) != 'left';
   int themeIndex =
       int.tryParse(
         web.window.localStorage.getItem('mutual.chat.theme') ?? '0',
@@ -1359,6 +1361,23 @@ class _HomeState extends State<Home> {
     );
   }
 
+  Widget groupAISide() => SwitchListTile(
+    title: title(tr('My AI on my side in groups', '群聊时和 AI 同侧'), 16),
+    contentPadding: EdgeInsets.zero,
+    minTileHeight: 40,
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    activeTrackColor: ink,
+    activeThumbColor: Colors.white,
+    inactiveTrackColor: grey,
+    inactiveThumbColor: Colors.white,
+    trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    value: groupAIOnRight,
+    onChanged: (right) {
+      setState(() => groupAIOnRight = right);
+      web.window.localStorage.setItem(_groupAIKey, right ? 'right' : 'left');
+    },
+  );
+
   Widget account() => list([
     box([
       InkWell(
@@ -1405,6 +1424,7 @@ class _HomeState extends State<Home> {
         ],
       ),
       bubbleColor(),
+      groupAISide(),
     ]),
     box([
       Row(
