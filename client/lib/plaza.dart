@@ -320,7 +320,7 @@ extension PlazaView on _HomeState {
         height: height,
       );
       final header = (h * .065).clamp(5.0, 48.0);
-      final makeCard = tr('Create my AI card', '制作小机名片');
+      final makeCard = tr('Create my AI card', '制作 AI 名片');
       final needsCard = widget.guest && me['blankCard'] == true;
       final pagerTop = (start.bottom + 43).clamp(
         0.0,

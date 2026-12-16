@@ -44,6 +44,7 @@ createServer(async(req,res)=>{
   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!==origin)return json({error:'Forbidden'},403)
   if(req.method==='GET'&&req.url==='/health')return json({ok:main.db.prepare('SELECT 1 AS up').get().up===1})
   if(!demo&&req.url==='/mcp')return await handleMcp(req,res,main)
+  if(!demo&&req.method==='GET'&&req.url==='/welcome-avatars')return json(await login.welcomeAvatars())
   if(req.url==='/session'&&req.method==='GET'){
    if(demo)return json({demo:true})
    const info=login.session(req)
@@ -58,8 +59,8 @@ createServer(async(req,res)=>{
    return res.end(await readFile(new URL('./sign-in.html',import.meta.url)))
   }
   if(req.method==='GET'){
-   const path=new URL(req.url,'http://'+host).pathname
-   const entry=path==='/'||path==='/index.html'
+   const {pathname:path,searchParams}=new URL(req.url,'http://'+host)
+   const entry=path==='/'||path==='/index.html'||path==='/join'
    if(entry)res.setHeader('Vary','Sec-Fetch-Dest')
    // Frames get only public sample text. Authentication and the app stay top-level.
    if(path==='/preview'||(entry&&['iframe','frame'].includes(req.headers['sec-fetch-dest']))){
@@ -67,7 +68,9 @@ createServer(async(req,res)=>{
     res.removeHeader('X-Frame-Options')
     res.setHeader('Content-Type','text/html; charset=utf-8')
     res.setHeader('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors https://app.merryshipmas.com")
-    return res.end(preview)
+    // Preserve the organizer's peer-test attribution when leaving the public iframe.
+    const tag=searchParams.get('tester_tag')
+    return res.end(tag?preview.toString().replaceAll('href="/?try=chat','href="/?try=chat&amp;tester_tag='+encodeURIComponent(tag)):preview)
    }
    if(path.startsWith('/news-images/')||path.startsWith('/chat-files/')||path.startsWith('/avatars/')||path.startsWith('/banners/')||path.startsWith('/showcase/')||path.startsWith('/works/')||path.startsWith('/group-avatars/')){
     const account=login?.user(req)
@@ -99,7 +102,7 @@ createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'})
     return res.end(bytes)
    }
-   const file=path==='/'?'index.html':path.slice(1)
+   const file=entry?'index.html':path.slice(1)
    const type=types[file.split('.').pop()]
    if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..')||(!demo&&file.endsWith('.html')&&file!=='index.html'&&file!=='town/index.html'))return json({error:'Not found'},404)
    if(file==='town/index.html'){

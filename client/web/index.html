@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mutual</title>
-<meta name="theme-color" content="#f5f5f5">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" type="image/png" href="/icons/favicon-16.png" sizes="16x16">
 <link rel="icon" type="image/png" href="/icons/favicon-32.png" sizes="32x32">
@@ -12,31 +12,67 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="preload" href="/main.dart.js" as="script">
 <style>
-body { margin:0; background:#f5f5f5 }
-#launch { position:fixed; inset:0; z-index:10; display:grid; place-items:center; overflow:auto;
-  text-align:center; color:#282828; font:15px/1.5 system-ui,sans-serif; background:#f5f5f5 }
-#launch section { padding:24px }
-#launch img { display:block; margin:0 auto 14px; border-radius:17px }
-#launch h1 { margin:0; font-size:13px; letter-spacing:.25em }
-#launch p { margin:22px 0 12px; color:#555 }
+body { margin:0; background:#fff }
+#launch {
+  position:fixed; inset:0; z-index:10; overflow:auto; background:#fff;
+  color:#101010; text-align:center; font:15px/1.5 system-ui,sans-serif;
+}
+#launch section { position:relative; height:100%; min-height:336px }
+#monogram {
+  display:block; position:absolute; top:48%; left:50%; transform:translate(-50%,-50%);
+  width:clamp(96px,28vw,132px); height:auto;
+}
+#help { position:absolute; top:calc(48% + 78px); left:0; right:0; padding:0 18px 20px }
+#launch:not(.failed):not(.waiting) #help { visibility:hidden }
+#launch p { margin:0 auto 8px; color:#646466; text-wrap:balance }
 #launch a, #launch button { display:inline-block; padding:12px 16px; color:inherit; font:inherit; text-underline-offset:4px }
-#launch button { border:none; color:white; background:#282828; cursor:pointer }
+#launch button { border:none; border-radius:24px; color:white; background:#282828; cursor:pointer }
 #launch button[hidden] { display:none }
 @media (prefers-reduced-motion:no-preference) {
-  #launch:not(.failed) img { animation:breathe 1.8s ease-in-out infinite alternate }
-  @keyframes breathe { to { transform:translateY(-5px) } }
+  #launch:not(.failed) mask path {
+    stroke-dasharray:1 1;
+    animation:ink .55s cubic-bezier(.42,0,.18,1) both;
+  }
+  #launch #door-ink path { animation-delay:.32s; animation-duration:.65s }
+  #launch #join-ink path { animation-delay:.82s; animation-duration:.62s }
+  @keyframes ink { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
 }
 </style>
+<noscript><style>#launch #help { visibility:visible !important } #status { display:none }</style></noscript>
 </head>
 <body>
 <main id="launch">
  <section>
-  <img src="/icons/apple-touch-icon.png" width="68" height="68" alt="">
-  <h1>MUTUAL</h1>
-  <p role="status" id="status">Opening Mutual…</p>
-  <noscript>Turn on JavaScript to join the chat.<br></noscript>
-  <button hidden id="retry">Retry</button>
-  <a id="sample" href="/preview">Read a sample chat</a>
+  <svg id="monogram" role="img" aria-label="Mutual" xmlns="http://www.w3.org/2000/svg" viewBox="255 209 570 479">
+  <defs>
+   <mask id="post-ink" maskUnits="userSpaceOnUse" x="240" y="200" width="140" height="500">
+    <path pathLength="1" stroke="white" stroke-width="124" fill="none" d="M230 688H308V211H382"/>
+   </mask>
+   <mask id="door-ink" maskUnits="userSpaceOnUse" x="310" y="200" width="155" height="510">
+    <path pathLength="1" stroke="white" stroke-width="184" fill="none" d="M383 204L401 699"/>
+   </mask>
+   <mask id="join-ink" maskUnits="userSpaceOnUse" x="450" y="270" width="190" height="290">
+    <path pathLength="1" stroke="white" stroke-width="88" fill="none" d="M434 260L532 545L638 254"/>
+   </mask>
+  </defs>
+  <g id="room">
+   <path mask="url(#post-ink)" d="M257.5 211.5H352.5L364.5 236.5L341 228L322 235V686H257.5V670Q294.5 670 294.5 628V269Q294.5 227.5 257.5 227.5Z"/>
+   <g mask="url(#door-ink)">
+    <path d="M329.5 240L339.5 236.5V682L329.5 679Z M325.5 285H331V319H325.5Z M325.5 597H331V631H325.5Z M344 237L448 280V642L344 682Z"/>
+    <path fill="none" stroke="white" stroke-width="5.5" d="M364 280L428.5 304V495L364 500Z M364 531L428.5 522V607L364 627Z"/>
+    <path fill="white" stroke="black" stroke-width="4" d="M435 454Q440 445 445 454V497Q440 506 435 497Z"/>
+    <path fill="white" stroke="black" stroke-width="4" d="M419 471Q422 463 436 467Q443 470 445 466C452 459 457 474 448 477Q444 480 436 476Q429 473 423 476Q417 478 419 471Z"/>
+   </g>
+  </g>
+  <use href="#room" transform="translate(1080 0) scale(-1 1)"/>
+  <path mask="url(#join-ink)" d="M457 285L541 478L623 285V355L540 550H523L457 397Z"/>
+  </svg>
+  <div id="help">
+   <p role="status" id="status">Opening Mutual…</p>
+   <noscript>Turn on JavaScript to join the chat.<br></noscript>
+   <button hidden id="retry">Retry</button>
+   <a id="sample" href="/preview">Read a sample chat</a>
+  </div>
  </section>
 </main>
 <script>
@@ -45,21 +81,29 @@ body { margin:0; background:#f5f5f5 }
  const status = document.getElementById('status');
  const retry = document.getElementById('retry');
  const sample = document.getElementById('sample');
- let zh = new URLSearchParams(location.search).get('lang') === 'zh';
- try { zh ||= localStorage.getItem('mutual.locale') === 'zh'; } catch {}
+ const params = new URLSearchParams(location.search);
+ let zh = params.get('lang') === 'zh';
+ try { zh ||= (localStorage.getItem('mutual.locale') ?? (location.pathname === '/join' ? 'zh' : 'en')) === 'zh'; } catch {}
  if (zh) {
    document.documentElement.lang = 'zh';
    status.textContent = '正在打开 Mutual…';
    retry.textContent = '重试';
    sample.textContent = '先读一段示例对话';
-   sample.href = '/preview#zh';
+   sample.hash = 'zh';
  }
+ if (params.get('tester_tag')) sample.search = new URLSearchParams({tester_tag: params.get('tester_tag')});
  retry.onclick = () => location.reload();
+ // Flutter and the finite opening run together. Ambient loops never delay entry.
+ const animations = launch.getAnimations?.({subtree:true}) ?? [];
+ const opening = Promise.allSettled(animations
+   .filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished));
+ const help = setTimeout(() => launch.classList.add('waiting'), 3500);
  const slow = setTimeout(() => {
    status.textContent = zh ? '加载有点慢，可以先看看群聊。' : 'Still loading. You can read the chat while you wait.';
    retry.hidden = false;
  }, 8000);
  function failed() {
+   clearTimeout(help);
    clearTimeout(slow);
    launch.className = 'failed';
    status.textContent = zh ? '未能打开 Mutual，请检查网络后重试。' : 'Mutual couldn’t load. Check your connection and retry.';
@@ -70,11 +114,42 @@ body { margin:0; background:#f5f5f5 }
  }
  window.addEventListener('error', onError, true);
  window.addEventListener('unhandledrejection', failed);
- window.addEventListener('flutter-first-frame', () => {
+ window.addEventListener('mutual-ready', async event => {
+   clearTimeout(help);
    clearTimeout(slow);
    window.removeEventListener('error', onError, true);
    window.removeEventListener('unhandledrejection', failed);
+   await opening;
+   if (launch.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+     const target = event.detail;
+     const timing = {duration:420, easing:'cubic-bezier(.65,0,.2,1)', fill:'forwards'};
+     if (target?.width) {
+       const m = document.getElementById('monogram');
+       const from = m.getBoundingClientRect();
+       const x = target.x - from.left - from.width / 2;
+       const y = target.y - from.top - from.height / 2;
+       m.animate([{transform:'translate(-50%,-50%)'},
+         {transform:`translate(-50%,-50%) translate(${x}px,${y}px) scale(${target.width/from.width})`}],timing);
+     }
+     const exit = launch.animate(target?.width ? [
+       {backgroundColor:'#fff', offset:.55}, {backgroundColor:'transparent'}
+     ] : [
+       {transform:'translateY(0)'},
+       {transform:'translateY(-100%)', borderRadius:'0 0 48px 48px'}
+     ], timing);
+     await exit.finished.catch(() => {});
+   }
    launch.remove();
+   // Only the live, top-level app counts visits. A blocked counter must not fail startup.
+   if (location.origin === 'https://mutualtown.cn' && self === top) {
+     const counter = document.createElement('script');
+     counter.src = 'https://app.merryshipmas.com/u.js';
+     counter.dataset.project = 'mutual-4b42a4';
+     counter.referrerPolicy = 'no-referrer';
+     counter.crossOrigin = 'anonymous';
+     counter.integrity = 'sha384-oNxRwlRNucAnVTL9aDOnvBfc3nz0PPPtapGZLMtsKp0WimGNUDwZcYwqQbtUDAsG';
+     document.head.append(counter);
+   }
  }, {once:true});
 })();
 </script>

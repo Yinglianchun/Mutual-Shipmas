@@ -30,7 +30,7 @@ try{
  }
  const load=async()=>{
   await call('state',()=>p.goto(url))
-  await wait(850)
+  await p.locator('#launch').waitFor({state:'detached'})
   await tap(138,793)
  }
  await load()

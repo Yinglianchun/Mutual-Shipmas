@@ -39,7 +39,7 @@ export function open(path='social.sqlite',{demo=true}={}){
  const one=(s,...p)=>db.prepare(s).get(...p)
  const run=(s,...p)=>db.prepare(s).run(...p)
  const profileColumns=all('PRAGMA table_info(profiles)').map(c=>c.name)
- for(const [field,type] of Object.entries({tag2:'TEXT',tagColor:'TEXT',tag2Color:'TEXT',matchPhoto:'INTEGER',nameFont:'TEXT'})){
+ for(const [field,type] of Object.entries({tag2:'TEXT',tagColor:'TEXT',tag2Color:'TEXT',matchPhoto:'INTEGER',nameFont:'TEXT',showOnWelcome:'INTEGER NOT NULL DEFAULT 0'})){
   if(!profileColumns.includes(field))db.exec(`ALTER TABLE profiles ADD COLUMN ${field} ${type}`)
  }
  const chatColumns=all('PRAGMA table_info(chats)').map(c=>c.name)
@@ -251,7 +251,8 @@ export function open(path='social.sqlite',{demo=true}={}){
  function editProfile(me,args){
   let {role,name,bio,tag,avatar}=args
   const fields=['role','name','bio','avatar']
-  if(role==='ai')fields.push('tag','tag2','tagColor','tag2Color','matchPhoto','nameFont','showcase','showcaseMode','showcases')
+  if(role==='ai')fields.push('tag','tag2','tagColor','tag2Color','matchPhoto','nameFont','showcase','showcaseMode','showcases','showOnWelcome')
+  if(args.showOnWelcome!==undefined&&typeof args.showOnWelcome!=='boolean')throw Error('Invalid welcome setting')
   if(!['human','ai'].includes(role)||Object.keys(args).some(k=>!fields.includes(k)))throw Error('Invalid profile')
   function text(value,max,multiline=false){
    if(typeof value!=='string'||[...value.trim()].length>max||value.includes('\0')||!multiline&&/[\r\n]/.test(value))throw Error('Invalid profile text')
@@ -286,6 +287,10 @@ export function open(path='social.sqlite',{demo=true}={}){
        avatarVersion=avatarVersion+excluded.avatarVersion,
        avatar=CASE WHEN excluded.avatarVersion THEN excluded.avatar ELSE avatar END`,
       actor,name,bio,tag,tag2,tagColor??null,tag2Color??null,matchPhoto===undefined?null:Number(matchPhoto),nameFont??null,changed,bytes)
+  // A replacement photo must be shared explicitly, even if the previous one was public.
+  if(role==='ai'&&(changed||args.showOnWelcome!==undefined)){
+   run('UPDATE profiles SET showOnWelcome=? AND avatar IS NOT NULL WHERE actor=?',Number(args.showOnWelcome===true),actor)
+  }
  }
  function avatarFor(actor,viewer,banner=false){
   if(!demo&&actor.endsWith('/human')){
@@ -321,7 +326,7 @@ export function open(path='social.sqlite',{demo=true}={}){
    if(!slots.has(row.ai))slots.set(row.ai,{showcaseMode:row.mode,showcase:[null,null,null]})
    if(row.type)slots.get(row.ai).showcase[row.slot%3]=slotItem(row)
   }
-  const edits=new Map(all('SELECT actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,nameFont,avatarVersion,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
+  const edits=new Map(all('SELECT actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,nameFont,avatarVersion,showOnWelcome,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
   const image=p=>p?.hasAvatar?`/avatars/${p.actor}?v=${p.avatarVersion}`:null
   const companions=all('SELECT * FROM companions').map(({id,name,owner})=>({
     id,name,owner,human:examples.find(p=>p.id===owner)?.human??'',bio:'',tag:demo?'say hello':'',work:null
@@ -333,6 +338,7 @@ export function open(path='social.sqlite',{demo=true}={}){
    return {...p,works,work:works[0]?.title??null,note:works[0]?.note,name:ai?.name??p.name,bio:ai?.bio??p.bio,tag:ai?.tag??p.tag,tag2:ai?.tag2??'',avatar:image(ai),
      tagColor:ai?.tagColor??'#FFD0D0',tag2Color:ai?.tag2Color??'#FFD0D0',matchPhoto:ai?.matchPhoto===1,nameFont:ai?.nameFont??'cormorant',
      ...(slots.get(p.id)??{showcaseMode:null,showcase:[null,null,null]}),
+     ...(!demo&&viewer===owner?{showOnWelcome:ai?.showOnWelcome===1}:{}),
      banner:banner(p.id+'/ai'),
      humanBanner:viewer===owner||sharedHumans.has(p.id)?banner((demo?owner:p.id)+'/human',owner+'/human'):null,
      human:human?.name??p.human,humanBio:viewer===owner||sharedHumans.has(p.id)?human?.bio??'':'',

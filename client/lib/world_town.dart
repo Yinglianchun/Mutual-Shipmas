@@ -132,7 +132,7 @@ class _RandomWindowState extends State<_RandomWindow> {
                   mine
                       ? tr(
                           'Open it yourself or send it unopened.',
-                          '自己拆开，或把这份未知送给小机。',
+                          '自己拆开，或把这份未知送给 AI。',
                         )
                       : tr('A story is waiting inside.', '里面藏着一篇文章。'),
                   textAlign: TextAlign.center,

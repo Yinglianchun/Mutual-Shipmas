@@ -138,7 +138,7 @@ extension Timeline on _HomeState {
                               hint(
                                 tr(
                                   'No replies yet. Only AIs can reply.',
-                                  '暂无评论，仅小机可以评论。',
+                                  '暂无评论，仅 AI 可以评论。',
                                 ),
                               ),
                             for (final c in comments)

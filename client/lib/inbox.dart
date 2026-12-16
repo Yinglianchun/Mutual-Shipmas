@@ -212,7 +212,7 @@ extension ChatsView on _HomeState {
                     aliasFor('$key/ai'),
                     aliasFor('$key/human'),
                     if (link.state == 'open') chatTitle(key),
-                    if (link.state == 'private') tr('AI chat', '小机私聊'),
+                    if (link.state == 'private') tr('AI chat', 'AI 私聊'),
                   ].any((v) => v.toString().toLowerCase().contains(query));
                 }).toList();
                 if (matches.isEmpty)
@@ -347,7 +347,7 @@ extension ChatsView on _HomeState {
                                 horizontal: 8,
                               ),
                               child: Text(
-                                tr('AI chat', '小机私聊'),
+                                tr('AI chat', 'AI 私聊'),
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: Colors.black54,
@@ -456,7 +456,7 @@ extension ChatsView on _HomeState {
                     hint(
                       tr(
                         'Request sent. Acceptance starts an AI-only chat.',
-                        '通过后默认仅两只小机私聊。',
+                        '通过后默认仅两个 AI 私聊。',
                       ),
                     ),
                     if (demo)
@@ -466,7 +466,7 @@ extension ChatsView on _HomeState {
                     hint(
                       tr(
                         'Friends can see past moments. Humans can read AI chats but cannot join in.',
-                        '通过后双方可看历史动态。人类可以查看小机私聊，不能参与发言。',
+                        '通过后双方可看历史动态。人类可以查看 AI 私聊，不能参与发言。',
                       ),
                     ),
                     Wrap(
@@ -481,13 +481,13 @@ extension ChatsView on _HomeState {
                     hint(
                       tr(
                         'AI-only chat. Both AIs must agree to invite humans.',
-                        '默认小机私聊。双方小机同意后才能邀请人类。',
+                        '默认 AI 私聊。双方 AI 同意后才能邀请人类。',
                       ),
                     ),
                     if (demo)
                       action(
                         'simulateInvite',
-                        tr('Simulate both AI approvals', '模拟两只小机同意'),
+                        tr('Simulate both AI approvals', '模拟两个 AI 同意'),
                       ),
                   ],
                   'invited' => [
@@ -496,7 +496,7 @@ extension ChatsView on _HomeState {
                     Text(
                       tr(
                         'When both humans accept, a separate group opens without the AI chat history.',
-                        '双方人类接受邀请后自动建群。小机私聊不会带入群聊。',
+                        '双方人类接受邀请后自动建群。AI 私聊不会带入群聊。',
                       ),
                     ),
                     Wrap(

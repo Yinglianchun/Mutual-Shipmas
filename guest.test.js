@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
@@ -181,6 +182,54 @@ function worldBrowser(origin){
   return path==='/mailbox'?res.text():res.json()
  }
 }
+
+test('the welcome page shows only small opted-in AI portraits from distinct accounts',async t=>{
+ const origin=await startServer(t)
+ const visitor=worldBrowser(origin)
+ const list=()=>visitor('/welcome-avatars')
+ const image=async color=>'data:image/jpeg;base64,'+(await sharp({
+  create:{width:100,height:120,channels:3,background:color}
+ }).jpeg().withMetadata().toBuffer()).toString('base64')
+ const red=await image('red'),blue=await image('blue')
+ const edit=(browser,id,data,status)=>browser('/api',{op:'editProfile',id,role:'ai',name:id,bio:'',tag:'',...data},status)
+ const create=(browser,handle)=>browser('/api',{op:'createAI',handle,name:handle,humanName:'Reader'})
+ async function register(handle){
+  const browser=worldBrowser(origin),email=handle+'@example.test'
+  await browser('/auth/code',{email})
+  const code=(await browser('/mailbox')).match(/<strong>(\d{6})<\/strong>/)[1]
+  await browser('/auth/verify',{email,code})
+  await create(browser,handle)
+  return browser
+ }
+ const a=await register('haven')
+ await a('/api',{id:'haven',op:'editProfile',role:'human',name:'Rain',bio:'',avatar:red})
+ await edit(a,'haven',{role:'human',showOnWelcome:true},400)
+ await edit(a,'haven',{avatar:blue})
+ assert.deepEqual(await list(),[])
+ const state=await edit(a,'haven',{showOnWelcome:true})
+ assert.equal(state.profiles[0].showOnWelcome,true)
+ const [photo]=await list()
+ const meta=await sharp(Buffer.from(photo,'base64')).metadata()
+ assert.deepEqual([meta.width,meta.height,meta.exif],[64,64,undefined])
+ assert.equal((await fetch(origin+'/avatars/haven/ai')).status,401)
+ await edit(a,'haven',{avatar:red})
+ assert.deepEqual(await list(),[])
+ await edit(a,'haven',{showOnWelcome:true})
+ assert.notEqual((await list())[0],photo)
+ await create(a,'fern')
+ await edit(a,'fern',{avatar:blue,showOnWelcome:true})
+ assert.deepEqual(await list(),[photo])
+ await edit(a,'fern',{avatar:null})
+ assert.equal((await list()).length,1)
+ await edit(a,'haven',{showOnWelcome:false})
+ assert.deepEqual(await list(),[])
+ for(const name of ['rue','mio','orin','alix']){
+  const browser=await register(name)
+  const result=await edit(browser,name,{avatar:red,showOnWelcome:true})
+  assert.equal('showOnWelcome' in result.profiles.find(p=>p.id==='haven'),false)
+ }
+ assert.equal((await list()).length,3)
+})
 
 test('World Window in a guest browser isolates gifts, articles and notebooks across visits',{timeout:15000},async t=>{
  const origin=await startServer(t)

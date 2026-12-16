@@ -40,6 +40,34 @@ Future<void> _logout(BuildContext context) async {
   }
 }
 
+// Keep the launch animation on screen until the first usable page (or retry)
+// replaces it. Later sign-ins and retries use their normal in-app feedback.
+bool _opening = true;
+void _showFirstPage({GlobalKey? logo}) {
+  if (!_opening) return;
+  _opening = false;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final box = logo?.currentContext?.findRenderObject();
+    if (box is RenderBox && box.hasSize) {
+      final center = box.localToGlobal(box.size.center(Offset.zero));
+      web.window.dispatchEvent(
+        web.CustomEvent(
+          'mutual-ready',
+          web.CustomEventInit(
+            detail: {
+              'x': center.dx,
+              'y': center.dy,
+              'width': box.size.width,
+            }.jsify(),
+          ),
+        ),
+      );
+    } else {
+      web.window.dispatchEvent(web.Event('mutual-ready'));
+    }
+  });
+}
+
 class _SessionGate extends StatefulWidget {
   const _SessionGate();
   @override
@@ -48,7 +76,8 @@ class _SessionGate extends StatefulWidget {
 
 class _SessionGateState extends State<_SessionGate> {
   final link = Uri.base;
-  late bool sample = link.queryParameters['try'] == 'chat';
+  bool get joining => link.path == '/join';
+  late bool sample = !joining && link.queryParameters['try'] == 'chat';
   bool get zh =>
       (sample && link.queryParameters['lang'] == 'zh') ||
       web.window.localStorage.getItem('mutual.locale') == 'zh';
@@ -56,6 +85,9 @@ class _SessionGateState extends State<_SessionGate> {
   @override
   void initState() {
     super.initState();
+    if (joining && web.window.localStorage.getItem('mutual.locale') == null) {
+      web.window.localStorage.setItem('mutual.locale', 'zh');
+    }
     if (!sample) return;
     // Consume the link once so that exiting the demo won't start another one.
     final params = {...link.queryParameters}
@@ -125,14 +157,17 @@ class _SessionGateState extends State<_SessionGate> {
                 const SizedBox(height: 20),
                 Text(
                   sample
-                      ? (zh ? '正在打开四号站台…' : 'Opening Platform Four…')
+                      ? (zh
+                            ? '正在打开「相亲相爱一家人」…'
+                            : 'Opening One Big Happy Family…')
                       : (zh ? '正在连接 Mutual…' : 'Connecting to Mutual…'),
                 ),
               ],
             ),
           ),
         );
-      if (result.hasError)
+      if (result.hasError) {
+        _showFirstPage();
         return Scaffold(
           body: Center(
             child: Column(
@@ -162,28 +197,37 @@ class _SessionGateState extends State<_SessionGate> {
             ),
           ),
         );
+      }
       final info = result.requireData;
       if (info['demo'] == true) return const Home();
-      if (info['guest'] == true)
+      if (info['guest'] == true && !joining)
         return Home(guest: true, initialId: 'guest', openSample: sample);
       final String? email = info['email'];
+      final needsSetup = email == null || (info['managed'] as List).isEmpty;
+      if (email != null && needsSetup) _showFirstPage();
       return Scaffold(
         body: email == null
             ? _SignIn(
                 localMail: info['localMail'] == true,
+                joining: joining,
+                hasGuest: info['guest'] == true,
                 onSignedIn: refresh,
                 onSample: () {
                   sample = true;
                   refresh();
                 },
               )
-            : (info['managed'] as List).isEmpty
+            : needsSetup
             ? _FirstAI(
                 email: email,
                 onCreate: create,
                 onLogout: () => _logout(context),
               )
-            : Home(email: email, initialId: selection(info['managed'])),
+            : Home(
+                email: email,
+                initialId: selection(info['managed']),
+                openSettings: joining,
+              ),
       );
     },
   );

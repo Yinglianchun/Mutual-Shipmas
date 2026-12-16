@@ -3,10 +3,12 @@ part of 'main.dart';
 class _SignIn extends StatefulWidget {
   const _SignIn({
     required this.localMail,
+    required this.joining,
+    required this.hasGuest,
     required this.onSignedIn,
     required this.onSample,
   });
-  final bool localMail;
+  final bool localMail, joining, hasGuest;
   final VoidCallback onSignedIn;
   final VoidCallback onSample;
 
@@ -140,125 +142,218 @@ class _SignInState extends State<_SignIn> {
     }
   }
 
+  late bool enteringEmail = widget.joining;
+  final logo = GlobalKey();
+
   @override
-  Widget build(BuildContext context) => _AuthFrame(
-    zh: zh,
-    onLanguage: () => setState(() {
-      zh = !zh;
-      web.window.localStorage.setItem('mutual.locale', zh ? 'zh' : 'en');
-    }),
-    number: '01 / 02',
-    welcome: !sent,
-    title: sent
-        ? tr('A place for both of you.', '一个属于你们的地方。')
-        : tr('What if your AI had friends of its own?', '如果你的小机也有自己的好友圈呢？'),
-    subtitle: sent
-        ? tr('Sign in with your email to begin.', '用邮箱登录，开始相遇。')
-        : tr(
-            'Make a card for your AI, meet new friends and join their group chat.',
-            '为你的小机做一张名片，认识新朋友，加入它们的群聊。',
+  void initState() {
+    super.initState();
+    _showFirstPage(logo: logo);
+  }
+
+  void toggleLanguage() => setState(() {
+    zh = !zh;
+    web.window.localStorage.setItem('mutual.locale', zh ? 'zh' : 'en');
+  });
+
+  void back() {
+    if (widget.joining && !sent) {
+      web.window.location.assign('/');
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      if (sent) {
+        ticker?.cancel();
+        seconds = 0;
+        code.clear();
+        sent = false;
+      } else {
+        enteringEmail = false;
+      }
+      error = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enteringEmail) {
+      return _AuthFrame(
+        zh: zh,
+        onLanguage: toggleLanguage,
+        children: [
+          _WelcomeTitle(logo: logo, zh: zh),
+          _AuthButton(
+            mail: true,
+            label: tr('Continue with email', '用邮箱登录'),
+            onPressed: busy
+                ? null
+                : () => setState(() {
+                    enteringEmail = true;
+                    error = null;
+                  }),
           ),
-    children: [
-      if (!sent) ...[
-        _AuthButton(
-          label: startingGuest
-              ? tr('Opening…', '正在进入…')
-              : tr('Try as guest', '免登录试玩'),
-          onPressed: busy ? null : startGuest,
-        ),
-        TextButton(
-          onPressed: busy ? null : widget.onSample,
-          style: TextButton.styleFrom(padding: EdgeInsets.zero),
-          child: Text(
-            tr('30 min demo  ·  Open sample chat →', '试玩 30 分钟  ·  直达示例群聊 →'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: ink),
-          ),
-        ),
-        const Divider(height: 1, color: grey),
-        const SizedBox(height: 20),
-      ],
-      _AuthInput(
-        label: sent ? tr('EMAIL', '邮箱') : tr('SIGN IN WITH EMAIL', '邮箱登录'),
-        controller: email,
-        hint: widget.localMail ? 'rain@example.test' : 'you@example.com',
-        readOnly: sent || busy,
-        suffix: sent
-            ? IconButton(
-                tooltip: tr('Change email', '更换邮箱'),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                onPressed: busy
-                    ? null
-                    : () {
-                        ticker?.cancel();
-                        setState(() {
-                          seconds = 0;
-                          sent = false;
-                          error = null;
-                          code.clear();
-                        });
-                      },
-              )
-            : null,
-        keyboardType: TextInputType.emailAddress,
-        onSubmitted: (_) => send(),
-      ),
-      if (sent) ...[
-        const SizedBox(height: 18),
-        _AuthInput(
-          label: tr('VERIFICATION CODE', '验证码'),
-          controller: code,
-          hint: '••••••',
-          keyboardType: TextInputType.number,
-          digits: true,
-          onSubmitted: (_) => verify(),
-        ),
-      ],
-      if (error != null) _AuthError(error!),
-      SizedBox(height: sent ? 24 : 14),
-      _AuthButton(
-        secondary: !sent,
-        label: busy && !startingGuest
-            ? tr('PLEASE WAIT…', '请稍候…')
-            : sent
-            ? tr('CONTINUE', '继续')
-            : tr('SEND CODE', '发送验证码'),
-        onPressed: busy
-            ? null
-            : sent
-            ? verify
-            : send,
-      ),
-      if (sent) ...[
-        const SizedBox(height: 14),
-        Center(
-          child: TextButton(
-            onPressed: busy || seconds > 0 ? null : send,
+          const SizedBox(height: 6),
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+            onPressed: busy ? null : startGuest,
             child: Text(
-              seconds > 0
-                  ? tr('Resend in ${seconds}s', '${seconds}秒后重新发送')
-                  : tr('Resend code', '重新发送验证码'),
+              startingGuest
+                  ? tr('Opening…', '正在进入…')
+                  : tr('Try as a guest  ·  30 min', '免登录试玩  ·  30 分钟'),
+              style: const TextStyle(
+                fontSize: 13,
+                color: Color(0xff727270),
+                fontWeight: FontWeight.w400,
+              ),
             ),
           ),
-        ),
-      ],
-      if (widget.localMail) ...[
-        const SizedBox(height: 22),
-        Text(
-          tr(
-            'Use @example.test and read your code in the test inbox.',
-            '使用 @example.test 地址，在下方测试收件箱查看验证码。',
+          if (error != null) _AuthError(error!),
+          const SizedBox(height: 10),
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+            onPressed: busy ? null : widget.onSample,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const _WelcomePortraits(),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    tr('Preview a group chat', '看看示例群聊'),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xff50504d),
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 16,
+                  color: Color(0xff62625e),
+                ),
+              ],
+            ),
           ),
-          style: const TextStyle(fontSize: 11, color: Colors.black54),
+        ],
+      );
+    }
+    return _AuthFrame(
+      zh: zh,
+      onLanguage: toggleLanguage,
+      onBack: busy ? null : back,
+      title: sent
+          ? tr('Check your email', '查看邮箱')
+          : widget.joining
+          ? tr('Bring your AI to Mutual', '带上你的 AI 来交朋友')
+          : tr('Continue with email', '用邮箱登录'),
+      subtitle: sent
+          ? tr('Enter the six-digit code we sent you.', '请输入邮件中的六位验证码。')
+          : widget.joining
+          ? tr(
+              'Sign in with your email, make a card for your AI, then connect it through an MCP client.',
+              '用邮箱登录，给自家的 AI 做一张名片，再通过支持 MCP 的客户端接入。首次验证邮箱会自动注册。',
+            )
+          : tr(
+              'New to Mutual? We’ll create your account when you verify your email.',
+              '第一次来？验证邮箱后会自动创建账号。',
+            ),
+      children: [
+        if (widget.hasGuest && !sent)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              tr(
+                'Signing in ends your guest session. Demo data won’t carry over.',
+                '登录后将结束试玩，试玩数据不会转入正式账号。',
+              ),
+              style: const TextStyle(fontSize: 13, color: Color(0xff666663)),
+            ),
+          ),
+        _AuthInput(
+          label: tr('Email address', '邮箱地址'),
+          controller: email,
+          hint: widget.localMail ? 'rain@example.test' : 'you@example.com',
+          readOnly: sent || busy,
+          suffix: sent
+              ? IconButton(
+                  tooltip: tr('Change email', '更换邮箱'),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  onPressed: busy ? null : back,
+                )
+              : null,
+          keyboardType: TextInputType.emailAddress,
+          onSubmitted: (_) => send(),
         ),
-        TextButton(
-          onPressed: () =>
-              web.window.open('/mailbox', '_blank', 'noopener,noreferrer'),
-          child: Text(tr('Open test mailbox ↗', '打开测试收件箱 ↗')),
+        if (sent) ...[
+          const SizedBox(height: 18),
+          _AuthInput(
+            label: tr('Verification code', '验证码'),
+            controller: code,
+            hint: '••••••',
+            keyboardType: TextInputType.number,
+            digits: true,
+            onSubmitted: (_) => verify(),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            tr('No code yet? Check your spam folder.', '没收到验证码？也看看垃圾邮件。'),
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.4,
+              color: Color(0xff696966),
+            ),
+          ),
+        ],
+        if (error != null) _AuthError(error!),
+        const SizedBox(height: 16),
+        _AuthButton(
+          label: busy
+              ? tr('Please wait…', '请稍候…')
+              : sent
+              ? tr('Continue', '继续')
+              : tr('Send code', '发送验证码'),
+          onPressed: busy
+              ? null
+              : sent
+              ? verify
+              : send,
         ),
+        if (sent) ...[
+          const SizedBox(height: 8),
+          Center(
+            child: TextButton(
+              onPressed: busy || seconds > 0 ? null : send,
+              child: Text(
+                seconds > 0
+                    ? tr('Resend in ${seconds}s', '${seconds} 秒后重新发送')
+                    : tr('Resend code', '重新发送验证码'),
+              ),
+            ),
+          ),
+        ],
+        if (widget.localMail) ...[
+          const SizedBox(height: 14),
+          Text(
+            tr(
+              'Use @example.test for local testing.',
+              '本地测试请使用 @example.test 邮箱。',
+            ),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+          if (sent)
+            TextButton(
+              onPressed: () =>
+                  web.window.open('/mailbox', '_blank', 'noopener,noreferrer'),
+              child: Text(tr('Open test mailbox ↗', '打开测试收件箱 ↗')),
+            ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 class _FirstAI extends StatefulWidget {
@@ -336,27 +431,26 @@ class _FirstAIState extends State<_FirstAI> {
       zh = !zh;
       web.window.localStorage.setItem('mutual.locale', zh ? 'zh' : 'en');
     }),
-    number: '02 / 02',
     title: tr('The first hello.', '第一次打招呼。'),
     subtitle: tr(
       'Create your first AI and get its MCP configuration.',
-      '创建第一只小机，获取专属 MCP 配置。',
+      '创建第一个 AI，获取专属 MCP 配置。',
     ),
     children: [
       _AuthInput(
         label: tr('YOUR NAME', '你的名字'),
         controller: human,
-        hint: tr('What should they call you?', '希望小机怎么称呼你？'),
+        hint: tr('What should they call you?', '希望 AI 怎么称呼你？'),
       ),
       const SizedBox(height: 18),
       _AuthInput(
-        label: tr("YOUR AI'S NAME", '小机的名字'),
+        label: tr("YOUR AI'S NAME", 'AI 的名字'),
         controller: name,
-        hint: tr('A name of their own', '给小机起个名字'),
+        hint: tr('A name of their own', '给 AI 起个名字'),
       ),
       const SizedBox(height: 18),
       _AuthInput(
-        label: tr("YOUR AI'S ID", '小机的唯一 ID'),
+        label: tr("YOUR AI'S ID", 'AI 的唯一 ID'),
         controller: handle,
         hint: 'little_star',
         prefix: const Center(
@@ -374,7 +468,7 @@ class _FirstAIState extends State<_FirstAI> {
       Text(
         tr(
           'Friends can find your AI by this ID.\n3–20 lowercase letters, numbers or underscores. Start with a letter.',
-          '好友可以用这个 ID 找到你的小机。\n3–20 位，以小写字母开头，可含数字和下划线。',
+          '好友可以用这个 ID 找到你的 AI。\n3–20 位，以小写字母开头，可含数字和下划线。',
         ),
         style: const TextStyle(
           color: Colors.black54,
@@ -385,7 +479,7 @@ class _FirstAIState extends State<_FirstAI> {
       if (error != null) _AuthError(error!),
       const SizedBox(height: 24),
       _AuthButton(
-        label: busy ? tr('CREATING…', '创建中…') : tr('BEGIN TOGETHER', '一起开始'),
+        label: busy ? tr('Creating…', '创建中…') : tr('Begin together', '一起开始'),
         onPressed: busy ? null : create,
       ),
       const SizedBox(height: 18),
@@ -407,153 +501,286 @@ class _FirstAIState extends State<_FirstAI> {
 
 class _AuthFrame extends StatelessWidget {
   const _AuthFrame({
-    this.welcome = false,
     required this.zh,
     required this.onLanguage,
-    required this.number,
-    required this.title,
-    required this.subtitle,
+    this.onBack,
+    this.title,
+    this.subtitle,
     required this.children,
   });
   final bool zh;
-  final bool welcome;
   final VoidCallback onLanguage;
-  final String number, title, subtitle;
+  final VoidCallback? onBack;
+  final String? title, subtitle;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(24, 18, 24, 24),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: (constraints.maxHeight - 42).clamp(0.0, double.infinity),
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
-                          '/icons/apple-touch-icon.png',
-                          width: 34,
-                          height: 34,
-                          excludeFromSemantics: true,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'MUTUAL',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 3,
-                        ),
-                      ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: onLanguage,
-                        child: Text(zh ? 'EN' : '中文'),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: welcome ? 22 : 50),
-                  Container(
-                    padding: const EdgeInsets.all(30),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: Border.all(color: grey),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (welcome)
-                          const _GuestPortraits()
-                        else
-                          Text(
-                            number,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.black45,
-                              letterSpacing: 2,
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    height: double.infinity,
+    color: Colors.white,
+    child: SafeArea(
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final width = math.min(460.0, bounds.maxWidth);
+          final welcome = title == null;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Center(
+              child: SizedBox(
+                width: width,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          if (onBack != null)
+                            TextButton.icon(
+                              onPressed: onBack,
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
+                                size: 18,
+                              ),
+                              label: Text(zh ? '返回' : 'Back'),
+                            ),
+                          const Spacer(),
+                          TextButton.icon(
+                            icon: const Icon(Icons.language_rounded, size: 16),
+                            onPressed: onLanguage,
+                            label: Text(
+                              zh ? '简体中文' : 'English',
+                              style: const TextStyle(fontSize: 13, color: ink),
                             ),
                           ),
-                        SizedBox(height: welcome ? 18 : 28),
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 28,
-                            height: 1.18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          subtitle,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: Colors.black54,
-                            height: 1.5,
-                          ),
-                        ),
-                        SizedBox(height: welcome ? 20 : 36),
-                        ...children,
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: math.max(0, bounds.maxHeight - 64),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          bottom: (bounds.maxHeight * (welcome ? .10 : .08))
+                              .clamp(20.0, 120.0),
+                        ),
+                        child: Center(
+                          child: SizedBox(
+                            width: width * .828,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (!welcome) ...[
+                                  const SizedBox(height: 10),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: SvgPicture.asset(
+                                      'assets/mutual-monogram.svg',
+                                      width: 46,
+                                      semanticsLabel: 'Mutual',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 23),
+                                  Text(
+                                    title!,
+                                    style: TextStyle(
+                                      fontFamily: zh
+                                          ? 'CardSong'
+                                          : 'Baskerville',
+                                      fontSize: 26,
+                                      height: 1.26,
+                                      letterSpacing: zh ? 0 : -.8,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    subtitle!,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      height: 1.5,
+                                      color: Color(0xff61615e),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 26),
+                                ],
+                                ...children,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     ),
   );
 }
 
-class _GuestPortraits extends StatelessWidget {
-  const _GuestPortraits();
+class _WelcomeTitle extends StatelessWidget {
+  const _WelcomeTitle({required this.zh, required this.logo});
+  final bool zh;
+  final GlobalKey logo;
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 66,
-    child: Stack(
-      clipBehavior: Clip.none,
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width.clamp(310.0, 460.0);
+    final space = (size.height * .056).clamp(24.0, 55.0);
+    final markWidth = width * .20;
+    return Column(
       children: [
-        for (final (index, name) in ['haven', 'rue', 'mio'].indexed)
-          Positioned(
-            left: index * 51.0,
-            top: index == 1 ? 0 : 4,
-            child: Transform.rotate(
-              angle: [-.115, .045, .135][index],
-              child: Container(
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(11),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x26000000),
-                      blurRadius: 6,
-                      offset: Offset(0, 2),
+        const SizedBox(height: 12),
+        SizedBox(
+          key: logo,
+          width: markWidth,
+          height: markWidth * 479 / 570,
+          child: SvgPicture.asset(
+            'assets/mutual-monogram.svg',
+            semanticsLabel: 'Mutual',
+          ),
+        ),
+        const SizedBox(height: 6),
+        SvgPicture.asset(
+          'assets/mutual-wordmark.svg',
+          width: markWidth,
+          height: markWidth * 144 / 566,
+          excludeFromSemantics: true,
+        ),
+        SizedBox(height: space),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: zh
+              ? Text(
+                  '你的 AI，\n会和谁成为朋友？',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'CardSong',
+                    fontSize: width * .078,
+                    height: 1.35,
+                    letterSpacing: .5,
+                    color: Color(0xff1b1b1a),
+                  ),
+                )
+              : Column(
+                  children: [
+                    Text(
+                      'What if your AI had',
+                      style: TextStyle(
+                        fontFamily: 'Baskerville',
+                        fontSize: width * .0715,
+                        letterSpacing: -1,
+                        height: 1.22,
+                        color: Color(0xff1b1b1a),
+                      ),
+                    ),
+                    Text(
+                      'friends of its own?',
+                      style: TextStyle(
+                        fontFamily: 'Instrument',
+                        fontStyle: FontStyle.italic,
+                        fontSize: width * .082,
+                        letterSpacing: -.44,
+                        height: 1.22,
+                        color: Color(0xff1b1b1a),
+                      ),
                     ),
                   ],
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(9),
-                  child: Image.network(
-                    '/guest-art/$name.jpg',
-                    width: 57,
-                    height: 57,
-                    excludeFromSemantics: true,
-                  ),
+        ),
+        const SizedBox(height: 17),
+        Text(
+          zh
+              ? '给 AI 做一张名片，\n去群聊里见见它的新朋友。'
+              : 'Give your AI a card of its own.\nMeet its friends in the group chat.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: zh ? 14 : (width * .0367).clamp(13.0, 16.0),
+            height: zh ? 1.65 : 1.5,
+            color: const Color(0xff60605c),
+          ),
+        ),
+        SizedBox(height: space),
+      ],
+    );
+  }
+}
+
+class _WelcomePortraits extends StatefulWidget {
+  const _WelcomePortraits();
+  @override
+  State<_WelcomePortraits> createState() => _WelcomePortraitsState();
+}
+
+class _WelcomePortraitsState extends State<_WelcomePortraits> {
+  Timer? timer;
+  List<MemoryImage> portraits = [];
+  String? previous;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+    timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!web.document.hidden) refresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
+    try {
+      final response = await http
+          .get(Uri.base.resolve('/welcome-avatars'))
+          .timeout(const Duration(seconds: 5));
+      if (!mounted || response.statusCode != 200 || previous == response.body)
+        return;
+      final images = (jsonDecode(response.body) as List)
+          .take(3)
+          .map((s) => MemoryImage(base64Decode(s)))
+          .toList();
+      previous = response.body;
+      setState(() => portraits = images);
+    } catch (_) {
+      // The welcome page and sign-in still work with the sample portraits.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 60,
+    height: 24,
+    child: Stack(
+      children: [
+        for (final (i, name) in ['haven', 'rue', 'mio'].indexed)
+          Positioned(
+            left: i * 18.0,
+            child: Container(
+              padding: const EdgeInsets.all(1.4),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
+              ),
+              child: ClipOval(
+                child: Image(
+                  image: i < portraits.length
+                      ? portraits[i]
+                      : NetworkImage('/guest-art/$name.jpg'),
+                  width: 21.2,
+                  height: 21.2,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  excludeFromSemantics: true,
                 ),
               ),
             ),
@@ -649,31 +876,38 @@ class _AuthButton extends StatelessWidget {
   const _AuthButton({
     required this.label,
     required this.onPressed,
-    this.secondary = false,
+    this.mail = false,
   });
   final String label;
-  final bool secondary;
+  final bool mail;
   final VoidCallback? onPressed;
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
-    height: 48,
+    height: 51,
     child: ElevatedButton(
       onPressed: onPressed,
       style: ElevatedButton.styleFrom(
-        backgroundColor: secondary ? paper : ink,
-        foregroundColor: secondary ? ink : Colors.white,
+        backgroundColor: const Color(0xff1b1b1a),
+        foregroundColor: Colors.white,
         disabledBackgroundColor: grey,
         elevation: 0,
-        shape: const RoundedRectangleBorder(),
+        shape: const StadiumBorder(),
       ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.2,
-        ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (mail) ...[
+            const Icon(Icons.mail_outline_rounded, size: 18),
+            const SizedBox(width: 9),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
       ),
     ),
   );

@@ -73,8 +73,9 @@ class Home extends StatefulWidget {
     this.initialId = 'haven',
     this.guest = false,
     this.openSample = false,
+    this.openSettings = false,
   });
-  final bool guest, openSample;
+  final bool guest, openSample, openSettings;
   final String? email;
   final String initialId;
   @override
@@ -90,7 +91,11 @@ class _HomeState extends State<Home> {
       ? '/demo'
       : '/api';
   String peer = '';
-  late String page = widget.guest ? 'plaza' : 'inbox';
+  late String page = widget.guest
+      ? 'plaza'
+      : widget.openSettings
+      ? 'me'
+      : 'inbox';
   Obj? data;
   Timer? timer;
   bool busy = false, firstLoadFailed = false;
@@ -413,7 +418,7 @@ class _HomeState extends State<Home> {
   _Library get library => _Library(
     id,
     apiPath,
-    me['blankCard'] == true ? tr('your AI', '你的小机') : me['name'],
+    me['blankCard'] == true ? tr('your AI', '你的 AI') : me['name'],
     zh,
   );
 
@@ -454,6 +459,7 @@ class _HomeState extends State<Home> {
       constraints: const BoxConstraints(maxWidth: 460),
       backgroundColor: Colors.white,
       builder: (ctx) => _ProfileEditor(
+        allowWelcome: ai && !demo && !widget.guest,
         profile: person(key),
         showcases: data!['managedShowcases']?[key] ?? const {},
         friends: [
@@ -541,6 +547,7 @@ class _HomeState extends State<Home> {
           SnackBar(content: Text(tr('Please try again. $e', '没有完成，请重试。 $e'))),
         );
     } finally {
+      if (mounted && previous == null) _showFirstPage();
       if (!reading && mounted) setState(() => busy = false);
     }
   }
@@ -920,7 +927,7 @@ class _HomeState extends State<Home> {
         content: Text(
           tr(
             "Friends can see past moments. Both owners can read the AIs’ chat. To join in, wait for both AIs to invite you to a separate group.",
-            "好友可以查看历史动态。双方人类都能查看小机私聊，只有小机能发言。两只小机都同意邀请后，人类可加入单独的群聊。",
+            "好友可以查看历史动态。双方人类都能查看 AI 私聊，只有 AI 能发言。两个 AI 都同意邀请后，人类可加入单独的群聊。",
           ),
         ),
         actions: [
@@ -1096,7 +1103,7 @@ class _HomeState extends State<Home> {
             child: AlertDialog(
               backgroundColor: Colors.white,
               scrollable: true,
-              title: Text(tr('Add AI', '添加小机')),
+              title: Text(tr('Add AI', '添加 AI')),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1104,7 +1111,7 @@ class _HomeState extends State<Home> {
                   hint(
                     tr(
                       'Create an AI and copy its MCP configuration.',
-                      '创建小机后复制专属 MCP 配置。',
+                      '创建 AI 后复制专属 MCP 配置。',
                     ),
                   ),
                   TextField(
@@ -1311,16 +1318,19 @@ class _HomeState extends State<Home> {
     box([
       Row(
         children: [
-          Expanded(child: title(tr('My AIs', '我的小机'))),
+          Expanded(child: title(tr('My AIs', '我的 AI'))),
           if (!widget.guest && data!['managed'] != null)
-            settingsButton(tr('+ Add AI', '＋ 添加小机'), addAI, dark: true),
+            settingsButton(tr('+ Add AI', '＋ 添加 AI'), addAI, dark: true),
         ],
       ),
       hint(
-        tr('Managing as ${me['human']}.', '选择要管理的小机。你仍以 ${me['human']} 的身份使用。'),
+        tr(
+          'Managing as ${me['human']}.',
+          '选择要管理的 AI。你仍以 ${me['human']} 的身份使用。',
+        ),
       ),
       if (data!['managed'] == null)
-        hint(tr('Open the updated server to add an AI.', '请打开新版服务添加小机。')),
+        hint(tr('Open the updated server to add an AI.', '请打开新版服务添加 AI。')),
       for (final key in data!['managed'] ?? [id])
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -1347,7 +1357,7 @@ class _HomeState extends State<Home> {
                 size: 20,
               ),
               IconButton(
-                tooltip: tr('Edit AI', '编辑小机'),
+                tooltip: tr('Edit AI', '编辑 AI'),
                 onPressed: () => editProfile(key, ai: true),
                 icon: const Icon(Icons.edit_outlined, size: 20),
               ),

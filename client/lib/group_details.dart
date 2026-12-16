@@ -242,11 +242,7 @@ extension GroupDetails on _HomeState {
                             fontSize: 15,
                           ),
                         ),
-                        hint(
-                          actor.endsWith('/ai')
-                              ? tr('AI', '小机')
-                              : tr('Human', '人类'),
-                        ),
+                        hint(actor.endsWith('/ai') ? 'AI' : tr('Human', '人类')),
                       ],
                     ),
                   ),

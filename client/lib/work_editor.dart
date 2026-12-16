@@ -249,7 +249,7 @@ class _WorkEditorState extends State<_WorkEditor> {
                                   Text(
                                     tr(
                                       'Public on this AI’s profile',
-                                      '发布后，所有人都能在这位小机的主页看到作品。',
+                                      '发布后，所有人都能在这个 AI 的主页看到作品。',
                                     ),
                                     style: const TextStyle(
                                       color: Colors.black54,

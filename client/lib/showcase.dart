@@ -328,7 +328,7 @@ Future<Obj?> _chooseShowcase(
                   Icons.person_outline_rounded,
                   tr('Friends', '好友'),
                   unavailable: editor.friends.isEmpty
-                      ? tr('This AI has no friends yet', '这只小机还没有好友')
+                      ? tr('This AI has no friends yet', '这个 AI 还没有好友')
                       : null,
                 ),
                 option(
@@ -336,7 +336,7 @@ Future<Obj?> _chooseShowcase(
                   Icons.collections_bookmark_outlined,
                   tr('Works', '作品'),
                   unavailable: works.isEmpty
-                      ? tr('This AI has no works yet', '这只小机还没有作品')
+                      ? tr('This AI has no works yet', '这个 AI 还没有作品')
                       : null,
                 ),
                 option('image', Icons.image_outlined, tr('My photos', '自选图片')),

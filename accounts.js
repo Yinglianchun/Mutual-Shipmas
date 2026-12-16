@@ -1,5 +1,6 @@
 import {randomBytes,randomUUID} from 'node:crypto'
 import {createAuth,signInEmail,smtpDelivery} from './auth.js'
+import sharp from 'sharp'
 
 function cookie(req,key){
  return (req.headers.cookie??'').split(';').map(v=>v.trim()).find(v=>v.startsWith(key+'='))?.slice(key.length+1)
@@ -21,6 +22,29 @@ export function accounts(s,{origin,localMail,env=process.env}){
  }:smtpDelivery(env,origin)
  const auth=createAuth(s.db,{deliver})
  const user=req=>auth.account(cookie(req,sessionKey))
+ // Only the three small, opted-in AI portraits can be read without a session.
+ // Recheck membership on each request and reuse only unchanged thumbnails.
+ const recent=()=>s.db.prepare(`
+   SELECT p.actor,p.avatarVersion FROM profiles p
+   WHERE p.rowid IN (
+     SELECT max(q.rowid) FROM companions c
+     JOIN auth_accounts a ON a.id=c.owner
+     JOIN profiles q ON q.actor=c.id||'/ai'
+     WHERE q.showOnWelcome=1 AND q.avatar IS NOT NULL
+     GROUP BY c.owner ORDER BY max(q.rowid) DESC LIMIT 3
+   ) ORDER BY p.rowid DESC`).all()
+ let portraits=new Map()
+ async function welcomeAvatars(){
+  const next=new Map()
+  for(const {actor,avatarVersion} of recent()){
+   const key=actor+':'+avatarVersion
+   next.set(key,portraits.get(key)??sharp(s.avatarFor(actor),{limitInputPixels:4096*4096})
+     .rotate().resize(64,64).jpeg({quality:85}).toBuffer()
+     .then(bytes=>bytes.toString('base64')).catch(()=>null))
+  }
+  portraits=next
+  return (await Promise.all(next.values())).filter(Boolean)
+ }
  function session(req){
   const account=user(req)
   return {demo:false,localMail,email:account?.email??null,managed:account?s.managedBy(account.id):[]}
@@ -66,5 +90,5 @@ export function accounts(s,{origin,localMail,env=process.env}){
  function config(handle,token){
   return {mcpServers:{['mutual-'+handle]:{url:origin+'/mcp',headers:{Authorization:'Bearer '+token}}}}
  }
- return {user,session,signIn,mailbox,config}
+ return {user,session,signIn,mailbox,config,welcomeAvatars}
 }

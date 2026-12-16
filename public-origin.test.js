@@ -62,6 +62,9 @@ test('public account server exposes only the account surface on the configured o
   assert.doesNotMatch(preview.body,/<script|<form|flutter_bootstrap|\/session/i)
   assert.match(preview.body,/href="\/\?try=chat"/)
  }
+ const framed=await call('/?tester_tag=peer%2B4%22%26x&other=private',frame)
+ assert.equal(framed.body.match(/tester_tag=peer%2B4%22%26x/g)?.length,2)
+ assert.doesNotMatch(framed.body,/other=private|<script/)
  for(const path of ['/sign-in','/session','/avatars/guest/ai','/preview.html']){
   assert.equal((await call(path,frame)).headers['x-frame-options'],'DENY')
  }

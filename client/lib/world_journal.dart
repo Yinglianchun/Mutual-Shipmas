@@ -689,11 +689,11 @@ class _JournalEditorState extends State<_JournalEditor> {
                 lib.path == '/guest'
                     ? tr(
                         'Guest preview only. No external AI is connected.',
-                        '试玩模式只模拟共享，没有接入外部小机。',
+                        '试玩模式只模拟共享，没有接入外部 AI。',
                       )
                     : tr(
                         'Only this AI can access it via MCP. Nothing is posted to Moments.',
-                        '只向这只小机的 MCP 开放阅读，不会发布到好友圈。',
+                        '只向这个 AI 的 MCP 开放阅读，不会发布到好友圈。',
                       ),
                 style: const TextStyle(
                   fontSize: 12.5,
@@ -706,7 +706,7 @@ class _JournalEditorState extends State<_JournalEditor> {
               Text(
                 tr(
                   'Access ends when you save. Anything already read may be retained.',
-                  '保存后停止共享。小机已经读过的内容无法收回。',
+                  '保存后停止共享。AI 已经读过的内容无法收回。',
                 ),
                 style: const TextStyle(fontSize: 12.5, color: _faint),
               ),

@@ -100,7 +100,7 @@ extension Conversation on _HomeState {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
               child: Text(
-                tr('AI chat · Read only', '小机私聊 · 仅可查看'),
+                tr('AI chat · Read only', 'AI 私聊 · 仅可查看'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 13, color: Colors.black54),
               ),
@@ -139,7 +139,8 @@ extension Conversation on _HomeState {
     final ai = actor.endsWith('/ai');
     final key = actor.split('/').first;
     final profile = person(key);
-    if (ai && profile['blankCard'] == true) {
+    final sampleAI = ai && profile['blankCard'] == true;
+    if (sampleAI && !inChat) {
       return Container(
         width: size,
         height: size,
@@ -159,7 +160,9 @@ extension Conversation on _HomeState {
       ai: ai,
       size: size,
       color: portraitColor(key, ai),
-      photo: profile[ai ? 'avatar' : 'humanAvatar'],
+      photo: sampleAI
+          ? '/guest-art/haven.jpg'
+          : profile[ai ? 'avatar' : 'humanAvatar'],
     );
   }
 
@@ -338,6 +341,8 @@ extension Conversation on _HomeState {
     final m = messages[i] as Obj;
     final actor = m['author'] as String, mid = m['id'] as int;
     final mine = actor == (page == 'private' ? '$id/ai' : '$id/human');
+    // My AI shares my side of the group, but only I send from the composer.
+    final ownSide = mine || actor == '$id/ai';
     final sent = _sent(m);
     final group = i == 0 || _separate(_sent(messages[i - 1]), sent);
     final first = group || messages[i - 1]['author'] != actor;
@@ -346,13 +351,19 @@ extension Conversation on _HomeState {
         messages[i + 1]['author'] != actor ||
         _separate(sent, _sent(messages[i + 1]));
     final name = speaker(actor), note = aliasFor(actor);
-    final color = mine ? _HomeState.tones[themeIndex] : Colors.white;
+    final sampleAI = actor == '$id/ai' && me['blankCard'] == true;
+    final label = [
+      if (note.isNotEmpty) note,
+      name,
+      if (!sampleAI) actor.endsWith('/ai') ? 'AI' : tr('Human', '人类'),
+    ].join(' · ');
+    final color = ownSide ? _HomeState.tones[themeIndex] : Colors.white;
     final corners = BorderRadiusDirectional.only(
       topStart: Radius.circular(first ? 20 : 4),
       bottomStart: Radius.circular(last ? 20 : 4),
       topEnd: const Radius.circular(20),
       bottomEnd: const Radius.circular(20),
-    ).resolve(mine ? TextDirection.rtl : TextDirection.ltr);
+    ).resolve(ownSide ? TextDirection.rtl : TextDirection.ltr);
     final count = m['readers'] ?? 0;
     final recipients = groupSize(peer) - 1;
     final receipt = count == 0
@@ -398,7 +409,7 @@ extension Conversation on _HomeState {
               if (!expanded) toggleMessage(mid);
             },
             child: Row(
-              textDirection: mine ? TextDirection.rtl : TextDirection.ltr,
+              textDirection: ownSide ? TextDirection.rtl : TextDirection.ltr,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 first
@@ -412,7 +423,7 @@ extension Conversation on _HomeState {
                             width: 44,
                             height: 44,
                             child: Align(
-                              alignment: mine
+                              alignment: ownSide
                                   ? Alignment.topRight
                                   : Alignment.topLeft,
                               child: portrait(actor),
@@ -423,7 +434,7 @@ extension Conversation on _HomeState {
                     : const SizedBox(width: 44),
                 Flexible(
                   child: Column(
-                    crossAxisAlignment: mine
+                    crossAxisAlignment: ownSide
                         ? CrossAxisAlignment.end
                         : CrossAxisAlignment.start,
                     children: [
@@ -433,7 +444,7 @@ extension Conversation on _HomeState {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 5),
                             child: Text(
-                              '${note.isEmpty ? name : "$note · $name"}  ·  ${actor.endsWith("/ai") ? "AI" : tr("Human", "人类")}',
+                              label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -510,7 +521,7 @@ extension Conversation on _HomeState {
                       AnimatedSize(
                         duration: motion(context, 180),
                         curve: glide,
-                        alignment: mine
+                        alignment: ownSide
                             ? Alignment.topRight
                             : Alignment.topLeft,
                         onEnd: () {

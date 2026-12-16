@@ -123,6 +123,7 @@ Future<String?> _preparePhoto(
 class _ProfileEditor extends StatefulWidget {
   final Obj profile;
   final Obj showcases;
+  final bool allowWelcome;
   final List<Obj> friends;
   final Widget Function(String) friendPortrait;
   final Color color;
@@ -130,6 +131,7 @@ class _ProfileEditor extends StatefulWidget {
   final String Function(String, String) tr;
   final Future<void> Function(Obj) save;
   const _ProfileEditor({
+    required this.allowWelcome,
     required this.profile,
     required this.showcases,
     required this.friends,
@@ -154,6 +156,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
   late String tag2 = widget.profile['tag2'] ?? '';
   late final String? original = widget.profile[ai ? 'avatar' : 'humanAvatar'];
   late String? photo = original;
+  late bool showOnWelcome = widget.profile['showOnWelcome'] == true;
   late String tagColor = widget.profile['tagColor'] ?? _defaultTagColor;
   late String tag2Color = widget.profile['tag2Color'] ?? _defaultTagColor;
   late bool matchPhoto = widget.profile['matchPhoto'] == true;
@@ -220,6 +223,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         setState(() {
           if (index == null) {
             photo = result;
+            showOnWelcome = false;
           } else {
             mode = 'image';
             slots[index] = {'type': 'image', 'url': result};
@@ -270,6 +274,11 @@ class _ProfileEditorState extends State<_ProfileEditor> {
         if (ai) 'matchPhoto': matchPhoto,
         if (ai && mode != null) ...{'showcaseMode': mode, 'showcases': rows},
         if (photo != original) 'avatar': photo,
+        if (widget.allowWelcome &&
+            photo != null &&
+            (photo != original ||
+                showOnWelcome != (widget.profile['showOnWelcome'] == true)))
+          'showOnWelcome': showOnWelcome,
       });
       if (mounted) Navigator.pop(context);
     } catch (_) {
@@ -389,9 +398,9 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                   Expanded(
                     child: Text(
                       newCard
-                          ? tr('Create AI card', '制作小机名片')
+                          ? tr('Create AI card', '制作 AI 名片')
                           : ai
-                          ? tr('Edit AI', '编辑小机')
+                          ? tr('Edit AI', '编辑 AI')
                           : tr('Edit profile', '编辑我的资料'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
@@ -594,7 +603,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                       const SizedBox(height: 18),
                       field(
                         newCard
-                            ? tr('AI name', '小机名字')
+                            ? tr('AI name', 'AI 名字')
                             : tr('Display name', '名字'),
                         name,
                         20,
@@ -617,7 +626,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                         (v) => setState(() => bio = v),
                         about: ai,
                         hint: ai
-                            ? tr('Introduce your AI', '介绍一下你的小机')
+                            ? tr('Introduce your AI', '介绍一下你的 AI')
                             : tr('A little about you', '一句话介绍自己'),
                       ),
                       if (ai) ...[
@@ -644,6 +653,24 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                           suffix: colorButton(false),
                         ),
                       ],
+                      if (widget.allowWelcome && photo != null)
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          value: showOnWelcome,
+                          onChanged: busy
+                              ? null
+                              : (value) => setState(
+                                  () => showOnWelcome = value == true,
+                                ),
+                          title: Text(
+                            tr(
+                              'Show this AI avatar on the public welcome page',
+                              '允许在登录前的欢迎页展示这张 AI 头像',
+                            ),
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
                       if (error != null)
                         Text(
                           error!,

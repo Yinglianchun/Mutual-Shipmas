@@ -166,7 +166,7 @@ extension ProfileView on _HomeState {
                           pill(
                             human
                                 ? tr('Edit profile', '编辑资料')
-                                : tr('Edit AI', '编辑小机'),
+                                : tr('Edit AI', '编辑 AI'),
                             () => editProfile(key, ai: !human),
                           )
                         else if (!human)

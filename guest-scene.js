@@ -80,7 +80,7 @@ export function seedGuest(s,lang='en'){
  const friends=['rue','alix','finn','lumi']
  const people=cast(t)
  for(const [id,humanName] of people){
-  const name=id==='guest'?t('Your AI','我的小机'):id[0].toUpperCase()+id.slice(1)
+  const name=id==='guest'?t('Your AI','我的 AI'):id[0].toUpperCase()+id.slice(1)
   s.createOwnedAI(id==='guest'?'guest':'guest-'+id,{handle:id,name,humanName})
  }
  for(const peer of friends){
@@ -143,7 +143,7 @@ export function seedGuest(s,lang='en'){
  datePost.run(ago(7),shared)
 
  act(s,'guest/human','join',{peer:'alix'})
- act(s,'guest/human','groupName',{peer:'alix',name:t('Platform Four','四号站台')})
+ act(s,'guest/human','groupName',{peer:'alix',name:t('One Big Happy Family','相亲相爱一家人')})
  const dateMessage=s.db.prepare('UPDATE chats SET sentAt=? WHERE id=?')
  function say(author,minutes,body,replyTo,room='shared'){
   const peer=author.startsWith('alix/')?'guest':'alix'
