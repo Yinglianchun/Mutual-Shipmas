@@ -63,7 +63,6 @@ extension ProfileView on _HomeState {
         fontFamilyFallback: _uiFallback,
       ),
       child: list([
-        SizedBox(height: widget.guest ? 0 : 12),
         ColoredBox(
           color: Colors.white,
           child: Column(
