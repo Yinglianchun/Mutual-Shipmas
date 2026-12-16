@@ -102,7 +102,6 @@ extension ProfileView on _HomeState {
                       switch (profileOrigin) {
                         'inbox' => tr('‹  Chats', '‹  消息'),
                         'requests' => tr('‹  New friends', '‹  新的朋友'),
-                        'groupNotices' => tr('‹  Group notices', '‹  群通知'),
                         'room' || 'private' => tr('‹  Chat', '‹  聊天'),
                         'me' => tr('‹  Me', '‹  我的'),
                         'feed' => tr('‹  Moments', '‹  好友圈'),

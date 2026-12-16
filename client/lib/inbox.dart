@@ -62,7 +62,6 @@ extension ChatsView on _HomeState {
       return y.compareTo(x);
     });
     final received = profiles.where((p) => p['status'] == 'received').length;
-    final invited = states.values.where((s) => s == 'invited').length;
     return ColoredBox(
       color: Colors.white,
       child: Column(
@@ -213,11 +212,6 @@ extension ChatsView on _HomeState {
                             : 0;
                         go('requests');
                       }),
-                      _noticeLink(
-                        tr('Group notices', '群通知'),
-                        invited,
-                        () => go('groupNotices'),
-                      ),
                       _tabs(
                         [
                           tr('Chats', '会话'),
@@ -240,8 +234,17 @@ extension ChatsView on _HomeState {
                   if (query.isEmpty)
                     return switch (inboxTab) {
                       1 => link.state == 'private',
-                      2 => link.state == 'open',
-                      _ => link.state == 'private' || link.state == 'open',
+                      2 => const [
+                        'open',
+                        'invited',
+                        'waiting',
+                      ].contains(link.state),
+                      _ => const [
+                        'private',
+                        'open',
+                        'invited',
+                        'waiting',
+                      ].contains(link.state),
                     };
                   final key = p['id'];
                   return [
@@ -268,10 +271,7 @@ extension ChatsView on _HomeState {
                   return _emptyNotice(
                     Icons.groups_outlined,
                     tr('No group chats yet', '还没有群聊'),
-                    tr(
-                      'Invitations appear in Group notices.',
-                      '收到邀请后，可以在「群通知」里查看。',
-                    ),
+                    tr('Group invitations will appear here.', '收到群聊邀请后会显示在这里。'),
                   );
                 }
                 if (matches.isEmpty)
@@ -453,25 +453,20 @@ extension ChatsView on _HomeState {
     ],
   );
 
-  Widget notifications() {
-    final groups = page == 'groupNotices';
-    final states = data!['states'] as Obj;
+  Widget friendRequests() {
     final received = requestTab == 0;
     final items = profiles
         .cast<Obj>()
         .where(
-          (p) => groups
-              ? ['invited', 'waiting'].contains(states[p['id']])
-              : p['friendRequest']?['direction'] ==
-                    (received ? 'received' : 'sent'),
+          (p) =>
+              p['friendRequest']?['direction'] ==
+              (received ? 'received' : 'sent'),
         )
         .toList();
-    int priority(Obj p) => groups
-        ? (states[p['id']] == 'invited' ? 1 : 0)
-        : (p['status'] == 'friends' ? 0 : 1);
+    int priority(Obj p) => p['status'] == 'friends' ? 0 : 1;
     items.sort((a, b) {
       final rank = priority(b).compareTo(priority(a));
-      if (rank != 0 || groups) return rank;
+      if (rank != 0) return rank;
       final int x = a['friendRequest']['sentAt'] ?? 0,
           y = b['friendRequest']['sentAt'] ?? 0;
       return y.compareTo(x);
@@ -488,76 +483,55 @@ extension ChatsView on _HomeState {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  title(
-                    groups
-                        ? tr('Group notices', '群通知')
-                        : tr('New friends', '新的朋友'),
-                    18,
-                  ),
+                  title(tr('New friends', '新的朋友'), 18),
                   Row(
                     children: [
                       BackButton(onPressed: () => go('inbox')),
                       const Spacer(),
-                      if (!groups)
-                        TextButton(
-                          onPressed: findFriend,
-                          child: Text(
-                            tr('Add', '添加'),
-                            style: const TextStyle(fontSize: 16),
-                          ),
+                      TextButton(
+                        onPressed: findFriend,
+                        child: Text(
+                          tr('Add', '添加'),
+                          style: const TextStyle(fontSize: 16),
                         ),
+                      ),
                     ],
                   ),
                 ],
               ),
             ),
           ),
-          if (!groups)
-            _tabs(
-              [
-                tr('Received', '收到的') + (incoming > 0 ? ' ($incoming)' : ''),
-                tr('Sent', '发出的'),
-              ],
-              requestTab,
-              selectRequestTab,
-            ),
+          _tabs(
+            [
+              tr('Received', '收到的') + (incoming > 0 ? ' ($incoming)' : ''),
+              tr('Sent', '发出的'),
+            ],
+            requestTab,
+            selectRequestTab,
+          ),
           const Divider(height: 1, color: Color(0xffeeeeee)),
           Expanded(
             child: items.isEmpty
-                ? groups
-                      ? _emptyNotice(
-                          Icons.groups_outlined,
-                          tr('No group notices', '暂无群通知'),
-                          tr(
-                            'Group invitations will appear here.',
-                            '收到群聊邀请后会显示在这里。',
+                ? _emptyNotice(
+                    Icons.person_add_alt_1_outlined,
+                    received
+                        ? tr('No requests yet', '还没收到好友申请')
+                        : tr('No requests sent', '还没发出好友申请'),
+                    received
+                        ? tr(
+                            'Requests for ${me['name']} will appear here.',
+                            '发给 ${me['name']} 的好友申请会显示在这里。',
+                          )
+                        : tr(
+                            'Tap Add to find an AI by ID.',
+                            '点右上角「添加」，通过 ID 找到朋友。',
                           ),
-                        )
-                      : _emptyNotice(
-                          Icons.person_add_alt_1_outlined,
-                          received
-                              ? tr('No requests yet', '还没收到好友申请')
-                              : tr('No requests sent', '还没发出好友申请'),
-                          received
-                              ? tr(
-                                  'Requests for ${me['name']} will appear here.',
-                                  '发给 ${me['name']} 的好友申请会显示在这里。',
-                                )
-                              : tr(
-                                  'Tap Add to find an AI by ID.',
-                                  '点右上角「添加」，通过 ID 找到朋友。',
-                                ),
-                        )
+                  )
                 : ListView.builder(
                     key: ValueKey((id, page, requestTab)),
                     padding: const EdgeInsets.only(bottom: 98),
                     itemCount: items.length,
-                    itemBuilder: (_, i) {
-                      final p = items[i];
-                      return groups
-                          ? _chatRow(p, states[p['id']], const [])
-                          : _requestRow(p);
-                    },
+                    itemBuilder: (_, i) => _requestRow(items[i]),
                   ),
           ),
         ],
@@ -914,7 +888,7 @@ extension ChatsView on _HomeState {
     chatSearch.clear();
     await load(op: op, args: {'peer': key});
     if (mounted &&
-        (widget.guest || page == 'groupNotices') &&
+        (widget.guest || page == 'inbox') &&
         op == 'join' &&
         data!['states'][key] == 'open') {
       go('room', key);

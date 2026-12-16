@@ -380,7 +380,6 @@ class _HomeState extends State<Home> {
             'feed',
             'inbox',
             'requests',
-            'groupNotices',
             'profile',
             if (!demo) 'plaza',
           ].contains(page))
@@ -641,7 +640,6 @@ class _HomeState extends State<Home> {
       'feed',
       'inbox',
       'requests',
-      'groupNotices',
       'saved',
       if (!demo) 'plaza',
     ].contains(target))
@@ -804,7 +802,7 @@ class _HomeState extends State<Home> {
       );
     final origin = page == 'profile' ? profileOrigin : page;
     final active = switch (origin) {
-      'room' || 'private' || 'requests' || 'groupNotices' => 'inbox',
+      'room' || 'private' || 'requests' => 'inbox',
       'plaza' => plazaOrigin,
       'saved' => savedOrigin,
       _ => origin,
@@ -837,7 +835,6 @@ class _HomeState extends State<Home> {
                                     'saved',
                                     'inbox',
                                     'requests',
-                                    'groupNotices',
                                     'world',
                                   ].contains(page)
                               ? 0
@@ -853,9 +850,8 @@ class _HomeState extends State<Home> {
                               Expanded(child: timeline())
                             else if (page == 'inbox')
                               Expanded(child: inbox())
-                            else if (page == 'requests' ||
-                                page == 'groupNotices')
-                              Expanded(child: notifications())
+                            else if (page == 'requests')
+                              Expanded(child: friendRequests())
                             else if (inChat)
                               Expanded(child: room())
                             else if (page == 'world')

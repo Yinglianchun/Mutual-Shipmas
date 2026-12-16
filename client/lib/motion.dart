@@ -634,7 +634,7 @@ class _PageMotionState extends State<PageMotion>
         (Dock.tabs.indexOf(widget.tab) - Dock.tabs.indexOf(old.tab)).sign;
     final profile = widget.page == 'profile' || old.page == 'profile';
     if (direction == 0 && !profile) {
-      const subpages = ['plaza', 'requests', 'groupNotices'];
+      const subpages = ['plaza', 'requests'];
       if (subpages.contains(widget.page)) direction = 1;
       if (subpages.contains(old.page)) direction = -1;
     }
