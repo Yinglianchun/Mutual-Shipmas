@@ -29,7 +29,7 @@ TextStyle _listTitle(bool first, {bool seen = false}) {
 
 const _type = TextStyle(
   fontFamily: 'Plex',
-  fontFamilyFallback: ['NotoSC'],
+  fontFamilyFallback: _uiFallback,
   fontSize: 11,
   letterSpacing: .8,
   color: _faint,
@@ -255,7 +255,7 @@ class _Pill extends StatelessWidget {
         minimumSize: const Size(0, 48),
         textStyle: const TextStyle(
           fontFamily: 'DM',
-          fontFamilyFallback: ['NotoSC'],
+          fontFamilyFallback: _uiFallback,
           fontSize: 14.5,
           fontWeight: FontWeight.w600,
         ),
@@ -820,7 +820,7 @@ Widget _topicChip(
                 height: 1.3,
                 color: active ? Colors.white : ink,
                 fontFamily: 'DM',
-                fontFamilyFallback: const ['NotoSC'],
+                fontFamilyFallback: _uiFallback,
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),

@@ -52,6 +52,10 @@ try{
  await page.locator('#sample').waitFor({state:'visible'})
  release()
  await page.locator('#launch').waitFor({state:'detached'})
+ const startup=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
+ assert.ok(startup.includes(url+'/assets/assets/interface-sc.ttf'))
+ assert.ok(!startup.some(path=>/NotoSansSC\.ttf|card-song\.otf|cormorant-|fonts\.gstatic\.com/.test(path)),
+  'Login must not wait for full CJK, card faces or external fonts')
  await page.route('**/flutter_bootstrap.js',r=>r.abort(),{times:2})
  await page.goto(url)
  await page.getByRole('button',{name:'Retry'}).waitFor()
@@ -68,7 +72,14 @@ try{
  await Promise.all([page.waitForResponse(url+'/session'),page.getByRole('button',{name:'Retry'}).click()])
  await page.locator('#launch').waitFor({state:'detached'})
  await page.waitForTimeout(700)
+ // The full font can stay in flight while a guest enters a conversation.
+ let finishFont
+ const blockedFont=new Promise(resolve=>{finishFont=resolve})
+ const fullFont=url+'/assets/NotoSansSC.ttf'
+ await page.route(fullFont,async r=>{await blockedFont;await r.continue()},{times:1})
+ const requestedFont=page.waitForRequest(fullFont)
  const initial=await guest('state',()=>page.mouse.click(185,611))
+ await requestedFont
  assert.equal(initial.groups.find(g=>g.peer==='alix').name,'One Big Happy Family')
  assert.match(initial.rooms.alix.at(-1).body,/Birdsong/)
  await page.waitForTimeout(700)
@@ -77,6 +88,9 @@ try{
  await page.waitForTimeout(350)
  const reply=await guest('send',()=>page.mouse.click(352,806))
  assert.match(reply.rooms.alix.at(-1).body,/first note/)
+ const loadedFont=page.waitForResponse(fullFont)
+ finishFont()
+ assert.equal((await loadedFont).status(),200)
  const reopened=await guest('state',()=>page.goto(url+'/?try=chat'))
  assert.equal(reopened.rooms.alix.at(-1).body,reply.rooms.alix.at(-1).body)
  assert.equal(page.url(),url+'/')

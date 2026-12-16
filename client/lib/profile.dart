@@ -59,7 +59,7 @@ extension ProfileView on _HomeState {
       style: const TextStyle(
         fontFamily: 'DM',
         color: ink,
-        fontFamilyFallback: ['NotoSC'],
+        fontFamilyFallback: _uiFallback,
       ),
       child: list([
         SizedBox(height: widget.guest ? 0 : 12),

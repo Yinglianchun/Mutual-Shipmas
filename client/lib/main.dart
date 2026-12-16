@@ -13,8 +13,10 @@ import 'package:flutter/services.dart'
         Clipboard,
         ClipboardData,
         FilteringTextInputFormatter,
+        FontLoader,
         KeyDownEvent,
-        LogicalKeyboardKey;
+        LogicalKeyboardKey,
+        rootBundle;
 import 'package:http/http.dart' as http;
 
 import 'package:flutter_svg/flutter_svg.dart';
@@ -49,13 +51,14 @@ const ink = Color(0xff282828),
     paper = Color(0xfff5f5f5),
     grey = Color(0xffe8e8e8);
 typedef Obj = Map<String, dynamic>;
+const _uiFallback = ['InterfaceSC', 'NotoSC'];
 void main() => runApp(
   MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'Mutual',
     theme: ThemeData(
       fontFamily: 'DM',
-      fontFamilyFallback: const ['NotoSC'],
+      fontFamilyFallback: _uiFallback,
       colorScheme: ColorScheme.fromSeed(
         seedColor: ink,
       ).copyWith(primary: ink, surface: paper, onSurface: ink),
@@ -365,6 +368,7 @@ class _HomeState extends State<Home> {
     super.initState();
     scroll.addListener(markSeen);
     load();
+    _loadSocialFonts();
     var today = DateTime.now();
     timer = Timer.periodic(const Duration(seconds: 3), (_) {
       final now = DateTime.now();

@@ -2,7 +2,7 @@ part of 'main.dart';
 
 const placeholder = Color(0xffc9c9c9);
 
-const _cardFallback = ['CardSong', 'NotoSC'];
+const _cardFallback = ['CardSong', ..._uiFallback];
 
 // The printed card keeps its own typography in either interface language.
 String _cardShowcase(String? mode) => _showcaseLabel(mode, (en, _) => en);

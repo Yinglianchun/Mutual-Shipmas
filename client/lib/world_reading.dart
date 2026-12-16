@@ -10,7 +10,7 @@ TextStyle _readerSerif(
   Color color = _pageInk,
 }) => TextStyle(
   fontFamily: 'Baskerville',
-  fontFamilyFallback: const ['CardSong', 'NotoSC'],
+  fontFamilyFallback: _cardFallback,
   fontSize: size,
   height: height,
   fontWeight: FontWeight.w400,

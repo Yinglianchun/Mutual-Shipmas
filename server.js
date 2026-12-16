@@ -115,7 +115,7 @@ createServer(async(req,res)=>{
    if(publicOrigin&&entry&&req.headers['sec-fetch-dest']==='document'){
     res.setHeader('Cloudflare-CDN-Cache-Control','public, max-age=3600')
    }
-   if(publicOrigin&&/^(?:canvaskit\/.*\.(?:wasm|js)|assets\/.*\.(?:ttf|woff2))$/.test(file)){
+   if(publicOrigin&&/^(?:canvaskit\/.*\.(?:wasm|js)|assets\/.*\.(?:ttf|woff2)|assets\/assets\/.*\.otf)$/.test(file)){
     res.setHeader('Cache-Control','public, max-age=3600')
     res.setHeader('Cloudflare-CDN-Cache-Control','public, max-age=86400')
    }

@@ -1,5 +1,33 @@
 part of 'main.dart';
 
+// Flutter repaints text after a font is registered. Never hold the first page
+// or a session retry on the download of a full CJK or decorative font.
+final _fontRequests = <String>{};
+Future<void> _loadFont(String family, String asset) async {
+  if (!_fontRequests.add(asset)) return;
+  try {
+    final loader = FontLoader(family)..addFont(rootBundle.load(asset));
+    await loader.load();
+  } catch (_) {
+    _fontRequests.remove(asset);
+  }
+}
+
+void _loadSocialFonts() {
+  _loadFont('NotoSC', 'NotoSansSC.ttf');
+  _loadFont('CardSong', 'assets/card-song.otf');
+  _loadFont('Inria', 'assets/inriaserif.ttf');
+  _loadFont('Cormorant', 'assets/cormorant-medium.ttf');
+  _loadFont('Cormorant', 'assets/cormorant-italic.ttf');
+  _loadFont('Playfair', 'assets/playfair-bold.ttf');
+  _loadFont('Playfair', 'assets/playfair-italic.ttf');
+  _loadFont('Fell', 'assets/im-fell-english.ttf');
+  _loadFont('Cinzel', 'assets/cinzel.ttf');
+  _loadFont('Caveat', 'assets/caveat-semibold.ttf');
+  _loadFont('EBGaramond', 'assets/eb-garamond-semibold.ttf');
+  _loadFont('Marcellus', 'assets/marcellus.ttf');
+}
+
 // Numbers match the printed samples. Only the stable id is saved on the AI.
 enum _CardFont {
   original(

@@ -372,6 +372,12 @@ class _FirstAI extends StatefulWidget {
 }
 
 class _FirstAIState extends State<_FirstAI> {
+  @override
+  void initState() {
+    super.initState();
+    _loadFont('NotoSC', 'NotoSansSC.ttf');
+  }
+
   final human = TextEditingController();
   final name = TextEditingController();
   final handle = TextEditingController();
@@ -587,7 +593,7 @@ class _AuthFrame extends StatelessWidget {
                                     title!,
                                     style: TextStyle(
                                       fontFamily: zh
-                                          ? 'CardSong'
+                                          ? 'WelcomeSong'
                                           : 'Baskerville',
                                       fontSize: 26,
                                       height: 1.26,
@@ -661,7 +667,7 @@ class _WelcomeTitle extends StatelessWidget {
                   '你的 AI，\n会和谁成为朋友？',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: 'CardSong',
+                    fontFamily: 'WelcomeSong',
                     fontSize: width * .078,
                     height: 1.35,
                     letterSpacing: .5,

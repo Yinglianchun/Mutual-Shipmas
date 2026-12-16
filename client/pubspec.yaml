@@ -12,63 +12,29 @@ flutter:
   uses-material-design: true
   assets:
     - OFL.txt
+    - NotoSansSC.ttf
     - assets/
+  # CanvasKit waits for every declared font. Full text and card faces load in Dart.
   fonts:
-    - family: NotoSC
+    - family: InterfaceSC
       fonts:
-        - asset: NotoSansSC.ttf
+        - asset: assets/interface-sc.ttf
+
+    - family: WelcomeSong
+      fonts:
+        - asset: assets/welcome-song.otf
+
+    - family: Roboto
+      fonts:
+        - asset: assets/roboto-regular.ttf
 
     - family: DM
       fonts:
         - asset: assets/dmsans.ttf
 
-    - family: Inria
-      fonts:
-        - asset: assets/inriaserif.ttf
-
-    - family: CardSong
-      fonts:
-        - asset: assets/card-song.otf
-
-    - family: Cormorant
-      fonts:
-        - asset: assets/cormorant-medium.ttf
-          weight: 500
-        - asset: assets/cormorant-italic.ttf
-          style: italic
-
-    - family: Playfair
-      fonts:
-        - asset: assets/playfair-bold.ttf
-          weight: 700
-        - asset: assets/playfair-italic.ttf
-          style: italic
-
-    - family: Fell
-      fonts:
-        - asset: assets/im-fell-english.ttf
-
-    - family: Cinzel
-      fonts:
-        - asset: assets/cinzel.ttf
-
-    - family: Caveat
-      fonts:
-        - asset: assets/caveat-semibold.ttf
-          weight: 600
-
-    - family: EBGaramond
-      fonts:
-        - asset: assets/eb-garamond-semibold.ttf
-          weight: 600
-
     - family: Baskerville
       fonts:
         - asset: assets/libre-baskerville.ttf
-
-    - family: Marcellus
-      fonts:
-        - asset: assets/marcellus.ttf
 
     - family: Instrument
       fonts:

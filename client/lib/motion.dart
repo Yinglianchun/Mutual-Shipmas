@@ -219,7 +219,7 @@ class _BubbleArrivalState extends State<_BubbleArrival>
                               widget.text,
                               style: const TextStyle(
                                 fontFamily: 'DM',
-                                fontFamilyFallback: ['NotoSC'],
+                                fontFamilyFallback: _uiFallback,
                                 fontSize: 15,
                                 height: 1.35,
                                 fontWeight: FontWeight.w400,
