@@ -171,10 +171,19 @@ createServer(async(req,res)=>{
   if(readingOps.has(op)){
    if(main.prepareNews){
     if(guest)usePublicNews(s.db,main.db)
-    if(op==='world')await main.prepareNews()
+    if(op==='world'||op==='capsule_draw')await main.prepareNews()
     if(guest&&guests.find(req)!==guest)return json({error:'Guest session expired'},401)
    }
    const online=op==='world_follow'||op==='world_unfollow'
+   // Wait until the guest has access to the shared edition before choosing a gift.
+   if(guest&&op==='world'&&!guest.greeted){
+    const ai=s.tokenFor('guest/ai')
+    const gift=s.act(ai,'capsule_draw',{})
+    if(gift){
+     s.act(ai,'capsule_gift',{id:gift.id})
+     guest.greeted=true
+    }
+   }
    const prefs=data.lang==='zh'||data.lang==='en'?{lang:data.lang}:{}
    const args=op==='world'?{...prefs,...data.args}:data.args??{}
    const result=online?await reader.change(s.db,id+'/human',op,args,!!guest||demo):call(op,args)

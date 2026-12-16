@@ -41,8 +41,10 @@ export function saveNews(db,items){
    if(!(a.publishedAt>now-week&&a.publishedAt<=now))continue
    insert.run(a.id??'news-'+randomUUID(),a.url,a.topic,a.source,a.lang??'en',a.title,a.summary,a.body,a.publishedAt,a.imageUrl||null)
   }
-  // A previously read story (and its verbatim quotes) must stay intact.
-  db.prepare("DELETE FROM worldNews WHERE publishedAt<=? AND NOT EXISTS (SELECT 1 FROM worldHistory WHERE articleId=worldNews.id)").run(now-week)
+  // Keep reads and sealed gifts. Temporary guest stores expire after 30 minutes.
+  db.prepare(`DELETE FROM worldNews WHERE publishedAt<=?
+    AND NOT EXISTS (SELECT 1 FROM worldHistory WHERE articleId=worldNews.id)
+    AND NOT EXISTS (SELECT 1 FROM capsules WHERE articleId=worldNews.id)`).run(now-week-30*60000)
   db.exec('COMMIT')
  }catch(e){db.exec('ROLLBACK');throw e}
 }
@@ -57,7 +59,7 @@ export function newsArticle(db,id,body=false){
  return optionalImage(source?.prepare('SELECT '+fields+(body?',body':'')+' FROM worldNews WHERE id=?').get(id))
 }
 
-export function currentNews(db,seen,archive){
+export function currentNews(db,seen=[],archive=[]){
  const source=catalogues.get(db)
  if(!source)return undefined
  const items=source.prepare(`WITH publishers AS (

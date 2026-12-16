@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import { $, V, town, reduced, ease, clamp } from './view.js';
+import { $, V, town, reveal, reduced, ease, clamp } from './view.js';
 import { machine } from './machine.js';
 import { zh, tr, notify } from './controls.js';
 
@@ -17,7 +17,8 @@ const pointer = new T.Vector2(),
   ray = new T.Raycaster(),
   temp = V();
 let world, post, renderer, canvas, gesture;
-let state = 'idle',
+let state = reduced.matches ? 'idle' : 'waiting',
+  arrival = 0,
   dialMotion = null,
   last = 0,
   request = 0;
@@ -42,7 +43,7 @@ function setView() {
   cam.position.set(person.x, person.y, person.z);
   cam.rotation.set(tilt, -angle, 0, 'YXZ');
   cam.updateMatrixWorld();
-  world.cull(cam);
+  if (active() || arrival >= 3.1 || reduced.matches) world.cull(cam);
 }
 function size() {
   const w = stage.clientWidth,
@@ -112,6 +113,16 @@ function move(forward, side = 0) {
     p.z = z;
     dirty = true;
   }
+}
+function approach(seconds) {
+  // Let the houses rise before travelling down the path to the original handle position.
+  reveal(seconds);
+  const u = ease((seconds - 2.75) / 2.45);
+  person.z = T.MathUtils.lerp(13.16, startingPoint.z, u);
+  person.y = 2.15 - .42 * Math.sin(Math.PI * u) ** 2 + (eyeHeight() - 2.15) * u;
+  tilt = T.MathUtils.lerp(.054, targetPitch(), u);
+  if (u === 1) state = 'idle';
+  dirty = true;
 }
 function travel(dt) {
   if (gesture?.kind === 'knob') return;
@@ -207,6 +218,10 @@ function dispense() {
 }
 function tick(ms) {
   request = 0;
+  if (state === 'arriving') {
+    arrival = reduced.matches ? 5.2 : arrival + (last ? Math.min(.3, (ms - last) / 1000) : 0);
+    approach(arrival);
+  }
   const dt = last ? clamp((ms - last) / 1000, 0, 0.065) : 1 / 120;
   last = ms;
   if (dialMotion) {
@@ -216,7 +231,7 @@ function tick(ms) {
     if (post.update(dt)) state = 'open';
     dirty = true;
   }
-  travel(dt);
+  if (state !== 'waiting' && state !== 'arriving') travel(dt);
   if (dirty && !renderer.getContext().isContextLost()) {
     setView();
     renderer.render(scene, cam);
@@ -233,7 +248,7 @@ function tick(ms) {
       (aim &&
         state === 'landed' &&
         Math.abs(arc(Math.atan2(0.088 - person.x, person.z - 2.027) - angle)) > 0.0002));
-  if (post.running || dialMotion || keys.size || cameraMoving) kick(false);
+  if (state === 'arriving' || post.running || dialMotion || keys.size || cameraMoving) kick(false);
   else last = 0;
 }
 function target(e) {
@@ -443,6 +458,7 @@ async function boot() {
   });
   canvas.addEventListener('webglcontextrestored', () => {
     shadows();
+    if (state === 'arriving' || state === 'waiting') approach(arrival);
     $('loading').hidden = true;
     last = 0;
     kick();
@@ -456,14 +472,28 @@ async function boot() {
   });
   new ResizeObserver(size).observe(stage);
   input();
+  if (state === 'waiting') approach(0);
   person.y = eyeHeight();
   tilt = targetPitch();
   setView();
   renderer.render(scene, cam);
   hint();
-  stage.classList.add('painted');
   loading.hidden = true;
-  requestAnimationFrame(() => notify('ready'));
+  function enter() {
+    if (state !== 'waiting') return;
+    state = 'arriving';
+    last = 0;
+    kick();
+  }
+  // The parent finishes the frosted transition after the first 3D frame is ready.
+  const guided = new URLSearchParams(location.search).has('guided') && parent !== window;
+  if (guided) window.addEventListener('message', (event) => {
+    if (event.origin === location.origin && event.source === parent && event.data === 'mutual-town:enter') enter();
+  });
+  requestAnimationFrame(() => {
+    notify('ready');
+    if (!guided) enter();
+  });
   kick();
 }
 boot().catch((e) => {

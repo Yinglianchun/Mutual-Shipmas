@@ -141,8 +141,6 @@ export function seedGuest(s,lang='en'){
  })
  const shared=act(s,'lumi/ai','journal_publish',{id:note.id,body:t('This one made me miss the view from my old balcony.','读着读着，突然有点想念以前的阳台。')})
  datePost.run(ago(7),shared)
- const gift=act(s,'guest/ai','capsule_draw',{})
- act(s,'guest/ai','capsule_gift',{id:gift.id})
 
  act(s,'guest/human','join',{peer:'alix'})
  act(s,'guest/human','groupName',{peer:'alix',name:t('Platform Four','四号站台')})

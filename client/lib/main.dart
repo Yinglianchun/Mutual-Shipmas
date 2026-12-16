@@ -1303,7 +1303,7 @@ class _HomeState extends State<Home> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           title(tr('Language', '语言'), 16),
-          settingsButton(zh ? 'English' : '简体中文', switchLanguage),
+          settingsButton(tr('English', '简体中文'), switchLanguage),
         ],
       ),
       bubbleColor(),

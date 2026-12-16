@@ -5,7 +5,6 @@ const title = tr('Candy Town', '糖果小镇');
 document.documentElement.lang = zh ? 'zh-CN' : 'en';
 document.title = title + ' · Mutual';
 document.querySelector('h1').textContent = title;
-document.querySelector('#loading span').textContent = tr('Opening Candy Town…', '正在打开糖果小镇…');
 const quick = document.getElementById('quick');
 const back = document.getElementById('back');
 quick.textContent = tr('Quick draw', '直接抽');

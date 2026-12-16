@@ -33,11 +33,7 @@
   #move-pad { position:fixed; left:14px; bottom:calc(var(--bottom) + 54px); display:grid; grid-template-columns:repeat(3,44px); gap:4px }
   #move-pad button { border-radius:14px; font-size:21px; padding:0; touch-action:none }
   #move-pad button:first-child { grid-column:2 }
-  #loading { display:grid; align-content:start; justify-items:center; padding:calc(31vh - 22px) 20px 0; gap:14px; text-align:center; background:#f5f5f4; color:#333; font-size:14px }
-  #loading svg { width:44px; height:44px; stroke-width:1.1; animation:wind 1.5s ease-in-out infinite }
-  .painted canvas { animation:enter .62s cubic-bezier(.3,0,.15,1) backwards }
-  @keyframes enter { from { clip-path:circle(22px at 50% 31%); filter:grayscale(1) } to { clip-path:circle(105vmax at 50% 31%); filter:grayscale(0) } }
-  @keyframes wind { 0%,100%{ transform:rotate(-20deg) } 60%{ transform:rotate(75deg) } }
+  #loading { display:grid; place-items:center; padding:20px; text-align:center; background:#fff3e7e6; color:#693e36; font-size:14px }
   @media(max-width:368px){ header { left:12px;right:12px } header button { font-size:12px; padding:0 9px } h1 { font-size:13px; padding:0 12px } }
   @media(max-width:330px){ #action,#return { left:calc(50% + 15px); padding:0 12px; font-size:13px } }
   @media(prefers-reduced-motion:reduce){ * { animation:none!important; transition:none!important } }
@@ -50,8 +46,7 @@
   <button id="quick">Quick draw</button>
 </header>
 <main id="stage">
-  <div id="loading" role="status">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><rect x="4" y="10.5" width="16" height="3" rx="1.5" fill="currentColor"/></svg>
+  <div id="loading" role="status" hidden>
     <span></span>
   </div>
   <button id="walk" hidden aria-expanded="false" aria-controls="move-pad">

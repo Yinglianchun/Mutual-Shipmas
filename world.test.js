@@ -421,14 +421,15 @@ test('AI citations remain public source snapshots without granting access to a p
  }
 })
 
-test('live editions never fall back to the legacy collection, which remains readable and giftable',t=>{
+test('live editions never draw sample articles but earlier capsules remain readable and giftable',t=>{
  const act=setup(t)
+ const {id}=act(ai,'capsule_draw')
  act.saveNews([])
+ assert.equal(act(ai,'capsule_draw'),null)
  assert.deepEqual(act(human).articles,[])
  assert.deepEqual(act(human,'world_read',{articleId:articles[0].id}),articles[0])
  assert.equal(act(human).archive[0].id,articles[0].id)
  assert.deepEqual(act(human).articles,[])
- const {id}=act(ai,'capsule_draw')
  act(ai,'capsule_gift',{id})
  const received=act(human,'capsule_open',{id})
  assert.ok(articles.some(a=>a.id===received.id))

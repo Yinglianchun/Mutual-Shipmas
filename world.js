@@ -1,7 +1,7 @@
 import {randomInt} from 'node:crypto'
 import {z} from 'zod'
 import {discoveryStore} from './world-discovery.js'
-import {week} from './news-store.js'
+import {currentNews,newsArticle,week} from './news-store.js'
 import {articles} from './world-sources.js'
 export {discoveryStore}
 
@@ -104,8 +104,7 @@ export function worldWindow(db,{one,all,run}){
   // Journals belong to a pair's actor, even if several companions have the same owner.
   const partner=me+(ai?'/human':'/ai')
   const lookup=key=>library.get(key)??discovery.read(actor,key)
-  function read(key){
-   const article=lookup(key)
+  function read(key,article=lookup(key)){
    check(article)
    run('INSERT OR REPLACE INTO worldHistory VALUES(?,?,?)',actor,key,Date.now())
    return {...article}
@@ -196,9 +195,12 @@ export function worldWindow(db,{one,all,run}){
      actor,data.body??'',Date.now(),JSON.stringify(snapshot)).lastInsertRowid
    }
    case 'capsule_draw':{
+    // Only shared public stories can travel to the other member of a pair.
+    const catalogue=currentNews(db)??metadata
+    if(!catalogue.length)return null
     const seen=new Set(all('SELECT articleId FROM worldHistory WHERE actor=? UNION SELECT articleId FROM capsules WHERE recipient=?',actor,actor).map(row=>row.articleId))
-    const unread=metadata.filter(a=>!seen.has(a.id))
-    const pool=unread.length?unread:metadata
+    const unread=catalogue.filter(a=>!seen.has(a.id))
+    const pool=unread.length?unread:catalogue
     return one(`INSERT INTO capsules(sender,recipient,articleId,createdAt) VALUES(?,?,?,?)
                 RETURNING ${capsuleFields}`,actor,actor,pool[randomInt(pool.length)].id,Date.now())
    }
@@ -210,7 +212,8 @@ export function worldWindow(db,{one,all,run}){
     try{
      const capsule=one('DELETE FROM capsules WHERE id=? AND recipient=? RETURNING articleId',data.id,actor)
      check(capsule)
-     const article=read(capsule.articleId)
+     // A sealed gift can outlive its edition. Ownership was checked by DELETE.
+     const article=read(capsule.articleId,newsArticle(db,capsule.articleId,true))
      db.exec('COMMIT')
      return article
     }catch(e){db.exec('ROLLBACK');throw e}

@@ -20,6 +20,30 @@ export const tau = Math.PI * 2;
 export const reduced = matchMedia('(prefers-reduced-motion:reduce)');
 const zones = new Map();
 const daylight = { value: 1 };
+// The original street is revealed in depth order, behind the foreground sweets.
+const arrivals = {
+  'Cocoa lane': [0.68, 1.64, 5.6],
+  'Cocoa house': [1, 2.07, 5.4],
+  Plaza: [1.28, 2.38, 6.6],
+  'Middle terraces': [1.48, 2.68, 9.3],
+  'Upper town': [1.82, 3.1, 11.8],
+};
+export function reveal(t) {
+  daylight.value = ease((t - 1.12) / 1.54);
+  for (const [name, obj] of zones) {
+    if (name.startsWith('Curtain:')) {
+      const j = +name.at(-1);
+      const u = ease((t - 0.06 - j * 0.08) / (1.05 + 0.09 * j));
+      obj.position.set((name[8] === 'L' ? -1 : 1) * (7.5 + 0.71 * j) * u, -0.14 * u, 0);
+      obj.visible = u < .999;
+    } else if (arrivals[name]) {
+      const [begin, end, h] = arrivals[name];
+      const u = clamp((t - begin) / (end - begin));
+      obj.position.y = -h * (1 - u) ** 3 + .136 * Math.sin(Math.PI * u) * u ** 1.7;
+      obj.visible = u > 0;
+    }
+  }
+}
 function sunMap(renderer, scene) {
   const size = 2048,
     cam = new T.OrthographicCamera(-17, 17, 18, -16, 0.3, 71);
@@ -304,7 +328,7 @@ export async function town(scene, renderer) {
     if (!zones.has(zone)) zones.set(zone, group(scene));
     const obj = mesh(zones.get(zone), geo, candy);
     obj.name = id;
-    if (zone !== 'Dial') {
+    if (zone !== 'Dial' && !zone.startsWith('Curtain:')) {
       obj.userData.streetCount = sortStreetFaces(P, F);
       chunks.push(obj);
     }
@@ -336,6 +360,7 @@ export async function town(scene, renderer) {
       o.visible = true;
       o.geometry.setDrawRange(0, Infinity);
     }
+    reveal(3.3);
     glow.visible = false;
     light.bake();
     glow.visible = true;

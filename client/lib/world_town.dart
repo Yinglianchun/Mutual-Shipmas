@@ -35,6 +35,13 @@ class _RandomWindowState extends State<_RandomWindow> {
       final c = await lib.call('capsule_draw');
       if (!mounted) return;
       widget.refresh();
+      if (c == null) {
+        _windowAlert(
+          context,
+          tr('No fresh stories yet. Try again later.', '暂时没有新资讯，晚点再来抽吧。'),
+        );
+        return;
+      }
       await unwrap(c);
     } catch (_) {
       if (mounted)
@@ -394,6 +401,135 @@ class _CandyBall extends StatelessWidget {
   );
 }
 
+// The grey capsule picks up the colours of the street as the scene warms up.
+class _TownArrival extends StatelessWidget {
+  const _TownArrival(this.progress, this.zh);
+  final Animation<double> progress;
+  final bool zh;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return AnimatedBuilder(
+      animation: progress,
+      child: const _CandyBall(96),
+      builder: (_, ball) {
+        final p = progress.value;
+        final color = still
+            ? 1.0
+            : Curves.easeOut.transform((p * 2.2).clamp(0.0, 1.0));
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.lerp(
+                  const Color(0xaafcfcfb),
+                  const Color(0xbbfff5cf),
+                  color,
+                )!,
+                Color.lerp(
+                  const Color(0x99fcfcfb),
+                  const Color(0x99ffd2d3),
+                  color,
+                )!,
+                Color.lerp(
+                  const Color(0xaafcfcfb),
+                  const Color(0xaaceeeef),
+                  color,
+                )!,
+              ],
+            ),
+          ),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Transform.rotate(
+                  angle: still ? 0 : math.sin(p * math.pi * 2) * .22,
+                  child: ColorFiltered(
+                    colorFilter: ColorFilter.matrix([
+                      1 - .79 * color,
+                      0,
+                      0,
+                      0,
+                      201 * color,
+                      0,
+                      1 - .27 * color,
+                      0,
+                      0,
+                      69 * color,
+                      0,
+                      0,
+                      1 - .33 * color,
+                      0,
+                      84 * color,
+                      0,
+                      0,
+                      0,
+                      1,
+                      0,
+                    ]),
+                    child: ball,
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Text(
+                  zh ? '走进糖果小镇' : 'Entering Candy Town',
+                  style: TextStyle(
+                    fontFamily: zh ? 'CardSong' : 'Cormorant',
+                    fontSize: zh ? 23 : 28,
+                    fontStyle: zh ? FontStyle.normal : FontStyle.italic,
+                    color: Color.lerp(ink, const Color(0xff753c42), color),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                CustomPaint(
+                  size: const Size(176, 12),
+                  painter: _CandyProgress(p, color),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _CandyProgress extends CustomPainter {
+  const _CandyProgress(this.progress, this.color);
+  final double progress, color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final track = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(7),
+    );
+    final paint = Paint()..color = const Color(0xddffffff);
+    canvas.drawRRect(track, paint);
+    final width = (size.width - 4) * progress;
+    final fill = RRect.fromLTRBR(2, 2, 2 + width, 10, const Radius.circular(5));
+    canvas.save();
+    canvas.clipRRect(fill);
+    canvas.drawPaint(
+      paint..color = Color.lerp(_pageInk, const Color(0xffdf6874), color)!,
+    );
+    paint
+      ..color = const Color(0x99fff8dd)
+      ..strokeWidth = 5;
+    for (double x = width; x >= -10; x -= 13) {
+      canvas.drawLine(Offset(x, 11), Offset(x + 7, 1), paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_CandyProgress old) =>
+      old.progress != progress || old.color != color;
+}
+
 // Mount the 3D scene only while inside the town. The game never gets an actor,
 // article, journal or session token. It can request exactly one sealed draw.
 class _TownScene extends StatefulWidget {
@@ -404,27 +540,56 @@ class _TownScene extends StatefulWidget {
   State<_TownScene> createState() => _TownSceneState();
 }
 
-class _TownSceneState extends State<_TownScene> {
+class _TownSceneState extends State<_TownScene>
+    with SingleTickerProviderStateMixin {
   web.HTMLIFrameElement? frame;
   late final JSFunction handler = onMessage.toJS;
+  late final progress = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  late final Future<void> firstBeat;
   Timer? timeout;
   bool finished = false, ready = false, failed = false;
   @override
   void initState() {
     super.initState();
     web.window.addEventListener('message', handler);
-    timeout = Timer(const Duration(seconds: 15), () => reveal(error: true));
+    firstBeat = Future<void>.delayed(const Duration(milliseconds: 720));
+    progress.animateTo(
+      .88,
+      duration: const Duration(seconds: 30),
+      curve: const Cubic(.045, .55, .1, .93),
+    );
+    timeout = Timer(const Duration(seconds: 30), () => reveal(error: true));
   }
 
-  void reveal({bool error = false}) {
-    if (!mounted || finished || ready) return;
+  Future<void> reveal({bool error = false}) async {
+    if (!mounted || finished || ready || failed) return;
     timeout?.cancel();
     if (error) {
+      progress.stop();
       setState(() => failed = true);
       return;
     }
-    frame?.style.setProperty('clip-path', 'circle(155% at 50% ${widget.y}px)');
+    if (!MediaQuery.disableAnimationsOf(context)) await firstBeat;
+    if (!mounted || finished || failed) return;
+    await progress.animateTo(
+      1,
+      duration: motion(context, 290),
+      curve: Curves.easeInQuad,
+    );
+    if (!mounted || finished || failed) return;
+    frame?.style
+      ?..pointerEvents = 'auto'
+      ..setProperty('clip-path', 'circle(155% at 50% calc(50% - 45px))');
+    await Future<void>.delayed(motion(context, 540));
+    if (!mounted || finished || failed) return;
     setState(() => ready = true);
+    frame?.contentWindow?.postMessage(
+      'mutual-town:enter'.toJS,
+      web.window.location.origin.toJS,
+    );
   }
 
   Future<void> close(bool draw) async {
@@ -466,6 +631,7 @@ class _TownSceneState extends State<_TownScene> {
   @override
   void dispose() {
     timeout?.cancel();
+    progress.dispose();
     web.window.removeEventListener('message', handler);
     frame?.src = 'about:blank';
     super.dispose();
@@ -503,67 +669,73 @@ class _TownSceneState extends State<_TownScene> {
           fit: StackFit.expand,
           children: [
             if (!ready)
-              Material(
-                color: Colors.transparent,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: widget.y - 47,
-                      child: Center(
-                        child: const SizedBox.square(
-                          dimension: 94,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
+              ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: _TownArrival(progress, widget.lib.zh),
                         ),
-                      ),
-                    ),
-                    SafeArea(
-                      child: ColoredBox(
-                        color: _paperWhite,
-                        child: SizedBox(
-                          height: 62,
-                          child: Row(
-                            children: [
-                              const SizedBox(width: 6),
-                              IconButton(
-                                onPressed: () => close(false),
-                                icon: const Icon(
-                                  Icons.chevron_left_rounded,
-                                  size: 26,
-                                ),
+                        SafeArea(
+                          child: ColoredBox(
+                            color: Colors.transparent,
+                            child: SizedBox(
+                              height: 62,
+                              child: Row(
+                                children: [
+                                  const SizedBox(width: 6),
+                                  IconButton(
+                                    onPressed: () => close(false),
+                                    icon: const Icon(
+                                      Icons.chevron_left_rounded,
+                                      size: 26,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  TextButton(
+                                    onPressed: () => close(true),
+                                    child: Text(tr('Quick draw', '直接抽取')),
+                                  ),
+                                  const SizedBox(width: 9),
+                                ],
                               ),
-                              const Spacer(),
-                              TextButton(
-                                onPressed: () => close(true),
-                                child: Text(tr('Quick draw', '直接抽取')),
-                              ),
-                              const SizedBox(width: 9),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            HtmlElementView.fromTagName(
-              tagName: 'iframe',
-              onElementCreated: (element) {
-                final f = element as web.HTMLIFrameElement;
-                frame = f;
-                f.title = tr('Candy Town', '糖果小镇');
-                f.style
-                  ..border = '0'
-                  ..width = '100%'
-                  ..height = '100%'
-                  ..setProperty('clip-path', 'circle(0px at 50% ${widget.y}px)')
-                  ..setProperty(
-                    'transition',
-                    'clip-path ${ms}ms cubic-bezier(.46,0,.18,1)',
-                  );
-                f.src = '/town/index.html?lang=${widget.lib.zh ? 'zh' : 'en'}';
-              },
+            // The hidden platform view must not intercept Back or Quick draw.
+            IgnorePointer(
+              ignoring: !ready,
+              child: HtmlElementView.fromTagName(
+                tagName: 'iframe',
+                onElementCreated: (element) {
+                  final f = element as web.HTMLIFrameElement;
+                  frame = f;
+                  f.title = tr('Candy Town', '糖果小镇');
+                  f.style
+                    ..border = '0'
+                    ..width = '100%'
+                    ..height = '100%'
+                    ..pointerEvents = 'none'
+                    ..setProperty(
+                      'clip-path',
+                      'circle(0px at 50% calc(50% - 45px))',
+                    )
+                    ..setProperty(
+                      'transition',
+                      'clip-path ${ms}ms cubic-bezier(.46,0,.18,1)',
+                    );
+                  f.src =
+                      '/town/index.html?guided=1&lang=${widget.lib.zh ? 'zh' : 'en'}';
+                },
+              ),
             ),
           ],
         ),

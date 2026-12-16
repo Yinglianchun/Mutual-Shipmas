@@ -72,10 +72,11 @@ for(const [op,description,inputSchema] of [
    const access=social.db.prepare("SELECT actor FROM access WHERE token=? AND actor LIKE '%/ai'").get(token)
    if(!access)
     return {isError:true,content:[{type:'text',text:'Unauthorized'}]}
-   if(op==='world')await social.prepareNews?.()
+   if(op==='world'||op==='capsule_draw')await social.prepareNews?.()
    const value=op==='world_follow'||op==='world_unfollow'
     ?await changeNews(social,token,access.actor,reader,op,args)
     :social.act(token,op,args)
+   if(op==='capsule_draw'&&!value)return {isError:true,content:[{type:'text',text:'No current news is available. Try again later.'}]}
    if(op==='world'){
     delete value.discoveries
     delete value.archive

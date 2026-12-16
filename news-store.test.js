@@ -30,6 +30,27 @@ test('a seven-day edition expires on the publication boundary, retaining private
  assert.equal(act('journal_save',{articleId,title:'Later',body:'Note',quote:'A longer excerpt.'}).quote,story.body)
 })
 
+test('sealed public news skips repeats, survives expiry and only opens for the recipient',t=>{
+ const {db,act}=reader(t)
+ let now=Date.now()
+ t.mock.method(Date,'now',()=>now)
+ saveNews(db,[{...story,publishedAt:now},{...story,url:story.url+'2',publishedAt:now-5}])
+ const first=act('capsule_draw'),second=act('capsule_draw')
+ assert.equal(first.articleId,undefined)
+ const opened=act('capsule_open',{id:first.id})
+ assert.match(opened.id,/^news-/)
+ const other=act().articles.find(a=>a.id!==opened.id)
+ act('capsule_gift',{id:second.id})
+ now+=2*week
+ saveNews(db,[])
+ assert.equal(act('capsule_draw'),null)
+ assert.throws(()=>act('world_read',{articleId:other.id},'ai'))
+ assert.throws(()=>act('capsule_open',{id:second.id}))
+ assert.equal(act('capsule_open',{id:second.id},'ai').id,other.id)
+ assert.equal(act('world_read',{articleId:other.id},'ai').url,other.url)
+ assert.throws(()=>act('world_read',{articleId:other.id}))
+})
+
 test('readers share public refreshes but not histories and a failed source does not erase others',async t=>{
  const main=reader(t),guest=reader(t)
  let calls=0

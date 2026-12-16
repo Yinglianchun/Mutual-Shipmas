@@ -61,9 +61,10 @@ async function check(browser, mode) {
     assert.deepEqual(await events(), [ready])
     const frame = page.frames()[1]
     const prompt = frame.locator('#action')
+    if (!reduced) assert.equal(await prompt.isVisible(), false, 'Wait for the camera to reach the handle')
+    await prompt.waitFor({ state:'visible' })
     assert.equal(await prompt.innerText(), touch ? '向右拧到底，再松手' : 'Turn right, then let go')
     assert.equal(await frame.locator('h1').innerText(), touch ? '糖果小镇' : 'Candy Town')
-    await frame.waitForFunction(() => !document.getAnimations().some((a) => a.animationName === 'enter'))
     if (reduced) {
       await prompt.click()
     } else {
