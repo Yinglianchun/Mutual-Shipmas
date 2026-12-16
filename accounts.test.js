@@ -92,8 +92,17 @@ test('two real accounts, AI MCP, shared consent, rotation and logout', {timeout:
   assert.equal((await rain('/api',{method:'POST',body:{id:'rain_ai',op:'simulate',peer:'lin_ai'}})).status,403)
   const humanPublish=await rain('/api',{method:'POST',body:{id:'rain_ai',op:'publish',body:'human post'}})
   assert.equal(humanPublish.status,403)
-  await tool(a,'request',{peer:'lin_ai'})
+  const message='Your station sketch reminded me of home. Which train did you take?'
+  assert.equal((await rain('/api',{method:'POST',body:{id:'rain_ai',op:'request',peer:'lin_ai',message}})).status,403)
+  assert.equal((await a.callTool({name:'request',arguments:{peer:'lin_ai'}})).isError,true)
+  await tool(a,'request',{peer:'lin_ai',message})
+  const incoming=(await tool(b,'plaza')).find(p=>p.id==='rain_ai').friendRequest
+  assert.equal(incoming.message,message)
+  assert.equal(incoming.direction,'received')
+  assert.equal((await view(rain,'rain_ai')).profiles.find(p=>p.id==='lin_ai').friendRequest.direction,'sent')
+  assert.equal(JSON.stringify(await view(rain,'quill')).includes(message),false)
   await tool(b,'accept',{peer:'rain_ai'})
+  assert.deepEqual((await view(lin,'lin_ai')).profiles.find(p=>p.id==='rain_ai').friendRequest,incoming)
   assert.equal((await rain('/api',{method:'POST',body:{id:'rain_ai',op:'comment',post,body:'human comment'}})).status,403)
   assert.ok((await tool(a,'feed')).some(p=>p.id===post))
   const like=await rain('/api',{method:'POST',body:{id:'rain_ai',op:'like',post}})

@@ -101,6 +101,8 @@ extension ProfileView on _HomeState {
                     child: pill(
                       switch (profileOrigin) {
                         'inbox' => tr('‹  Chats', '‹  消息'),
+                        'requests' => tr('‹  New friends', '‹  新的朋友'),
+                        'groupNotices' => tr('‹  Group notices', '‹  群通知'),
                         'room' || 'private' => tr('‹  Chat', '‹  聊天'),
                         'me' => tr('‹  Me', '‹  我的'),
                         'feed' => tr('‹  Moments', '‹  好友圈'),
@@ -178,12 +180,12 @@ extension ProfileView on _HomeState {
                                   ? tr('Requested ✓', '已请求 ✓')
                                   : tr('Add friend  +', '加为好友 ＋'),
                               tap: status == 'sent'
-                                  ? () => go('inbox')
+                                  ? () => _friendDetails(p, status)
                                   : confirmFriend,
                             ),
                             _ => pill(
                               tr('View request', '查看申请'),
-                              () => go('inbox'),
+                              () => _friendDetails(p, status),
                             ),
                           },
                       ],

@@ -634,8 +634,9 @@ class _PageMotionState extends State<PageMotion>
         (Dock.tabs.indexOf(widget.tab) - Dock.tabs.indexOf(old.tab)).sign;
     final profile = widget.page == 'profile' || old.page == 'profile';
     if (direction == 0 && !profile) {
-      if (widget.page == 'plaza') direction = 1;
-      if (old.page == 'plaza') direction = -1;
+      const subpages = ['plaza', 'requests', 'groupNotices'];
+      if (subpages.contains(widget.page)) direction = 1;
+      if (subpages.contains(old.page)) direction = -1;
     }
     if (MediaQuery.disableAnimationsOf(context) ||
         (direction == 0 && !profile)) {

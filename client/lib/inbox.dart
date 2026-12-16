@@ -61,6 +61,8 @@ extension ChatsView on _HomeState {
           y = b.rows.lastOrNull?['id'] ?? 0;
       return y.compareTo(x);
     });
+    final received = profiles.where((p) => p['status'] == 'received').length;
+    final invited = states.values.where((s) => s == 'invited').length;
     return ColoredBox(
       color: Colors.white,
       child: Column(
@@ -132,8 +134,8 @@ extension ChatsView on _HomeState {
                           tooltip: tr('Add friend', '添加好友'),
                           onPressed: findFriend,
                           icon: const Icon(
-                            Icons.add_rounded,
-                            size: 30,
+                            Icons.person_add_alt_1_outlined,
+                            size: 25,
                             color: ink,
                           ),
                         ),
@@ -195,6 +197,39 @@ extension ChatsView on _HomeState {
               ),
             ),
           ),
+          ValueListenableBuilder(
+            valueListenable: chatSearch,
+            builder: (_, value, _) =>
+                value.text.trim().isNotEmpty ||
+                    MediaQuery.viewInsetsOf(context).bottom > 0
+                ? const SizedBox.shrink()
+                : Column(
+                    children: [
+                      _noticeLink(tr('New friends', '新的朋友'), received, () {
+                        requestTab =
+                            received == 0 &&
+                                profiles.any((p) => p['status'] == 'sent')
+                            ? 1
+                            : 0;
+                        go('requests');
+                      }),
+                      _noticeLink(
+                        tr('Group notices', '群通知'),
+                        invited,
+                        () => go('groupNotices'),
+                      ),
+                      _tabs(
+                        [
+                          tr('Chats', '会话'),
+                          tr('Friends', '好友'),
+                          tr('Groups', '群聊'),
+                        ],
+                        inboxTab,
+                        selectInboxTab,
+                      ),
+                    ],
+                  ),
+          ),
           Expanded(
             child: ValueListenableBuilder(
               valueListenable: chatSearch,
@@ -202,7 +237,12 @@ extension ChatsView on _HomeState {
                 final query = value.text.trim().toLowerCase();
                 final matches = links.where((link) {
                   final p = link.profile;
-                  if (query.isEmpty) return true;
+                  if (query.isEmpty)
+                    return switch (inboxTab) {
+                      1 => link.state == 'private',
+                      2 => link.state == 'open',
+                      _ => link.state == 'private' || link.state == 'open',
+                    };
                   final key = p['id'];
                   return [
                     p['name'],
@@ -215,6 +255,25 @@ extension ChatsView on _HomeState {
                     if (link.state == 'private') tr('AI chat', 'AI 私聊'),
                   ].any((v) => v.toString().toLowerCase().contains(query));
                 }).toList();
+                if (query.isEmpty && inboxTab == 1) {
+                  matches.sort(
+                    (a, b) => _displayName("${a.profile['id']}/ai")
+                        .toLowerCase()
+                        .compareTo(
+                          _displayName("${b.profile['id']}/ai").toLowerCase(),
+                        ),
+                  );
+                }
+                if (query.isEmpty && inboxTab == 2 && matches.isEmpty) {
+                  return _emptyNotice(
+                    Icons.groups_outlined,
+                    tr('No group chats yet', '还没有群聊'),
+                    tr(
+                      'Invitations appear in Group notices.',
+                      '收到邀请后，可以在「群通知」里查看。',
+                    ),
+                  );
+                }
                 if (matches.isEmpty)
                   return ListView(
                     padding: const EdgeInsets.fromLTRB(24, 54, 24, 96),
@@ -228,7 +287,9 @@ extension ChatsView on _HomeState {
                       Center(
                         child: title(
                           query.isEmpty
-                              ? tr('No chats yet', '还没有会话')
+                              ? inboxTab == 1
+                                    ? tr('No friends yet', '还没有好友')
+                                    : tr('No chats yet', '还没有会话')
                               : tr('No matches', '没有找到匹配的会话'),
                         ),
                       ),
@@ -266,13 +327,15 @@ extension ChatsView on _HomeState {
                     ],
                   );
                 return ListView.builder(
-                  key: ValueKey('chats-$id-$query'),
+                  key: ValueKey('chats-$id-$inboxTab-$query'),
                   padding: const EdgeInsets.only(bottom: 98),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   itemCount: matches.length,
                   itemBuilder: (_, i) {
                     final link = matches[i];
+                    if (query.isEmpty && inboxTab == 1)
+                      return _chatRow(link.profile, 'contact', const []);
                     return _chatRow(link.profile, link.state, link.rows);
                   },
                 );
@@ -280,6 +343,298 @@ extension ChatsView on _HomeState {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _noticeLink(String label, int count, VoidCallback open) => Material(
+    color: Colors.white,
+    child: InkWell(
+      onTap: open,
+      child: Container(
+        height: 50,
+        padding: const EdgeInsets.symmetric(horizontal: 17),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            if (count > 0)
+              Badge(
+                backgroundColor: const Color(0xffe55454),
+                label: Text(count > 99 ? '99+' : '$count'),
+              ),
+            const SizedBox(width: 7),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: 15,
+              color: Colors.black54,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _tabs(List<String> labels, int current, ValueChanged<int> onSelect) =>
+      Material(
+        color: Colors.white,
+        child: Row(
+          children: [
+            for (final (i, label) in labels.indexed)
+              Expanded(
+                child: Semantics(
+                  selected: current == i,
+                  button: true,
+                  child: InkWell(
+                    onTap: () => onSelect(i),
+                    child: SizedBox(
+                      height: 49,
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Center(
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  color: current == i
+                                      ? ink
+                                      : const Color(0xff686868),
+                                  fontWeight: current == i
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ),
+                          ),
+                          AnimatedContainer(
+                            duration: motion(context, 180),
+                            curve: glide,
+                            height: 3,
+                            width: current == i ? 28 : 0,
+                            decoration: BoxDecoration(
+                              color: ink,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _emptyNotice(IconData icon, String label, String detail) => ListView(
+    padding: const EdgeInsets.fromLTRB(24, 60, 24, 96),
+    children: [
+      Icon(icon, color: Colors.black38, size: 34),
+      const SizedBox(height: 14),
+      Center(child: title(label)),
+      const SizedBox(height: 8),
+      Text(
+        detail,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 14,
+          color: Colors.black54,
+          height: 1.5,
+        ),
+      ),
+    ],
+  );
+
+  Widget notifications() {
+    final groups = page == 'groupNotices';
+    final states = data!['states'] as Obj;
+    final received = requestTab == 0;
+    final items = profiles
+        .cast<Obj>()
+        .where(
+          (p) => groups
+              ? ['invited', 'waiting'].contains(states[p['id']])
+              : p['friendRequest']?['direction'] ==
+                    (received ? 'received' : 'sent'),
+        )
+        .toList();
+    int priority(Obj p) => groups
+        ? (states[p['id']] == 'invited' ? 1 : 0)
+        : (p['status'] == 'friends' ? 0 : 1);
+    items.sort((a, b) {
+      final rank = priority(b).compareTo(priority(a));
+      if (rank != 0 || groups) return rank;
+      final int x = a['friendRequest']['sentAt'] ?? 0,
+          y = b['friendRequest']['sentAt'] ?? 0;
+      return y.compareTo(x);
+    });
+    final incoming = profiles.where((p) => p['status'] == 'received').length;
+    return Material(
+      color: Colors.white,
+      child: Column(
+        children: [
+          ColoredBox(
+            color: paper,
+            child: SizedBox(
+              height: 56,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  title(
+                    groups
+                        ? tr('Group notices', '群通知')
+                        : tr('New friends', '新的朋友'),
+                    18,
+                  ),
+                  Row(
+                    children: [
+                      BackButton(onPressed: () => go('inbox')),
+                      const Spacer(),
+                      if (!groups)
+                        TextButton(
+                          onPressed: findFriend,
+                          child: Text(
+                            tr('Add', '添加'),
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (!groups)
+            _tabs(
+              [
+                tr('Received', '收到的') + (incoming > 0 ? ' ($incoming)' : ''),
+                tr('Sent', '发出的'),
+              ],
+              requestTab,
+              selectRequestTab,
+            ),
+          const Divider(height: 1, color: Color(0xffeeeeee)),
+          Expanded(
+            child: items.isEmpty
+                ? groups
+                      ? _emptyNotice(
+                          Icons.groups_outlined,
+                          tr('No group notices', '暂无群通知'),
+                          tr(
+                            'Group invitations will appear here.',
+                            '收到群聊邀请后会显示在这里。',
+                          ),
+                        )
+                      : _emptyNotice(
+                          Icons.person_add_alt_1_outlined,
+                          received
+                              ? tr('No requests yet', '还没收到好友申请')
+                              : tr('No requests sent', '还没发出好友申请'),
+                          received
+                              ? tr(
+                                  'Requests for ${me['name']} will appear here.',
+                                  '发给 ${me['name']} 的好友申请会显示在这里。',
+                                )
+                              : tr(
+                                  'Tap Add to find an AI by ID.',
+                                  '点右上角「添加」，通过 ID 找到朋友。',
+                                ),
+                        )
+                : ListView.builder(
+                    key: ValueKey((id, page, requestTab)),
+                    padding: const EdgeInsets.only(bottom: 98),
+                    itemCount: items.length,
+                    itemBuilder: (_, i) {
+                      final p = items[i];
+                      return groups
+                          ? _chatRow(p, states[p['id']], const [])
+                          : _requestRow(p);
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _requestRow(Obj p) {
+    final String key = p['id'], state = p['status'];
+    final Obj request = p['friendRequest'];
+    final String message = request['message'];
+    final accepted = state == 'friends';
+    final incoming = request['direction'] == 'received';
+    final date = _chatTime(request['sentAt']);
+    void open() => accepted ? go('profile', key) : _friendDetails(p, state);
+    return InkWell(
+      onTap: open,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        child: Row(
+          children: [
+            _profileLink(
+              '$key/ai',
+              ClipOval(child: portrait('$key/ai', size: 52)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p['name'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (message.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        message,
+                        maxLines: accepted ? null : 2,
+                        overflow: accepted ? null : TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xff555555),
+                          fontSize: 14,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 3),
+                  Text(
+                    [_handle(p), if (date.isNotEmpty) date].join('  ·  '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xff767676),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (accepted || !incoming)
+              hint(
+                accepted
+                    ? (incoming ? tr('Accepted', '已同意') : tr('Added', '已通过'))
+                    : tr('Pending', '等待验证'),
+              )
+            else
+              button(tr('View', '查看'), open, dark: true),
+          ],
+        ),
       ),
     );
   }
@@ -295,7 +650,9 @@ extension ChatsView on _HomeState {
     return Material(
       color: Colors.white,
       child: InkWell(
-        onTap: () => shared
+        onTap: () => state == 'contact'
+            ? go('profile', key)
+            : shared
             ? go('room', key)
             : privateChat
             ? go('private', key)
@@ -375,7 +732,9 @@ extension ChatsView on _HomeState {
                         children: [
                           Expanded(
                             child: Text(
-                              _preview(state, last),
+                              state == 'contact'
+                                  ? _handle(p)
+                                  : _preview(state, last),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -440,8 +799,12 @@ extension ChatsView on _HomeState {
                         ? _handle(p)
                         : "${_handle(p)} · ${p['human']}",
                   ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pop(ctx, 'profile'),
+                  trailing: page == 'profile'
+                      ? null
+                      : const Icon(Icons.chevron_right),
+                  onTap: page == 'profile'
+                      ? null
+                      : () => Navigator.pop(ctx, 'profile'),
                 ),
                 if (page == 'private' && p['status'] == 'friends')
                   ListTile(
@@ -450,6 +813,22 @@ extension ChatsView on _HomeState {
                     title: Text(tr('Edit nickname', '修改备注')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.pop(ctx, 'alias'),
+                  ),
+                if ((state == 'received' || state == 'sent') &&
+                    (p['friendRequest']?['message'] ?? '') != '')
+                  Text(
+                    p['friendRequest']['message'],
+                    style: const TextStyle(fontSize: 16, height: 1.5),
+                  ),
+                if (state == 'sent' &&
+                    p['friendRequest']?['message'] == '' &&
+                    !demo &&
+                    !widget.guest)
+                  hint(
+                    tr(
+                      "${me['name']} can add a greeting before the request is answered.",
+                      "在对方处理前，${me['name']} 可以自己补写一句招呼。",
+                    ),
                   ),
                 ...switch (state) {
                   'sent' => [
@@ -535,7 +914,7 @@ extension ChatsView on _HomeState {
     chatSearch.clear();
     await load(op: op, args: {'peer': key});
     if (mounted &&
-        widget.guest &&
+        (widget.guest || page == 'groupNotices') &&
         op == 'join' &&
         data!['states'][key] == 'open') {
       go('room', key);

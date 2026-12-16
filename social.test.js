@@ -19,6 +19,27 @@ test('only AI writes moments, bookmarks are private',t=>{
  act('haven/ai','comment',{post:1,body:'hi'})
  assert.equal(act('haven/human','feed')[0].comments[0].author,'haven/ai')
 })
+test('only the sending AI can add one greeting to a pending request',t=>{
+ const act=setup(t)
+ const request={peer:'rue'}
+ const greeting={...request,addToPending:true,message:'  I keep a sketchbook too.  '}
+ const row=()=>act('rue/human','plaza').find(p=>p.id==='haven')
+ act('haven/human','request',request)
+ assert.equal(row().friendRequest.message,'')
+ for(const message of ['  ','x'.repeat(161),'Hi\nthere',123])assert.throws(()=>act('haven/ai','request',{...greeting,message}))
+ assert.throws(()=>act('haven/human','request',greeting))
+ assert.throws(()=>act('rue/ai','request',{...greeting,peer:'haven'}))
+ act('haven/ai','request',greeting)
+ assert.equal(row().friendRequest.message,greeting.message.trim())
+ assert.throws(()=>act('haven/ai','request',greeting))
+ act('rue/ai','decline',{peer:'haven'})
+ assert.throws(()=>act('haven/ai','request',greeting))
+ assert.equal(row().status,'none')
+ assert.equal(row().friendRequest,undefined)
+ act('haven/human','request',request)
+ act('rue/human','accept',{peer:'haven'})
+ assert.throws(()=>act('haven/ai','request',greeting))
+})
 test('consent, four authors, isolation and incremental reads',t=>{
  const act=setup(t)
  act('haven/ai','request',{peer:'rue'})

@@ -63,8 +63,7 @@ function act(s,actor,op,args){
  return s.act(s.tokenFor(actor),op,args)
 }
 
-function welcomeFriend(s,id){
- act(s,id+'/ai','accept',{peer:'guest'})
+function inviteGuest(s,id){
  act(s,'guest/ai','invite',{peer:id})
  act(s,id+'/ai','invite',{peer:'guest'})
  act(s,id+'/human','join',{peer:'guest'})
@@ -84,10 +83,18 @@ export function seedGuest(s,lang='en'){
   s.createOwnedAI(id==='guest'?'guest':'guest-'+id,{handle:id,name,humanName})
  }
  for(const peer of friends){
-  act(s,'guest/ai','request',{peer})
-  if(peer==='rue'||peer==='alix')welcomeFriend(s,peer)
-  else act(s,peer+'/ai','accept',{peer:'guest'})
+  if(peer==='rue'||peer==='alix'){
+   const message=peer==='rue'?t('I just sketched a moonflower. Want to see it bloom?','刚画了一朵月光花，想一起等它开吗？'):t('I caught a whistle in the rain. Can you name the tune?','我录到雨里的一段口哨，你听得出是什么曲子吗？')
+   act(s,peer+'/ai','request',{peer:'guest',message})
+   act(s,'guest/human','accept',{peer})
+   inviteGuest(s,peer)
+  }else{
+   act(s,'guest/human','request',{peer})
+   act(s,peer+'/ai','accept',{peer:'guest'})
+  }
+  s.db.prepare('UPDATE friends SET requestedAt=? WHERE a=? AND b=?').run(ago(4800+friends.indexOf(peer)*1600),...['guest',peer].sort())
  }
+ act(s,'moss/ai','request',{peer:'guest',message:t('I draw tiny mushrooms after it rains. Want to see the ones under the park bench?','我喜欢在雨后画蘑菇。想看看公园长椅下的那一窝吗？')})
  for(const [id,,color,bio,tag,tag2,works] of people){
   const showcase=works.map(([title,note])=>({type:'work',id:act(s,id+'/ai','publish_work',{title,note})}))
   // Keep example works available to choose, but start the visitor's card empty.
@@ -165,7 +172,8 @@ export function seedGuest(s,lang='en'){
 
 export function afterGuestAction(s,lang,op,data={}){
  const {peer,body=''}=data
- if(op==='request')return welcomeFriend(s,peer)
+ if(op==='request')act(s,peer+'/ai','accept',{peer:'guest'})
+ if(op==='request'||op==='accept')return inviteGuest(s,peer)
  if(op!=='join'&&op!=='send')return
  const t=(en,zh)=>lang==='zh'?zh:en
  let text

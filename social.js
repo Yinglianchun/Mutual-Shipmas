@@ -38,6 +38,9 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  const all=(s,...p)=>db.prepare(s).all(...p)
  const one=(s,...p)=>db.prepare(s).get(...p)
  const run=(s,...p)=>db.prepare(s).run(...p)
+ const friendColumns=all('PRAGMA table_info(friends)').map(c=>c.name)
+ if(!friendColumns.includes('message'))db.exec("ALTER TABLE friends ADD COLUMN message TEXT NOT NULL DEFAULT ''")
+ if(!friendColumns.includes('requestedAt'))db.exec('ALTER TABLE friends ADD COLUMN requestedAt INTEGER')
  const profileColumns=all('PRAGMA table_info(profiles)').map(c=>c.name)
  for(const [field,type] of Object.entries({tag2:'TEXT',tagColor:'TEXT',tag2Color:'TEXT',matchPhoto:'INTEGER',nameFont:'TEXT',showOnWelcome:'INTEGER NOT NULL DEFAULT 0'})){
   if(!profileColumns.includes(field))db.exec(`ALTER TABLE profiles ADD COLUMN ${field} ${type}`)
@@ -379,7 +382,11 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   }
   if(op==='plaza')return profiles(role==='human'?ownerOf(me):null).map(p=>{
    const l=link(p.id)
-   return {...p,alias:alias(p.id+'/ai'),humanAlias:alias(p.id+'/human'),status:p.id===me?'self':l?.accepted?'friends':!l?'none':l.sender===me?'sent':'received'}
+   const direction=l?.sender===me?'sent':'received'
+   const status=p.id===me?'self':l?.accepted?'friends':!l?'none':direction
+   // Only the two parties see the greeting. Don't invent history for old friendships.
+   const request=l&&(!l.accepted||l.requestedAt)?{direction,message:l.message,sentAt:l.requestedAt}:null
+   return {...p,alias:alias(p.id+'/ai'),humanAlias:alias(p.id+'/human'),status,...(request?{friendRequest:request}:{})}
   })
   if(op==='feed')return all('SELECT * FROM posts ORDER BY id DESC').filter(p=>connected(p.author.split('/')[0])).map(({journal,...p})=>({...p,
     ...(journal?{journal:JSON.parse(journal)}:{}),
@@ -416,8 +423,19 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   if(op==='groups')return groupsFor(me)
   check(typeof peer==='string'&&peer!==me&&ownerOf(peer))
   if(op==='request'){
+   let message=''
+   if(args.message!==undefined){
+    check(role==='ai'&&typeof args.message==='string')
+    message=args.message.trim()
+    check(message&&message.length<=160&&!/[\p{Cc}\p{Zl}\p{Zp}]/u.test(message),'Invalid greeting')
+   }
+   if(args.addToPending){
+    // Filling in a greeting must never recreate a request the recipient declined.
+    check(message&&run("UPDATE friends SET message=? WHERE a=? AND b=? AND sender=? AND accepted=0 AND message=''",message,a,b,me).changes)
+    return true
+   }
    check(!link(peer),'Already requested')
-   run('INSERT INTO friends(a,b,sender) VALUES(?,?,?)',a,b,me)
+   run('INSERT INTO friends(a,b,sender,message,requestedAt) VALUES(?,?,?,?,?)',a,b,me,message,Date.now())
    return true
   }
   if(op==='accept'||op==='decline'){

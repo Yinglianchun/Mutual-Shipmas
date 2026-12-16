@@ -109,6 +109,10 @@ class _HomeState extends State<Home> {
   String? profileRoom;
   double? roomOffset;
   final chatSearch = TextEditingController();
+  int inboxTab = 0;
+  int requestTab = 0;
+  void selectInboxTab(int i) => setState(() => inboxTab = i);
+  void selectRequestTab(int i) => setState(() => requestTab = i);
   String savedOrigin = 'me';
   final scroll = ScrollController();
   late final cards = PageController(initialPage: index, viewportFraction: .78);
@@ -375,6 +379,8 @@ class _HomeState extends State<Home> {
             'private',
             'feed',
             'inbox',
+            'requests',
+            'groupNotices',
             'profile',
             if (!demo) 'plaza',
           ].contains(page))
@@ -518,6 +524,7 @@ class _HomeState extends State<Home> {
           if (!demo) web.window.sessionStorage.setItem('mutual.selected', id);
           clearDraft();
           chatSearch.clear();
+          inboxTab = requestTab = 0;
           expandedPost = null;
         }
         if (op == 'send' &&
@@ -590,8 +597,8 @@ class _HomeState extends State<Home> {
         openingChat &&
         target == profileOrigin &&
         profileRoom == key;
-    if (target == 'plaza' && (page == 'feed' || page == 'inbox')) {
-      plazaOrigin = page;
+    if (target == 'plaza' && ['feed', 'inbox', 'requests'].contains(page)) {
+      plazaOrigin = page == 'feed' ? 'feed' : 'inbox';
     }
     if (target == 'profile' && inChat) {
       profileRoom = peer;
@@ -630,7 +637,15 @@ class _HomeState extends State<Home> {
         bottom();
       }
     }
-    if (['feed', 'inbox', 'saved', if (!demo) 'plaza'].contains(target)) load();
+    if ([
+      'feed',
+      'inbox',
+      'requests',
+      'groupNotices',
+      'saved',
+      if (!demo) 'plaza',
+    ].contains(target))
+      load();
   }
 
   Widget button(String text, VoidCallback tap, {bool dark = false}) => Press(
@@ -789,7 +804,7 @@ class _HomeState extends State<Home> {
       );
     final origin = page == 'profile' ? profileOrigin : page;
     final active = switch (origin) {
-      'room' || 'private' => 'inbox',
+      'room' || 'private' || 'requests' || 'groupNotices' => 'inbox',
       'plaza' => plazaOrigin,
       'saved' => savedOrigin,
       _ => origin,
@@ -821,6 +836,8 @@ class _HomeState extends State<Home> {
                                     'feed',
                                     'saved',
                                     'inbox',
+                                    'requests',
+                                    'groupNotices',
                                     'world',
                                   ].contains(page)
                               ? 0
@@ -836,6 +853,9 @@ class _HomeState extends State<Home> {
                               Expanded(child: timeline())
                             else if (page == 'inbox')
                               Expanded(child: inbox())
+                            else if (page == 'requests' ||
+                                page == 'groupNotices')
+                              Expanded(child: notifications())
                             else if (inChat)
                               Expanded(child: room())
                             else if (page == 'world')
@@ -1049,7 +1069,10 @@ class _HomeState extends State<Home> {
     if (choice['status'] == 'none' && choice['viewOnly'] != true) {
       peer = choice['id'];
       await confirmFriend();
-      if (mounted && person(peer)['status'] == 'sent') chatSearch.clear();
+      if (mounted && ['sent', 'friends'].contains(person(peer)['status'])) {
+        chatSearch.clear();
+        if (page == 'requests') selectRequestTab(1);
+      }
     } else {
       go('profile', choice['id']);
     }
