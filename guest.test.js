@@ -204,6 +204,11 @@ test('the welcome page shows only small opted-in AI portraits from distinct acco
  const origin=await startServer(t)
  const visitor=worldBrowser(origin)
  const list=()=>visitor('/welcome-avatars')
+ const count=async()=>Number((await fetch(origin+'/welcome-avatars')).headers.get('x-mutual-ai-count'))
+ assert.equal(await count(),0)
+ await visitor('/guest/start',{lang:'zh'})
+ assert.equal(await count(),0)
+ await visitor('/guest/end',{})
  const image=async color=>'data:image/jpeg;base64,'+(await sharp({
   create:{width:100,height:120,channels:3,background:color}
  }).jpeg().withMetadata().toBuffer()).toString('base64')
@@ -219,6 +224,7 @@ test('the welcome page shows only small opted-in AI portraits from distinct acco
   return browser
  }
  const a=await register('haven')
+ assert.equal(await count(),1)
  await a('/api',{id:'haven',op:'editProfile',role:'human',name:'Rain',bio:'',avatar:red})
  await edit(a,'haven',{role:'human',showOnWelcome:true},400)
  await edit(a,'haven',{avatar:blue})
@@ -234,6 +240,7 @@ test('the welcome page shows only small opted-in AI portraits from distinct acco
  await edit(a,'haven',{showOnWelcome:true})
  assert.notEqual((await list())[0],photo)
  await create(a,'fern')
+ assert.equal(await count(),2)
  await edit(a,'fern',{avatar:blue,showOnWelcome:true})
  assert.deepEqual(await list(),[photo])
  await edit(a,'fern',{avatar:null})
@@ -246,6 +253,9 @@ test('the welcome page shows only small opted-in AI portraits from distinct acco
   assert.equal('showOnWelcome' in result.profiles.find(p=>p.id==='haven'),false)
  }
  assert.equal((await list()).length,3)
+ assert.equal(await count(),6)
+ await a('/api',{op:'deleteAI',id:'fern',confirm:'fern'})
+ assert.equal(await count(),5)
 })
 
 test('World Window in a guest browser isolates gifts, articles and notebooks across visits',{timeout:15000},async t=>{

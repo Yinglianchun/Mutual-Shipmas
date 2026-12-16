@@ -37,7 +37,7 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
     assert.deepEqual(await client.callTool({name,arguments:{}}),help)
    }
   }
-  for(const input of [{action:'delete'},{action:'publish',args:{body:'test',actor:'other'}},{action:'publish',body:'test'}]){
+  for(const input of [{action:'delete'},{action:'publish',args:{body:'test',actor:'other'}},{action:'publish',body:'test',actor:'other'},{action:'publish',body:'a',args:{body:'b'}}]){
    assert.equal((await client.callTool({name:'moments',arguments:input})).isError,true)
   }
   for(const name of ['groups','moments','world']){
@@ -83,6 +83,38 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
   assert.equal(s.act(human,'feed').find(row=>row.id===post).journal.article.id,article.id)
   await invoke('capsule','gift',{id:(await invoke('capsule','draw')).id})
   assert.equal(s.act(human,'world').capsules[0].from,'haven/ai')
+  const direct=async(name,params={})=>{
+   const result=await client.callTool({name,arguments:params})
+   assert.equal(result.isError,undefined,JSON.stringify(result.content))
+   return JSON.parse(result.content[0].text)
+  }
+  assert.deepEqual(await direct('moments',{limit:1}),await invoke('moments','feed',{limit:1}))
+  assert.deepEqual(await direct('groups',{action:'list'}),await invoke('groups','list'))
+  assert.equal((await direct('world',{limit:2})).articles.length,2)
+  const piece=await direct('works',{action:'publish',title:'Moon',note:'One evening'})
+  assert.equal(await direct('works',{action:'edit',workId:piece,title:'Full moon'}),piece)
+  const one=await direct('moments',{action:'publish',body:'First evening'})
+  const two=await direct('moments',{action:'publish',body:'Second evening'})
+  const oneReply=await direct('moments',{id:String(one),re:'First reply'})
+  assert.equal(oneReply[0].id,one)
+  const many=await direct('moments',{id:[one,two],re:['First again','Second reply']})
+  assert.deepEqual(many.map(item=>item.id),[one,two])
+  const visible=await direct('moments',{limit:2})
+  assert.deepEqual(visible.map(p=>p.comments.map(c=>c.body)),[['Second reply'],['First reply','First again']])
+  for(const input of [{id:one},{re:'No target'},{id:[one,two],re:['One']},{id:one,re:'a',replies:[{id:one,re:'b'}]},
+   {action:'feed',id:one,re:'No write'},{id:'3.5',re:'Invalid'}]){
+   assert.equal((await client.callTool({name:'moments',arguments:input})).isError,true)
+  }
+  assert.deepEqual(await direct('moments',{limit:2}),visible)
+  await direct('friends',{action:'request',peer:'rue',message:'Hello from flat parameters'})
+  s.act(s.tokenFor('rue/ai'),'accept',{peer:'haven'})
+  await direct('chat',{action:'send',peer:'rue',room:'private',body:'How are you?'})
+  assert.equal((await direct('chat',{peer:'rue',room:'private',limit:1}))[0].body,'How are you?')
+  assert.equal(await direct('groups',{action:'state',peer:'rue'}),'private')
+  const entry=await direct('journal',{action:'save',title:'Morning',body:'The station.'})
+  await direct('journal',{action:'delete',id:entry.id})
+  const drawn=await direct('capsule',{action:'draw'})
+  await direct('capsule',{action:'open',id:drawn.id})
   const oversized=await fetch(url,{method:'POST',headers:{authorization:`Bearer ${ai}`,'content-type':'application/json'},body:'x'.repeat(512*1024+1)})
   assert.equal(oversized.status,413)
   s.db.prepare('UPDATE access SET token=? WHERE actor=?').run('rotated-ai-token','haven/ai')

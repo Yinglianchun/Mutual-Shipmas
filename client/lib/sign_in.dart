@@ -211,16 +211,21 @@ class _SignInState extends State<_SignIn> {
           if (error != null) _AuthError(error!),
           const SizedBox(height: 10),
           TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            ),
             onPressed: busy ? null : widget.onSample,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const _WelcomePortraits(),
+                _WelcomePortraits(zh: zh),
                 const SizedBox(width: 10),
                 Flexible(
                   child: Text(
-                    tr('Preview a group chat', '看看示例群聊'),
+                    MediaQuery.sizeOf(context).width < 380
+                        ? tr('Preview chat', '示例群聊')
+                        : tr('Preview a group chat', '看看示例群聊'),
                     style: const TextStyle(
                       fontSize: 13,
                       color: Color(0xff50504d),
@@ -719,7 +724,8 @@ class _WelcomeTitle extends StatelessWidget {
 }
 
 class _WelcomePortraits extends StatefulWidget {
-  const _WelcomePortraits();
+  const _WelcomePortraits({required this.zh});
+  final bool zh;
   @override
   State<_WelcomePortraits> createState() => _WelcomePortraitsState();
 }
@@ -728,6 +734,7 @@ class _WelcomePortraitsState extends State<_WelcomePortraits> {
   Timer? timer;
   List<MemoryImage> portraits = [];
   String? previous;
+  int? count;
 
   @override
   void initState() {
@@ -749,22 +756,52 @@ class _WelcomePortraitsState extends State<_WelcomePortraits> {
       final response = await http
           .get(Uri.base.resolve('/welcome-avatars'))
           .timeout(const Duration(seconds: 5));
-      if (!mounted || response.statusCode != 200 || previous == response.body)
-        return;
-      final images = (jsonDecode(response.body) as List)
-          .take(3)
-          .map((s) => MemoryImage(base64Decode(s)))
-          .toList();
+      if (!mounted || response.statusCode != 200) return;
+      final total = int.tryParse(response.headers['x-mutual-ai-count'] ?? '');
+      if (previous == response.body && total == count) return;
+      final images = previous == response.body
+          ? portraits
+          : (jsonDecode(response.body) as List)
+                .take(3)
+                .map((s) => MemoryImage(base64Decode(s)))
+                .toList();
       previous = response.body;
-      setState(() => portraits = images);
+      setState(() {
+        portraits = images;
+        count = total;
+      });
     } catch (_) {
       // The welcome page and sign-in still work with the sample portraits.
     }
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 60,
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _portraits(),
+      if (count != null) ...[
+        const SizedBox(width: 7),
+        Text(
+          widget.zh ? '$count 个 AI' : '$count ${count == 1 ? "AI" : "AIs"}',
+          style: const TextStyle(
+            color: Color(0xff656561),
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        Container(
+          width: 1,
+          height: 12,
+          margin: const EdgeInsets.only(left: 10),
+          color: const Color(0xffd9d9d6),
+        ),
+      ],
+    ],
+  );
+
+  Widget _portraits() => SizedBox(
+    width: (count ?? 0) > 3 ? 78 : 60,
     height: 24,
     child: Stack(
       children: [
@@ -788,6 +825,24 @@ class _WelcomePortraitsState extends State<_WelcomePortraits> {
                   gaplessPlayback: true,
                   excludeFromSemantics: true,
                 ),
+              ),
+            ),
+          ),
+        if ((count ?? 0) > 3)
+          Positioned(
+            left: 54,
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xffeeefed),
+                border: Border.all(color: Colors.white, width: 1.4),
+              ),
+              child: const Icon(
+                Icons.more_horiz_rounded,
+                size: 15,
+                color: Color(0xff666661),
               ),
             ),
           ),

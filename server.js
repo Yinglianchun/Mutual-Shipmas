@@ -44,7 +44,11 @@ createServer(async(req,res)=>{
   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!==origin)return json({error:'Forbidden'},403)
   if(req.method==='GET'&&req.url==='/health')return json({ok:main.db.prepare('SELECT 1 AS up').get().up===1})
   if(!demo&&req.url==='/mcp')return await handleMcp(req,res,main)
-  if(!demo&&req.method==='GET'&&req.url==='/welcome-avatars')return json(await login.welcomeAvatars())
+  if(!demo&&req.method==='GET'&&req.url==='/welcome-avatars'){
+   const {count}=main.db.prepare('SELECT count(*) AS count FROM companions c JOIN auth_accounts a ON a.id=c.owner').get()
+   res.setHeader('X-Mutual-AI-Count',String(count))
+   return json(await login.welcomeAvatars())
+  }
   if(req.url==='/session'&&req.method==='GET'){
    if(demo)return json({demo:true})
    const info=login.session(req)
