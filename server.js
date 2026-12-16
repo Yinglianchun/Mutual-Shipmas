@@ -109,8 +109,18 @@ createServer(async(req,res)=>{
     res.setHeader('X-Frame-Options','SAMEORIGIN')
     res.setHeader('Content-Security-Policy',"frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
    }
+   const bytes=await readFile(new URL('client/build/web/'+file,import.meta.url))
+   // The top-level launch document is identical for all visitors. Embedded
+   // previews (above) can carry a tester tag, so never share their cache key.
+   if(publicOrigin&&entry&&req.headers['sec-fetch-dest']==='document'){
+    res.setHeader('Cloudflare-CDN-Cache-Control','public, max-age=3600')
+   }
+   if(publicOrigin&&/^(?:canvaskit\/.*\.(?:wasm|js)|assets\/.*\.(?:ttf|woff2))$/.test(file)){
+    res.setHeader('Cache-Control','public, max-age=3600')
+    res.setHeader('Cloudflare-CDN-Cache-Control','public, max-age=86400')
+   }
    res.setHeader('Content-Type',type)
-   return res.end(await readFile(new URL('client/build/web/'+file,import.meta.url)))
+   return res.end(bytes)
   }
   if(req.method!=='POST'||req.headers.origin!==origin)return json({error:'Forbidden'},403)
   const authPath=!demo&&req.url.startsWith('/auth/')

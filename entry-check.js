@@ -14,6 +14,17 @@ try{
  const page=await browser.newPage({viewport:{width:390,height:844}})
  page.setDefaultTimeout(15000)
  const starts=[]
+ // Hold the ink at its starting position and inspect the actual painted pixels.
+ await page.addInitScript(()=>{
+  document.addEventListener('DOMContentLoaded',()=>{
+   if(location.hash==='#first-paint')for(const a of document.getAnimations()){a.pause();a.currentTime=0}
+  })
+ })
+ await page.goto(url+'/#first-paint',{waitUntil:'domcontentloaded'})
+ const {default:sharp}=await import('sharp')
+ const logo=await page.locator('#monogram').screenshot()
+ const pixels=await sharp(logo).greyscale().raw().toBuffer()
+ assert.ok(pixels.filter(x=>x<210).length>1000,'First paint must show the M before the animated strokes start')
  page.on('request',r=>{if(r.url()===url+'/guest/start')starts.push(r.postDataJSON().lang)})
  async function guest(op,action){
   const [res]=await Promise.all([
@@ -30,7 +41,7 @@ try{
    document.addEventListener('animationend',e=>{if(e.target.matches('#join-ink path')) window.joined=true})
    window.dispatchEvent(new Event('mutual-ready'))`
  }),{times:1})
- await page.goto(url)
+ await page.goto(url+'/?fast=1')
  await page.locator('#launch').waitFor({state:'detached'})
  assert.equal(await page.evaluate(()=>window.joined),true)
  // Flutter can paint its empty first frame while the session is still loading.

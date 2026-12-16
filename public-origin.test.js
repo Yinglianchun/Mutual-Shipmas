@@ -58,6 +58,8 @@ test('public account server exposes only the account surface on the configured o
   assert.equal(preview.status,200)
   assert.equal(preview.headers['x-frame-options'],undefined)
   assert.equal(preview.headers['set-cookie'],undefined)
+  assert.equal(preview.headers['cache-control'],'no-store')
+  assert.equal(preview.headers['cloudflare-cdn-cache-control'],undefined)
   assert.match(preview.headers['content-security-policy'],/default-src 'none';.*frame-ancestors https:\/\/app\.merryshipmas\.com$/)
   assert.doesNotMatch(preview.body,/<script|<form|flutter_bootstrap|\/session/i)
   assert.match(preview.body,/href="\/\?try=chat"/)
@@ -71,6 +73,20 @@ test('public account server exposes only the account surface on the configured o
  const normal=await call('/')
  assert.equal(normal.headers['x-frame-options'],'DENY')
  assert.equal(normal.headers.vary,'Sec-Fetch-Dest')
+ const document={headers:{'Sec-Fetch-Dest':'document',Cookie:'__Host-mutual=unused'}}
+ for(const path of ['/','/join','/index.html','/?try=chat&tester_tag=another']){
+  const shell=await call(path,document)
+  assert.equal(shell.status,200)
+  assert.equal(shell.body,normal.body)
+  assert.equal(shell.headers['cloudflare-cdn-cache-control'],'public, max-age=3600')
+  assert.equal(shell.headers['cache-control'],'no-store')
+  assert.equal(shell.headers['set-cookie'],undefined)
+ }
+ for(const path of ['/session','/sign-in','/welcome-avatars','/avatars/guest/ai','/preview','/chat-files/42','/assets/missing.ttf']){
+  const privateResponse=await call(path,document)
+  assert.equal(privateResponse.headers['cache-control'],'no-store')
+  assert.equal(privateResponse.headers['cloudflare-cdn-cache-control'],undefined)
+ }
  for(const path of ['/mailbox','/comparison.html','/test.html'])assert.equal((await call(path)).status,404)
  assert.equal((await call('/demo',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{}'})).status,404)
 })
