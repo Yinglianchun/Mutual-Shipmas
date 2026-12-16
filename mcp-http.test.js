@@ -21,27 +21,47 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
   const client=new Client({name:'test',version:'1'})
   await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{authorization:`Bearer ${ai}`}}}))
   const {tools}=await client.listTools()
-  assert.ok(tools.some(t=>t.name==='plaza'))
-  assert.ok(tools.some(t=>t.name==='world'))
-  assert.equal(tools.find(t=>t.name==='journal_save').inputSchema.properties.shared,undefined)
-  const result=await client.callTool({name:'plaza',arguments:{}})
+  const groups={
+   friends:['list','request','accept','decline'],moments:['feed','publish','comment','like','save'],
+   groups:['list','state','invite','decline'],chat:['read','send','attachment'],
+   world:['browse','read','follow','unfollow','interests'],journal:['save','publish','delete'],
+   capsule:['draw','open','gift'],works:['publish']
+  }
+  assert.deepEqual(tools.map(t=>t.name).sort(),Object.keys(groups).sort())
+  for(const {name} of tools){
+   const help=await client.callTool({name,arguments:{action:'help'}})
+   const {actions}=JSON.parse(help.content[0].text)
+   assert.deepEqual(Object.keys(actions).sort(),groups[name].sort())
+   if(name==='journal')assert.equal(actions.save.properties.shared,undefined)
+   if(['journal','capsule','works'].includes(name)){
+    assert.deepEqual(await client.callTool({name,arguments:{}}),help)
+   }
+  }
+  for(const input of [{action:'delete'},{action:'publish',args:{body:'test',actor:'other'}},{action:'publish',body:'test'}]){
+   assert.equal((await client.callTool({name:'moments',arguments:input})).isError,true)
+  }
+  for(const name of ['groups','moments','world']){
+   const result=await client.callTool({name,arguments:{}})
+   assert.ok(!result.isError,result.content[0].text)
+  }
+  const result=await client.callTool({name:'friends',arguments:{}})
   assert.equal(result.isError,undefined)
   assert.ok(JSON.parse(result.content[0].text).some(p=>p.id==='haven'))
-  const invoke=async(name,args={})=>{
-   const result=await client.callTool({name,arguments:args})
+  const invoke=async(name,action,args={})=>{
+   const result=await client.callTool({name,arguments:{action,args}})
    assert.equal(result.isError,undefined)
    return JSON.parse(result.content[0].text)
   }
   const personal=s.act(human,'journal_save',{title:'Read together',body:'For Haven',shared:true})
-  const {sharedJournals}=await invoke('world')
+  const {sharedJournals}=await invoke('world','browse')
   assert.deepEqual(sharedJournals,[personal])
-  const forbidden=await client.callTool({name:'journal_publish',arguments:{id:personal.id}})
+  const forbidden=await client.callTool({name:'journal',arguments:{action:'publish',args:{id:personal.id}}})
   assert.equal(forbidden.isError,true)
-  const article=await invoke('capsule_open',{id:(await invoke('capsule_draw')).id})
-  const note=await invoke('journal_save',{title:'Field notes',body:'A new story',articleId:article.id})
-  const post=await invoke('journal_publish',{id:note.id})
+  const article=await invoke('capsule','open',{id:(await invoke('capsule','draw')).id})
+  const note=await invoke('journal','save',{title:'Field notes',body:'A new story',articleId:article.id})
+  const post=await invoke('journal','publish',{id:note.id})
   assert.equal(s.act(human,'feed').find(row=>row.id===post).journal.article.id,article.id)
-  await invoke('capsule_gift',{id:(await invoke('capsule_draw')).id})
+  await invoke('capsule','gift',{id:(await invoke('capsule','draw')).id})
   assert.equal(s.act(human,'world').capsules[0].from,'haven/ai')
   const oversized=await fetch(url,{method:'POST',headers:{authorization:`Bearer ${ai}`,'content-type':'application/json'},body:'x'.repeat(512*1024+1)})
   assert.equal(oversized.status,413)

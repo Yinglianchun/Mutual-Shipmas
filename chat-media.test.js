@@ -99,18 +99,18 @@ test('an offline MCP client sends replies and reads JPEG, UTF-8 and PDF in their
  t.after(async()=>{await client.close();await server.close()})
  await server.connect(back)
  await client.connect(front)
- const call=(name,args)=>client.callTool({name,arguments:{...shared,...args}})
+ const call=(action,args)=>client.callTool({name:'chat',arguments:{action,args:{...shared,...args}}})
  async function content(name,args){
   const result=await call(name,args)
   assert.ok(!result.isError)
   return result.content[0]
  }
  const photo=JSON.parse((await content('send',{image})).text)
- const block=await content('read_attachment',{message:photo})
+ const block=await content('attachment',{message:photo})
  assert.equal(block.type,'image')
  assert.equal(block.mimeType,'image/jpeg')
  assert.deepEqual(Buffer.from(block.data,'base64'),Buffer.from(jpeg,'base64'))
- assert.equal((await call('read_attachment',{room:'private',message:photo})).isError,true)
+ assert.equal((await call('attachment',{room:'private',message:photo})).isError,true)
  const reply=JSON.parse((await content('send',{body:'Blue',replyTo:photo})).text)
  const [read]=JSON.parse((await content('read',{after:photo})).text)
  assert.equal(read.id,reply)
@@ -121,7 +121,7 @@ test('an offline MCP client sends replies and reads JPEG, UTF-8 and PDF in their
   const pdf=name.endsWith('.pdf')
   const data=Buffer.from(pdf?'%PDF-1.7\n%%EOF':text).toString('base64')
   const message=act('rue/human','send',{peer:'haven',room:'shared',attachment:{name,data}})
-  const file=await content('read_attachment',{message})
+  const file=await content('attachment',{message})
   if(pdf){
    assert.equal(file.type,'resource')
    assert.equal(file.resource.mimeType,'application/pdf')

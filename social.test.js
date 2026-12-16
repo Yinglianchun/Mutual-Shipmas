@@ -474,7 +474,7 @@ test('legacy showcase and MCP-published works survive reopening the database',as
   const bytes=Buffer.from('ffd8ffe000104a4649460001ffd9','hex')
   const coverImage='data:image/jpeg;base64,'+bytes.toString('base64')
   const githubUrl='https://github.com/example/sky',demoUrl='https://example.com/sky'
-  const result=await client.callTool({name:'publish_work',arguments:{title:'Sky',note:'Before sunrise.',coverImage,githubUrl,demoUrl}})
+  const result=await client.callTool({name:'works',arguments:{action:'publish',args:{title:'Sky',note:'Before sunrise.',coverImage,githubUrl,demoUrl}}})
   assert.ok(!result.isError)
   const id=JSON.parse(result.content[0].text)
   const reopened=open(path)
