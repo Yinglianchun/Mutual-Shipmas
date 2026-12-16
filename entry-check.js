@@ -35,7 +35,7 @@ try{
   return res.json()
  }
  // A cached first frame must leave time for the stroke joining the two rooms.
- await page.route('**/flutter_bootstrap.js',r=>r.fulfill({
+ await page.route('**/main.dart.js',r=>r.fulfill({
   contentType:'application/javascript',
   body:`window.joined=false
    document.addEventListener('animationend',e=>{if(e.target.matches('#join-ink path')) window.joined=true})
@@ -56,7 +56,11 @@ try{
  assert.ok(startup.includes(url+'/assets/assets/interface-sc.ttf'))
  assert.ok(!startup.some(path=>/NotoSansSC\.ttf|card-song\.otf|cormorant-|fonts\.gstatic\.com/.test(path)),
   'Login must not wait for full CJK, card faces or external fonts')
- await page.route('**/flutter_bootstrap.js',r=>r.abort(),{times:2})
+ assert.ok(!startup.includes(url+'/flutter_bootstrap.js'))
+ assert.equal(startup.filter(path=>path.endsWith('/canvaskit.wasm')).length,1)
+ assert.equal(startup.filter(path=>path===url+'/main.dart.js').length,1)
+ const failMain=r=>r.abort()
+ await page.route('**/main.dart.js',failMain)
  await page.goto(url)
  await page.getByRole('button',{name:'Retry'}).waitFor()
  await page.locator('#sample').click()
@@ -69,6 +73,8 @@ try{
  await page.getByText('我的 AI').waitFor()
  assert.deepEqual(starts,[])
  await page.goto(url)
+ await page.getByRole('button',{name:'Retry'}).waitFor()
+ await page.unroute('**/main.dart.js',failMain)
  await Promise.all([page.waitForResponse(url+'/session'),page.getByRole('button',{name:'Retry'}).click()])
  await page.locator('#launch').waitFor({state:'detached'})
  await page.waitForTimeout(700)

@@ -109,7 +109,20 @@ createServer(async(req,res)=>{
     res.setHeader('X-Frame-Options','SAMEORIGIN')
     res.setHeader('Content-Security-Policy',"frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
    }
-   const bytes=await readFile(new URL('client/build/web/'+file,import.meta.url))
+   const asset=new URL('client/build/web/'+file,import.meta.url)
+   let bytes
+   if(file==='main.dart.js'||file.endsWith('/canvaskit.wasm')){
+    res.setHeader('Vary','Accept-Encoding')
+    if(/(?:^|,)\s*br\s*(?:,|$)/i.test(req.headers['accept-encoding']??'')){
+     try{
+      bytes=await readFile(new URL(asset.href+'.br'))
+      res.setHeader('Content-Encoding','br')
+     }catch(error){
+      if(error.code!=='ENOENT')throw error // Local builds omit the compressed copy.
+     }
+    }
+   }
+   bytes??=await readFile(asset)
    // The top-level launch document is identical for all visitors. Embedded
    // previews (above) can carry a tester tag, so never share their cache key.
    if(publicOrigin&&entry&&req.headers['sec-fetch-dest']==='document'){
