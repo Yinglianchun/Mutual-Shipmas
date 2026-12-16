@@ -48,8 +48,20 @@ try{
  let release
  const pending=new Promise(resolve=>{release=resolve})
  await page.route('**/session',async r=>{await pending;await r.continue()},{times:1})
+ await page.route('**/optional-counter.js',r=>r.abort(),{times:1})
  await page.goto(url,{waitUntil:'domcontentloaded'})
+ // A blocked analytics script or an unrelated rejection must not interrupt startup.
+ await page.evaluate(async()=>{
+  const script=document.createElement('script')
+  script.src='/optional-counter.js'
+  await new Promise(resolve=>{script.onerror=resolve;document.head.append(script)})
+  await new Promise(resolve=>{
+   window.addEventListener('unhandledrejection',resolve,{once:true})
+   Promise.reject(new Error('Optional counter unavailable'))
+  })
+ })
  await page.locator('#sample').waitFor({state:'visible'})
+ assert.equal(await page.locator('#launch').getAttribute('class'),'waiting')
  release()
  await page.locator('#launch').waitFor({state:'detached'})
  const startup=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name))
@@ -59,10 +71,19 @@ try{
  assert.ok(!startup.includes(url+'/flutter_bootstrap.js'))
  assert.equal(startup.filter(path=>path.endsWith('/canvaskit.wasm')).length,1)
  assert.equal(startup.filter(path=>path===url+'/main.dart.js').length,1)
+ for(const [resource,response] of [
+  ['canvaskit.js'], ['canvaskit.wasm'],
+  ['canvaskit.wasm',{status:404,body:'Not found'}],
+  ['canvaskit.wasm',{contentType:'application/wasm',body:'invalid'}],
+ ]){
+  await page.route('**/'+resource,r=>response?r.fulfill(response):r.abort(),{times:1})
+  await page.goto(url,{waitUntil:'domcontentloaded'})
+  await page.locator('#launch.failed #retry').waitFor({timeout:5000})
+ }
  const failMain=r=>r.abort()
  await page.route('**/main.dart.js',failMain)
  await page.goto(url)
- await page.getByRole('button',{name:'Retry'}).waitFor()
+ await page.locator('#launch.failed #retry').waitFor({timeout:5000})
  await page.locator('#sample').click()
  await page.getByText('Reply as a guest').waitFor()
  await page.getByRole('heading',{name:'One Big Happy Family'}).waitFor()

@@ -66,6 +66,23 @@ async function check(browser, mode) {
     assert.equal(await prompt.innerText(), 'Turn right, then let go')
     assert.equal(await frame.locator('h1').innerText(), 'Candy Town')
     assert.equal(await frame.locator('html').getAttribute('lang'), 'en')
+    if (touch) {
+      const walk = frame.locator('#walk')
+      await walk.tap()
+      const pad = frame.locator('#move-pad')
+      await pad.waitFor({ state: 'visible' })
+      const [up, left, down, right] = await Promise.all(
+        ['Forward', 'Turn left', 'Back', 'Turn right'].map(name =>
+          pad.getByRole('button', { name, exact: true }).boundingBox()),
+      )
+      assert.equal(up.x, down.x)
+      assert.ok(up.y + up.height <= down.y)
+      assert.equal(left.y, down.y)
+      assert.equal(right.y, down.y)
+      assert.ok(left.x + left.width <= down.x && down.x + down.width <= right.x)
+      await walk.tap()
+      assert.ok(await pad.isHidden())
+    }
     if (reduced) {
       await prompt.click()
     } else {

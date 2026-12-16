@@ -111,19 +111,38 @@ body { margin:0; background:#fff }
    clearTimeout(help);
    clearTimeout(slow);
    launch.className = 'failed';
-   status.textContent = zh ? '未能打开 Mutual，请检查网络后重试。' : 'Mutual couldn’t load. Check your connection and retry.';
+   status.textContent = zh ? '暂时无法打开 Mutual，请重试。' : 'Mutual couldn’t start. Please try again.';
    retry.hidden = false;
  }
+ // Optional scripts (including analytics injected by the CDN) can fail independently.
+ const entry = new URL('main.dart.js', document.baseURI).href;
+ const engine = new URL('canvaskit/', document.baseURI).href;
  function onError(event) {
-   if (event.target instanceof HTMLScriptElement || event instanceof ErrorEvent) failed();
+   const source = event.target?.src || event.filename;
+   if (source === entry || source === 'flutter_bootstrap.js' || source?.startsWith(engine)) failed();
  }
+ function onRejection({reason}) {
+   // Flutter compiles the WASM in a separate promise inside the inline loader.
+   const stack = String(reason?.stack || '');
+   if (stack.includes('flutter_bootstrap.js:') || stack.includes(entry) || stack.includes(engine) ||
+       (!window.flutterCanvasKit && window.WebAssembly && reason instanceof WebAssembly.CompileError)) failed();
+ }
+ // A bad WASM response can reject before its network timing is available, with no stack.
+ const resources = window.PerformanceObserver && new PerformanceObserver(list => {
+   for (const r of list.getEntries()) {
+     if (r.name.startsWith(engine) && r.name.endsWith('/canvaskit.wasm') &&
+         (r.responseStatus >= 400 || (r.contentType && r.contentType !== 'application/wasm'))) failed();
+   }
+ });
+ resources?.observe({entryTypes:['resource']});
  window.addEventListener('error', onError, true);
- window.addEventListener('unhandledrejection', failed);
+ window.addEventListener('unhandledrejection', onRejection);
  window.addEventListener('mutual-ready', async event => {
    clearTimeout(help);
    clearTimeout(slow);
    window.removeEventListener('error', onError, true);
-   window.removeEventListener('unhandledrejection', failed);
+   window.removeEventListener('unhandledrejection', onRejection);
+   resources?.disconnect();
    await opening;
    if (launch.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
      const target = event.detail;
@@ -160,6 +179,7 @@ body { margin:0; background:#fff }
 </script>
 <script>
 {{flutter_bootstrap_js}}
+//# sourceURL=flutter_bootstrap.js
 </script>
 </body>
 </html>
