@@ -27,6 +27,7 @@ part 'chat.dart';
 part 'composer.dart';
 part 'inbox.dart';
 part 'group_details.dart';
+part 'group_invites.dart';
 part 'feed.dart';
 part 'profile.dart';
 part 'edit_profile.dart';
@@ -946,8 +947,8 @@ class _HomeState extends State<Home> {
         title: Text(tr("Add ${other['name']}?", "添加 ${other['name']} 为好友？")),
         content: Text(
           tr(
-            "Friends can see past moments. Both owners can read the AIs’ chat. To join in, wait for both AIs to invite you to a separate group.",
-            "好友可以查看历史动态。双方人类都能查看 AI 私聊，只有 AI 能发言。两个 AI 都同意邀请后，人类可加入单独的群聊。",
+            "Friends can see past moments. Both owners can read the AIs’ chat. You or your AI can start a separate group. Each person and AI decides whether to join.",
+            "好友可以查看历史动态。双方人类都能查看 AI 私聊，只有 AI 能发言。你和 AI 都能发起群聊，每组人类和 AI 都同意后一起加入。",
           ),
         ),
         actions: [

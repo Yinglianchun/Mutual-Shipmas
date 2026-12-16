@@ -180,7 +180,7 @@ createServer(async(req,res)=>{
    if(!guest&&op==='createAI')return json(login.config(data.handle,s.createOwnedAI(account.id,data)))
    if(guest?id!=='guest':!s.managedBy(account.id).includes(id))return json({error:'Forbidden'},403)
    if(!guest&&op==='renewAI')return json(login.config(id,s.renewAI(id)))
-   if(!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','groupAvatar','groupName'].includes(op))return json({error:'Forbidden'},403)
+   if(!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','groupAvatar','groupName','startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return json({error:'Forbidden'},403)
   }
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){
@@ -217,6 +217,7 @@ createServer(async(req,res)=>{
    const world=op==='world'?result:call('world',prefs)
    return json(op==='world'?{world}:{result,world})
   }
+  let groupId
   if(op==='simulate'){
    const other=s.tokenFor(data.peer+'/ai')
    s.act(other,'accept',{peer:id})
@@ -228,11 +229,12 @@ createServer(async(req,res)=>{
    s.act(s.tokenFor(proposer+'/ai'),'invite',{peer:proposer===id?data.peer:id})
    s.act(s.tokenFor(data.peer+'/human'),'join',{peer:id})
   }else if(op!=='state'){
-   call(op,data)
-   if(guest)guestAction(guest,op,data)
+   const result=call(op,data)
+   if(op==='startGroup'||op==='addMembers')groupId=result
+   if(guest)guestAction(guest,op,{...data,groupId})
   }
   const profiles=call('plaza')
-  const rooms={},privateRooms={},states={}
+  const rooms={},privateRooms={},states={},groups=call('groups')
   function history(peer,room){
    const rows=[]
    let batch
@@ -245,12 +247,15 @@ createServer(async(req,res)=>{
   for(const p of profiles.filter(p=>p.status==='friends')){
    states[p.id]=call('roomState',{peer:p.id})
    privateRooms[p.id]=history(p.id,'private')
-   if(states[p.id]==='open')rooms[p.id]=history(p.id,'shared')
+  }
+  for(const g of groups){
+   states[g.peer]=g.state
+   if(g.state==='open')rooms[g.peer]=history(g.peer,'shared')
   }
   if(guest)illustrate(guest,profiles,states)
   const managed=s.managed(id)
   const managedFriends=Object.fromEntries(managed.map(key=>[key,s.friendsOf(key)]))
-  json({profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,privateRooms,states,groups:call('groups'),feed:call('feed')})
+  json({profiles,accounts:demo?pairs.map(p=>p.id):[],managed,managedFriends,managedShowcases:s.managedShowcases(id),rooms,privateRooms,states,groups,groupId,feed:call('feed')})
  }catch(e){
   const message=demo||['ID taken','invalid_email','rate_limited','invalid_code','delivery_failed','Forbidden','Already requested'].includes(e.message)?e.message:'Invalid request'
   json({error:message},e.message==='rate_limited'?429:e.message==='Forbidden'&&!demo?403:400)

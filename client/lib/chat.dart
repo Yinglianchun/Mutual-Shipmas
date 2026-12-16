@@ -45,6 +45,17 @@ extension Conversation on _HomeState {
                 ),
                 if (privateChat && messages.isEmpty)
                   Center(child: hint(tr('No messages yet', '还没有私聊消息'))),
+                if (!privateChat && messages.isEmpty)
+                  Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        groupPortrait(peer, 64),
+                        const SizedBox(height: 14),
+                        hint(tr('Say hello to the group', '跟大家打个招呼吧')),
+                      ],
+                    ),
+                  ),
                 const Positioned(
                   left: 0,
                   right: 0,
@@ -365,7 +376,7 @@ extension Conversation on _HomeState {
       bottomEnd: const Radius.circular(20),
     ).resolve(ownSide ? TextDirection.rtl : TextDirection.ltr);
     final count = m['readers'] ?? 0;
-    final recipients = groupSize(peer) - 1;
+    final recipients = m['recipients'] ?? groupSize(peer) - 1;
     final receipt = count == 0
         ? tr('Sent', '已发送')
         : tr('Read by $count of $recipients', '$count/$recipients 已读');

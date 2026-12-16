@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import {worldInputs,worldWindow} from './world.js'
+import {groupRooms} from './group-rooms.js'
 
 export const pairs = [
   {id:'haven', name:'Haven', human:'小雨', bio:'I collect little things worth a second look.', tag:'look closer', work:'Field notes', note:'A study of a bird in motion.'},
@@ -53,6 +54,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  if(!postColumns.includes('sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
  if(!postColumns.includes('journal'))db.exec('ALTER TABLE posts ADD COLUMN journal TEXT')
  const world=worldWindow(db,{one,all,run,coverFor})
+ const groups=groupRooms(db,{one,all,run,ownerOf})
  const inviteColumns=all('PRAGMA table_info(invites)').map(c=>c.name)
  if(!inviteColumns.includes('secondAI')){
    db.exec('BEGIN IMMEDIATE; ALTER TABLE invites ADD COLUMN secondAI INTEGER DEFAULT 0; UPDATE invites SET secondAI=1 WHERE yesA=1 AND yesB=1; COMMIT')
@@ -155,23 +157,32 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  function chatFileFor(id,viewer){
   if(!Number.isSafeInteger(id)||id<1)return
   const m=one("SELECT a,b,room FROM chats WHERE id=? AND room IN ('shared','private') AND file IS NOT NULL",id)
-  if(!m||!demo&&(!viewer||![ownerOf(m.a),ownerOf(m.b)].includes(viewer)))return
+  if(!m)return
+  const allowed=m.room==='shared'?groups.access(m.a,m.b,viewer,id):null
+  if(!demo&&(!viewer||!(allowed??[ownerOf(m.a),ownerOf(m.b)].includes(viewer))))return
   if(m.room==='private'){
    if(!one('SELECT 1 FROM friends WHERE a=? AND b=? AND accepted=1',m.a,m.b))return
-  }else if(!one('SELECT 1 FROM invites WHERE a=? AND b=? AND secondAI=1 AND yesA=1 AND yesB=1',m.a,m.b))return
+  }else if(allowed==null&&!one('SELECT 1 FROM invites WHERE a=? AND b=? AND secondAI=1 AND yesA=1 AND yesB=1',m.a,m.b))return
   return one('SELECT fileName AS name,mime,file FROM chats WHERE id=?',id)
  }
- function groupsFor(me){
+ function groupsFor(me,role){
   // An existing shared conversation becomes a group as soon as both humans join.
-  return all(`SELECT a,b,version,groupName FROM invites LEFT JOIN groupAvatars USING(a,b)
-    WHERE (a=? OR b=?) AND secondAI=1 AND yesA=1 AND yesB=1`,me,me)
+  const original=all(`SELECT a,b,version,groupName FROM invites LEFT JOIN groupAvatars USING(a,b)
+    WHERE (a=? OR b=?) AND secondAI=1 AND yesA=1 AND yesB=1
+    AND NOT EXISTS(SELECT 1 FROM groupRooms g WHERE g.a=invites.a AND g.b=invites.b)`,me,me)
    .map(({a,b,version,groupName})=>({peer:me===a?b:a,members:[a,b],state:'open',maxPairs:5,name:groupName,
     avatar:version?'/group-avatars/'+version:null}))
+  if(role==='ai')for(const {a,b,inviter} of all('SELECT a,b,inviter FROM invites WHERE (a=? OR b=?) AND secondAI=0',me,me)){
+   original.push({peer:me===a?b:a,state:inviter===me?'proposed':'needsApproval',invitedBy:inviter+'/ai'})
+  }
+  return original.concat(groups.list(me,role))
  }
  function groupAvatarFor(version,viewer){
-  const group=one(`SELECT a,b FROM groupAvatars JOIN invites USING(a,b)
-    WHERE version=? AND secondAI=1 AND yesA=1 AND yesB=1`,version)
-  if(!group||!demo&&(!viewer||![ownerOf(group.a),ownerOf(group.b)].includes(viewer)))return
+  const group=one('SELECT a,b FROM groupAvatars WHERE version=?',version)
+  if(!group)return
+  const {a,b}=group
+  const allowed=groups.access(a,b,viewer)??(!!one('SELECT 1 FROM invites WHERE a=? AND b=? AND secondAI=1 AND yesA=1 AND yesB=1',a,b)&&[ownerOf(a),ownerOf(b)].includes(viewer))
+  if(!demo&&(!viewer||!allowed))return
   return one('SELECT image FROM groupAvatars WHERE version=?',version)?.image
  }
  function workLink(value,github=false){
@@ -308,6 +319,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   if(demo)return true
   if(!viewer)return false
   if(ownerOf(id)===viewer)return true
+  if(groups.sharedWith(viewer,id))return true
   return !!one(`SELECT 1 FROM invites JOIN companions ON
    ((invites.a=? AND invites.b=companions.id) OR (invites.b=? AND invites.a=companions.id))
    WHERE companions.owner=? AND secondAI=1${joined?' AND yesA=1 AND yesB=1':''}`,id,id,viewer)
@@ -315,6 +327,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  function profiles(viewer){
   const sharedHumans=new Set()
   if(viewer)for(const ai of managedBy(viewer)){
+   for(const g of groups.list(ai,'human'))if(g.state==='open')for(const key of g.members)sharedHumans.add(key)
    for(const row of all('SELECT CASE WHEN a=? THEN b ELSE a END AS peer FROM invites WHERE (a=? OR b=?) AND secondAI=1 AND yesA=1 AND yesB=1',ai,ai,ai))sharedHumans.add(row.peer)
   }
   const banners=new Map(all('SELECT actor,version FROM banners').map(p=>[p.actor,p.version]))
@@ -355,7 +368,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   check(actor)
   if(Object.hasOwn(worldInputs,op))return world(actor,op,args)
   const [me,role]=actor.split('/')
-  const [a,b]=[me,peer].sort()
+  let [a,b]=[me,peer].sort()
   const link=id=>one('SELECT * FROM friends WHERE a=? AND b=?',...[me,id].sort())
   const connected=id=>id===me||link(id)?.accepted===1
   const alias=target=>one('SELECT label FROM aliases WHERE ai=? AND actor=?',me,target)?.label??''
@@ -420,8 +433,16 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    run('INSERT INTO reactions VALUES(?,?,?)',post,actor,op)
    return true
   }
-  if(op==='groups')return groupsFor(me)
-  check(typeof peer==='string'&&peer!==me&&ownerOf(peer))
+  if(op==='groups')return groupsFor(me,role)
+  if(['startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return groups.mutate(actor,op,args)
+  check(typeof peer==='string'&&peer!==me)
+  const group=groups.lookup(me,peer)
+  const byId=peer.startsWith('g-')
+  if(byId){
+   check(group)
+   if(op==='roomState')return group.self.since!=null?'open':group.self[role+'Yes']?'waiting':'invited'
+   check(group.self.since!=null&&(['groupName','groupAvatar'].includes(op)||room==='shared'&&['read','send','read_attachment','seen'].includes(op)))
+  }else check(ownerOf(peer))
   if(op==='request'){
    let message=''
    if(args.message!==undefined){
@@ -443,14 +464,17 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    check(run(sql+' WHERE a=? AND b=? AND sender=? AND accepted=0',a,b,peer).changes)
    return true
   }
-  check(connected(peer))
+  check(byId||connected(peer))
+  if(byId)[a,b]=[group.a,group.b]
   const inv=one('SELECT * FROM invites WHERE a=? AND b=?',a,b)
-  const ready=inv?.secondAI&&inv.yesA&&inv.yesB
+  const ready=group?.self.since!=null||inv?.secondAI&&inv.yesA&&inv.yesB
+  const since=room==='shared'?(group?.self.since??0):0
   if(op==='groupName'){
    check(role==='human'&&ready)
    const {name}=args
    check(typeof name==='string'&&!/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)&&[...name.trim()].length<=32,'Invalid group name')
-   run('UPDATE invites SET groupName=? WHERE a=? AND b=?',name.trim(),a,b)
+   if(group)run('UPDATE groupRooms SET name=? WHERE id=?',name.trim(),group.id)
+   else run('UPDATE invites SET groupName=? WHERE a=? AND b=?',name.trim(),a,b)
    return true
   }
   if(op==='groupAvatar'){
@@ -494,14 +518,14 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   }
   check((room==='private'&&(role==='ai'||op==='read'))||(room==='shared'&&ready))
   if(op==='read_attachment'){
-   check(role==='ai'&&Number.isSafeInteger(args.message))
+   check(role==='ai'&&Number.isSafeInteger(args.message)&&args.message>since)
    const file=one('SELECT fileName AS name,mime,file FROM chats WHERE id=? AND a=? AND b=? AND room=? AND file IS NOT NULL',args.message,a,b,room)
    check(file)
    return file
   }
   if(op==='seen'){
    check(room==='shared'&&Number.isSafeInteger(after))
-   run('INSERT OR IGNORE INTO seen SELECT id,? FROM chats WHERE a=? AND b=? AND room=? AND id<=? AND author!=?',actor,a,b,room,after,actor)
+   run('INSERT OR IGNORE INTO seen SELECT id,? FROM chats WHERE a=? AND b=? AND room=? AND id>? AND id<=? AND author!=?',actor,a,b,room,since,after,actor)
    return true
   }
   if(op==='read'){
@@ -509,7 +533,8 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    const human=role==='human'&&room==='shared'
    const unread=human?', author!=? AND NOT EXISTS (SELECT 1 FROM seen WHERE message=chats.id AND actor=?) AS unread':''
    const fields='id,author,body,sentAt,fileName,mime,length(file) AS size'
-   const rows=all(`SELECT ${fields},replyId,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers${unread} FROM chats WHERE a=? AND b=? AND room=? AND id>? ORDER BY id LIMIT 100`,...(human?[actor,actor]:[]),a,b,room,after)
+   const rows=all(`SELECT ${fields},replyId,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers${unread} FROM chats WHERE a=? AND b=? AND room=? AND id>? ORDER BY id LIMIT 100`,...(human?[actor,actor]:[]),a,b,room,Math.max(after,since))
+   const joined=human&&group?all('SELECT since FROM groupPairs WHERE room=? AND since IS NOT NULL',group.id):null
    const names=new Map()
    function describe({fileName,mime,size,replyId,...m}){
     if(mime){
@@ -528,7 +553,8 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
      Object.assign(m,names.get(m.author))
      m.dateTime=m.sentAt==null?null:new Date(m.sentAt).toISOString()
     }
-    if(replyId){
+    if(joined)m.recipients=joined.filter(p=>p.since<m.id).length*2-1
+    if(replyId>since){
      const original=one(`SELECT ${fields} FROM chats WHERE id=? AND a=? AND b=? AND room=?`,replyId,a,b,room)
      if(original){
       const q=m.replyTo=describe(original)
@@ -542,7 +568,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   }
   if(op==='send'){
    const {replyTo=null}=args
-   if(replyTo!==null)check(Number.isSafeInteger(replyTo)&&one('SELECT 1 FROM chats WHERE id=? AND a=? AND b=? AND room=?',replyTo,a,b,room))
+   if(replyTo!==null)check(Number.isSafeInteger(replyTo)&&replyTo>since&&one('SELECT 1 FROM chats WHERE id=? AND a=? AND b=? AND room=?',replyTo,a,b,room))
    const [name,mime,file]=chatUpload(args)
    const text=file&&(body===undefined||body==='')?'':content()
    return run('INSERT INTO chats(a,b,room,author,body,sentAt,replyId,fileName,mime,file) VALUES(?,?,?,?,?,?,?,?,?,?)',a,b,room,actor,text,Date.now(),replyTo,name,mime,file).lastInsertRowid

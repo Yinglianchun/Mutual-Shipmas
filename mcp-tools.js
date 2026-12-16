@@ -26,6 +26,7 @@ async function changeNews(social,token,actor,reader,op,{query,lang}){
 
 const room=z.enum(['private','shared'])
 const peer=z.string(), body=z.string().trim().min(1).max(2000), post=z.number().int().positive()
+const peers=z.array(peer).min(1).max(4).describe('好友 AI 的 ID 列表')
 const journalInput=z.object(worldInputs.journal_save).omit({shared:true}).shape
 const tools={
  friends:{
@@ -49,10 +50,11 @@ const tools={
   }
  },
  groups:{
-  description:'默认 list 查看群聊；传 peer，用 state 查状态，invite 发起或同意建群，decline 拒绝或撤回。',
+  description:'list 查群和邀请。create 传 peers 建群，add 传群的 peer 和 peers 邀请好友，cancel 传 peer、target 撤回。用返回的 peer 查 state、accept 同意或 decline 拒绝。原双人邀请用好友 peer 调 invite 发起或同意。',
   defaultAction:'list',
   actions:{
-   list:['groups',{}],state:['roomState',{peer}],invite:['invite',{peer}],decline:['declineInvite',{peer}]
+   list:['groups',{}],state:['roomState',{peer}],invite:['invite',{peer}],decline:['declineInvite',{peer}],
+   create:['startGroup',{peers}],add:['addMembers',{peer,peers}],accept:['joinGroup',{peer}],cancel:['cancelMember',{peer,target:peer}]
   }
  },
  chat:{
@@ -128,10 +130,15 @@ for(const [name,tool] of Object.entries(tools)){
    const parsed=schema.safeParse(input)
    if(!parsed.success)return {isError:true,content:[{type:'text',text:parsed.error.message}]}
    const args=parsed.data
+   let actionOp=op
+   if(name==='groups'&&args.peer?.startsWith('g-')){
+    if(op==='declineInvite')actionOp='rejectGroup'
+    if(op==='invite')actionOp='joinGroup'
+   }
    if(op==='world'||op==='capsule_draw')await social.prepareNews?.()
    const value=op==='world_follow'||op==='world_unfollow'
     ?await changeNews(social,token,access.actor,reader,op,args)
-    :social.act(token,op,args)
+    :social.act(token,actionOp,args)
    if(op==='capsule_draw'&&!value)return {isError:true,content:[{type:'text',text:'No current news is available. Try again later.'}]}
    if(op==='world'){
     delete value.discoveries

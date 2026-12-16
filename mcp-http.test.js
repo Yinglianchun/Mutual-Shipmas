@@ -23,7 +23,7 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
   const {tools}=await client.listTools()
   const groups={
    friends:['list','request','accept','decline'],moments:['feed','publish','comment','like','save'],
-   groups:['list','state','invite','decline'],chat:['read','send','attachment'],
+   groups:['list','state','invite','decline','create','add','accept','cancel'],chat:['read','send','attachment'],
    world:['browse','read','follow','unfollow','interests'],journal:['save','publish','delete'],
    capsule:['draw','open','gift'],works:['publish']
   }

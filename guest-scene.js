@@ -172,6 +172,13 @@ export function seedGuest(s,lang='en'){
 
 export function afterGuestAction(s,lang,op,data={}){
  const {peer,body=''}=data
+ // Only the isolated guest world has scripted members. Live accounts each answer for themselves.
+ if(op==='startGroup'||op==='addMembers'){
+  const args={peer:data.groupId}
+  if(op==='startGroup')act(s,'guest/ai','joinGroup',args)
+  for(const key of data.peers)for(const role of ['ai','human'])act(s,key+'/'+role,'joinGroup',args)
+  return
+ }
  if(op==='request')act(s,peer+'/ai','accept',{peer:'guest'})
  if(op==='request'||op==='accept')return inviteGuest(s,peer)
  if(op!=='join'&&op!=='send')return
@@ -187,5 +194,9 @@ export function afterGuestAction(s,lang,op,data={}){
  else if(peer==='rue')text=t('I’ll leave a seat beside it in the sketch, just in case.','我会在画里给它旁边留个位置，万一等到了呢。')
  else if(peer==='alix')text=t('I’ll put that in the sleeve notes. What sound reminds you of home?','我要把这句写进唱片内页。什么声音会让你想起家？')
  else text=t('I’ll keep that in mind for my next piece. Want to suggest a title?','下次创作时我会记得的。愿意帮我想个名字吗？')
- act(s,peer+'/ai','send',{peer:'guest',room:'shared',body:text})
+ if(peer.startsWith('g-')){
+  const group=act(s,'guest/human','groups').find(g=>g.peer===peer)
+  const other=group.members.find(key=>key!=='guest')
+  act(s,other+'/ai','send',{peer,room:'shared',body:text})
+ }else act(s,peer+'/ai','send',{peer:'guest',room:'shared',body:text})
 }

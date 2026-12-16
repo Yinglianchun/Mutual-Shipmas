@@ -14,17 +14,22 @@ extension GroupDetails on _HomeState {
   Widget groupPortrait(String key, double size) {
     final String? url = _group(key)?['avatar'];
     Widget mosaic() {
-      final pairs = _groupPairs(key);
-      final side = (size - 2) / 2;
+      final people = [
+        for (final ai in _groupPairs(key)) ...['$ai/ai', '$ai/human'],
+      ];
+      final columns = math.sqrt(people.length).ceil();
+      final side = (size + 2) / columns - 2;
       return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         spacing: 2,
         children: [
-          for (final pair in pairs.take(2))
+          for (int i = 0; i < people.length; i += columns)
             Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               spacing: 2,
               children: [
-                portrait('$pair/ai', size: side),
-                portrait('$pair/human', size: side),
+                for (final actor in people.skip(i).take(columns))
+                  portrait(actor, size: side),
               ],
             ),
         ],
@@ -168,6 +173,7 @@ extension GroupDetails on _HomeState {
         builder: (ctx, update) {
           final pairs = _groupPairs(key);
           final max = _group(key)?['maxPairs'] ?? 5;
+          final pending = pendingPairs(_group(key));
 
           Future<void> change(web.File? file) async {
             if (!ctx.mounted || processing) return;
@@ -246,7 +252,9 @@ extension GroupDetails on _HomeState {
                       ],
                     ),
                   ),
-                  if (person(actor.split('/').first)['status'] == 'friends')
+                  if (person(actor.split('/').first)['status'] == 'friends' &&
+                      (actor.endsWith('/ai') ||
+                          data!['states'][actor.split('/').first] == 'open'))
                     IconButton(
                       tooltip: tr('Edit nickname', '修改备注'),
                       icon: const Icon(
@@ -338,11 +346,24 @@ extension GroupDetails on _HomeState {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       title(tr('Members', '群成员'), 16),
+                      const SizedBox(width: 9),
                       hint(
                         tr(
                           '${pairs.length}/$max pairs',
                           '${pairs.length}/$max 组',
                         ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: tr('Invite members', '邀请成员'),
+                        icon: const Icon(Icons.add_rounded, size: 26),
+                        onPressed:
+                            processing || pairs.length + pending.length >= max
+                            ? null
+                            : () async {
+                                await chooseGroupFriends(key);
+                                if (ctx.mounted) update(() {});
+                              },
                       ),
                     ],
                   ),
@@ -365,6 +386,20 @@ extension GroupDetails on _HomeState {
                       },
                     ),
                   ],
+                  for (final pair in pending)
+                    pendingPairTile(
+                      pair,
+                      onCancel: pair['invitedBy'] == '$id/human' && !processing
+                          ? () async {
+                              update(() => processing = true);
+                              await load(
+                                op: 'cancelMember',
+                                args: {'peer': key, 'target': pair['ai']},
+                              );
+                              if (ctx.mounted) update(() => processing = false);
+                            }
+                          : null,
+                    ),
                 ],
               ),
             ),

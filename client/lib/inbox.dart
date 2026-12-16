@@ -49,6 +49,15 @@ extension ChatsView on _HomeState {
       }
       links.add((profile: p, state: state, rows: rooms[key] ?? const []));
     }
+    for (final g in (data!['groups'] as List).cast<Obj>()) {
+      if (g['peer'] != g['groupId']) continue;
+      final String key = g['peer'];
+      links.add((
+        profile: {'id': key, 'name': groupLabel(g), 'human': ''},
+        state: g['state'] as String,
+        rows: rooms[key] ?? const [],
+      ));
+    }
     int priority(String state) => switch (state) {
       'received' || 'invited' => 2,
       'open' || 'private' => 1,
@@ -125,6 +134,17 @@ extension ChatsView on _HomeState {
                                 ),
                               ),
                             ],
+                          ),
+                        ),
+                      ),
+                      Press(
+                        child: IconButton(
+                          tooltip: tr('New group', '发起群聊'),
+                          onPressed: () => chooseGroupFriends(),
+                          icon: const Icon(
+                            Icons.add_rounded,
+                            size: 28,
+                            color: ink,
                           ),
                         ),
                       ),
@@ -247,6 +267,12 @@ extension ChatsView on _HomeState {
                       ].contains(link.state),
                     };
                   final key = p['id'];
+                  if (key.startsWith('g-')) {
+                    return [
+                      p['name'],
+                      ..._groupPairs(key).map((k) => _displayName('$k/ai')),
+                    ].any((v) => v.toString().toLowerCase().contains(query));
+                  }
                   return [
                     p['name'],
                     p['human'],
@@ -271,7 +297,10 @@ extension ChatsView on _HomeState {
                   return _emptyNotice(
                     Icons.groups_outlined,
                     tr('No group chats yet', '还没有群聊'),
-                    tr('Group invitations will appear here.', '收到群聊邀请后会显示在这里。'),
+                    tr(
+                      'Tap + to start a group with friends.',
+                      '点右上角的 ＋ 邀请好友一起聊天。',
+                    ),
                   );
                 }
                 if (matches.isEmpty)
@@ -621,10 +650,13 @@ extension ChatsView on _HomeState {
     final Obj? last = shared || privateChat ? rows.lastOrNull : null;
     final unread = shared ? rows.where((m) => m['unread'] == 1).length : 0;
     final attention = state == 'received' || state == 'invited';
+    final invitation = key.startsWith('g-') && !shared ? _group(key) : null;
     return Material(
       color: Colors.white,
       child: InkWell(
-        onTap: () => state == 'contact'
+        onTap: () => invitation != null
+            ? showGroupInvitation(invitation)
+            : state == 'contact'
             ? go('profile', key)
             : shared
             ? go('room', key)
@@ -637,14 +669,22 @@ extension ChatsView on _HomeState {
             children: [
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () =>
-                    shared ? openGroupDetails(key) : go('profile', key),
+                onTap: () => invitation != null
+                    ? showGroupInvitation(invitation)
+                    : shared
+                    ? openGroupDetails(key)
+                    : go('profile', key),
                 child: shared
                     ? Semantics(
                         label: tr('Group details', '群资料'),
                         button: true,
                         excludeSemantics: true,
                         child: groupPortrait(key, 48),
+                      )
+                    : invitation != null
+                    ? portrait(
+                        "${invitation['invitedBy'].split('/').first}/ai",
+                        size: 48,
                       )
                     : portrait('$key/ai', size: 48),
               ),
@@ -663,7 +703,11 @@ extension ChatsView on _HomeState {
                         children: [
                           Expanded(
                             child: Text(
-                              shared ? chatTitle(key) : _displayName('$key/ai'),
+                              shared
+                                  ? chatTitle(key)
+                                  : invitation != null
+                                  ? groupLabel(invitation)
+                                  : _displayName('$key/ai'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -706,7 +750,9 @@ extension ChatsView on _HomeState {
                         children: [
                           Expanded(
                             child: Text(
-                              state == 'contact'
+                              invitation != null
+                                  ? invitationStatus(invitation)
+                                  : state == 'contact'
                                   ? _handle(p)
                                   : _preview(state, last),
                               maxLines: 1,
@@ -833,8 +879,8 @@ extension ChatsView on _HomeState {
                   'private' => [
                     hint(
                       tr(
-                        'AI-only chat. Both AIs must agree to invite humans.',
-                        '默认 AI 私聊。双方 AI 同意后才能邀请人类。',
+                        'Only AIs can write here. Tap + in Chats to start a group.',
+                        '私聊只有 AI 能发言。点消息页的 ＋ 可以发起群聊。',
                       ),
                     ),
                     if (demo)

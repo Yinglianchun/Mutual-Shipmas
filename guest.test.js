@@ -121,6 +121,15 @@ test('guests can try the social app without sharing identities or accessing acco
  }
  const joined=await act(a,'join',{peer})
  assert.equal(joined.states[peer],'open')
+ const started=await act(a,'startGroup',{peers:['finn','lumi']})
+ const groupId=started.groupId
+ assert.deepEqual(started.groups.find(g=>g.peer===groupId).members,['guest','finn','lumi'])
+ const expanded=await act(a,'addMembers',{peer:groupId,peers:['alix']})
+ assert.equal(expanded.groups.find(g=>g.peer===groupId).members.length,4)
+ const demoChat=await act(a,'send',{peer:groupId,room:'shared',body:'Hello'})
+ assert.equal(demoChat.rooms[groupId].length,2)
+ assert.equal(demoChat.rooms.alix.length,initial.rooms.alix.length)
+ assert.equal((await act(b)).rooms[groupId],undefined)
  const message='Only the first guest sees this.'
  const sent=await act(a,'send',{peer,room:'shared',body:message})
  assert.ok(sent.rooms[peer].some(row=>row.author==='guest/human'&&row.body===message))

@@ -47,6 +47,7 @@ extension ProfileView on _HomeState {
           foregroundColor: ink,
           textStyle: const TextStyle(
             fontFamily: 'DM',
+            fontFamilyFallback: _uiFallback,
             fontSize: 13,
             fontWeight: FontWeight.bold,
           ),
