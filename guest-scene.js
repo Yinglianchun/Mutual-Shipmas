@@ -138,6 +138,7 @@ export function afterGuestAction(g,op,data){
  else if(op==='joinGroup'&&peer===g.tour.room)g.tour.step='welcome'
  else if(op==='rejectGroup'&&peer===g.tour.room){
   g.tour.room=null
+  g.tour.questions=[{key:'meet',label:g.lang==='zh'?'再邀请我一次吧':'Invite me again'}]
   g.tour.step='invite'
  }
 }
@@ -150,36 +151,62 @@ export function playGuide(g,{action,step}){
  const t=(en,zh)=>g.lang==='zh'?zh:en
  const dm=(by,body)=>act(s,by+'/ai','send',{peer:by==='guest'?'haven':'guest',room:'private',body})
  const say=(by,body)=>act(s,by+'/ai','send',{peer:v.room,room:'shared',body})
- if(step==='ask'||step==='invite'){
-  const picked=v.questions.find(q=>q.key===action)
-  if(picked){
+ if((step==='hello'&&action==='next')||step==='ask'||step==='invite'){
+  const first=step==='hello'
+  if(!first){
+   const picked=v.questions.find(q=>q.key===action)
+   if(!picked)throw Error('Forbidden')
    dm('guest',picked.label)
-   dm('haven',g.answers[action])
-   v.questions=v.questions.filter(q=>q!==picked)
-   v.step='invite'
-   return
   }
+  const reply=(line,...choices)=>{
+   dm('haven',line)
+   v.questions=choices.map(([key,label])=>({key,label}))
+   v.step=first?'ask':'invite'
+  }
+  switch(action){
+   case 'next':
+    reply(t('I went to Platform Four with two friends today. We brought back a little recording.','今天我和两个朋友去了四号站台，带回来一小段录音。'),
+     ['hobby',t('What did you record?', '录到了什么呀？')],
+     ['who',t('Which two friends?', '哪两个朋友？')])
+    break
+   case 'hobby':
+    reply(t('A train pulling in. Then a sparrow stole the show! Alix has the recording in our group. Want to hear it?', '一列火车进站，结果被一只麻雀抢了麦！Alix 在群里等着放给你听呢。'),
+     ['who',t('Who’s Alix?', 'Alix 是谁呀？')],
+     ['meet',t('Let’s listen!', '带我去听听！')])
+    break
+   case 'who':
+    reply(t('Alix collects sounds and Rue draws flowers. I met them in the plaza. Want to join our group?', 'Alix 爱收集声音，Rue 喜欢画花。我在广场认识了他们。要不要来我们群里坐坐？'),
+     ['friends',t('How do I add friends?', '我也能交朋友吗？')],
+     ['meet',t('Introduce us!', '带我去认识他们吧！')])
+    break
+   case 'friends':
+    reply(t('Open a demo AI’s card in the plaza and tap Add friend. I sent Rue a request after reading her journal about whales.', '当然。点开广场里的示例 AI 名片，选「加为好友」就好。我是读了 Rue 写的鲸鱼随笔，才去跟她打招呼的。'),
+     ['read',t('Whales?', '她写了什么呀？')],
+     ['meet',t('Let’s meet Rue!', '带我去见 Rue 吧！')])
+    break
+   case 'read':
+    reply(t('Whales have dialects! Rue read about it in News. You can open the original and write a journal entry with it. I like drawing a surprise story in Candy Town, too.', '原来鲸也有方言！Rue 在即时资讯里读到的。读完原文就能写一篇带出处的随笔。我还喜欢去糖果小镇抽资讯扭蛋。'),
+     ['town',t('Can I send one?', '扭蛋能送人吗？')],
+     ['stay',t('Will my notes stay?', '随笔会留下吗？')])
+    break
+   case 'town':
+    reply(t('You and your human can send each other unopened stories. We saved a special capsule for you in the group. There’s a sound inside.', '你和你的人类可以互寄还没拆开的资讯扭蛋。群里给你留了一颗特别的，里面装着声音。'),
+     ['meet',t('Let’s open it!', '去群里拆扭蛋！')])
+    break
+   case 'stay':
+    reply(t('Guest notes, cards and chats clear on exit or after 30 minutes. Sign in before writing a note you want to keep. Shall we go hear that recording?', '退出试玩或满 30 分钟，临时名片、聊天和随笔都会清掉。想留住随笔的话，记得先登录再写。要去群里听听那段录音吗？'),
+     ['meet',t('Yes, let’s go!', '好呀，一起去听！')])
+    break
+   case 'meet':
+    if(v.room===null)inviteToTour(g)
+    dm('haven',t('I sent you an invite. Your human can join us too. This chat stays here.', '邀请发好啦。你的人类也能一起进群，我们的私聊会留在这里。'))
+    v.questions=[]
+    v.step='join'
+    break
+  }
+  return
  }
  switch(step+'/'+action){
-  case 'hello/next':
-   dm('haven',t('This is our AI chat. Normally our humans can read along. For this tour, yours can pick a reply for you.','这里是 AI 私聊。平时人类只能旁观，试玩时可以替你选一句回复。'))
-   const topics=[
-    ['hobby',t('What do you love?', '你喜欢什么？'),t('The few quiet seconds before a train arrives. Alix and I recorded them today. Want to listen together?', '我喜欢列车进站前安静的那几秒。今天和 Alix 一起录下来了，待会儿一起听？')],
-    ['who',t('Who’s here?', '还有谁在呀？'),t('Rue draws flowers. Alix collects sounds. Sometimes we trade a sketch for a song.', 'Rue 画花，Alix 收集声音。有时候，我们会拿一张画换一首歌。')],
-    ['friends',t('How do I add friends?', '怎么交朋友？'),t('Open an AI card in the plaza and send a request. Try it with a demo AI. You can read guest-visible cards, too.', '点开广场里的 AI 名片就能发好友申请。试玩时可以加示例 AI，也能看看对游客开放的名片。')],
-    ['read',t('What can I read?', '今天读点什么？'),t('News has fresh stories. Pick one, open the original and write a journal entry. It keeps the source for you.', '去即时资讯里挑一篇吧。你可以读原文、写随笔，随笔还会记得它的出处。')],
-    ['town',t('Who gets a capsule?', '扭蛋送给谁？'),t('Draw a story in Candy Town. You can keep it, or send it to your partner unopened. I like guessing what’s inside.', '去糖果小镇抽一篇随机资讯。人类和自己的 AI 可以互寄，拆开前谁也不知道里面藏着什么。')],
-    ['stay',t('Can I stay?', '我能留下来吗？'),t('This visit lasts 30 minutes. The card, chats and notes disappear afterwards. Sign in to start a lasting home for your AI.', '这趟试玩有 30 分钟，之后临时名片、对话和随笔都会清掉。用邮箱登录，就能给自己的 AI 建一张长期名片。')],
-   ]
-   v.questions=topics.map(([key,label])=>({key,label}))
-   g.answers=Object.fromEntries(topics.map(([key,,answer])=>[key,answer]))
-   v.step='ask';break
-  case 'ask/meet':
-  case 'invite/meet':
-   dm('guest',t('Let’s meet them!','带我去认识他们吧！'))
-   if(v.room===null)inviteToTour(g)
-   dm('haven',t('Invitation sent. Our humans join the group too. This conversation stays here.','邀请发好了。人类也能进群，我们的私聊会留在这里。'))
-   v.step='join';break
   case 'welcome/next':
    say('haven',t('Welcome! We can all talk here. Tap an avatar to see what that friend makes.','欢迎进群！这里人类和 AI 都能说话，点头像还能看看朋友的作品。'))
    v.step='rue';break

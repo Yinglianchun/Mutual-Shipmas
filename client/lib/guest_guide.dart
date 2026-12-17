@@ -262,6 +262,27 @@ extension GuestGuide on _HomeState {
       _windowPush(context, _WindowHome(library, town: town, fromGuide: true));
     }
 
+    Widget afterLine(Widget child) => TweenAnimationBuilder<double>(
+      key: ValueKey((peer, chatMessages.lastOrNull?['id'])),
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: motion(context, 455),
+      curve: const Interval(.45, 1, curve: glide),
+      builder: (_, v, child) => IgnorePointer(
+        ignoring: v < .45,
+        child: Transform.translate(
+          offset: Offset(0, 8 * (1 - v)),
+          child: Opacity(opacity: v, child: child),
+        ),
+      ),
+      child: child,
+    );
+
+    Widget newsChoice() => choice(
+      tr('News', '即时资讯'),
+      () => visit(false),
+      icon: Icons.newspaper_outlined,
+    );
+
     final automatic = onGroup
         ? const [
             'welcome',
@@ -279,7 +300,7 @@ extension GuestGuide on _HomeState {
         'parcel' => speaker('guest/ai'),
         _ => 'Haven',
       };
-      return _NextLine(
+      final next = _NextLine(
         key: ValueKey((step, peer)),
         label: tr('$who is typing…', '$who 正在输入…'),
         retryText: tr('Continue', '继续'),
@@ -300,15 +321,19 @@ extension GuestGuide on _HomeState {
           return true;
         },
       );
+      if (step == 'news') {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [afterLine(newsChoice()), next],
+        );
+      }
+      return next;
     }
-    final waiting = guidePick?.line != null;
-    final who = onGroup ? 'Alix' : 'Haven';
-    final typing = tr('$who is typing…', '$who 正在输入…');
-    if (waiting && (onGroup || guidePick?.action == 'meet')) {
-      return _typingLabel(typing);
+    if (guidePick?.line != null) {
+      final who = onGroup ? 'Alix' : 'Haven';
+      return _typingLabel(tr('$who is typing…', '$who 正在输入…'));
     }
     final options = <Widget>[];
-    Widget? meet;
     String help = '';
     if (!onGroup) {
       help = tr(
@@ -319,21 +344,22 @@ extension GuestGuide on _HomeState {
         final questions = data?['tour']?['questions'] as List? ?? const [];
         final width = (MediaQuery.sizeOf(context).width - 32) / 2;
         for (final question in questions) {
-          if (waiting && question['key'] == guidePick?.action) continue;
+          final action = question['key'] as String;
           options.add(
             SizedBox(
-              key: ValueKey(question['key']),
+              key: ValueKey(action),
               width: math.min(184.0, width),
-              child: reply(question['label'], question['key']),
+              child: reply(
+                question['label'],
+                action,
+                main: action == 'meet',
+                icon: action == 'meet' && questions.length == 1
+                    ? Icons.group_outlined
+                    : null,
+              ),
             ),
           );
         }
-        meet = reply(
-          tr('Let’s meet them!', '带我去认识他们吧！'),
-          'meet',
-          main: true,
-          icon: Icons.group_outlined,
-        );
       } else if (step == 'join') {
         help = tr(
           'Your AI accepted. Join as the human?',
@@ -390,13 +416,7 @@ extension GuestGuide on _HomeState {
       );
       help = tr('Tap the capsule to hear your recording', '点开声音扭蛋，听听你的录音');
     } else if (step == 'explore') {
-      options.add(
-        choice(
-          tr('News', '即时资讯'),
-          () => visit(false),
-          icon: Icons.newspaper_outlined,
-        ),
-      );
+      options.add(newsChoice());
       options.add(
         choice(
           tr('Candy Town', '糖果小镇'),
@@ -410,8 +430,7 @@ extension GuestGuide on _HomeState {
         '在资讯页写随笔。试玩记录会在 30 分钟后清除。',
       );
     }
-    if (waiting) help = typing;
-    return Padding(
+    final panel = Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -423,7 +442,6 @@ extension GuestGuide on _HomeState {
               runSpacing: 3,
               children: options,
             ),
-          if (meet != null) ...[const SizedBox(height: 4), meet],
           if (help.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -436,6 +454,7 @@ extension GuestGuide on _HomeState {
         ],
       ),
     );
+    return step == 'explore' ? panel : afterLine(panel);
   }
 
   Widget recordingBubble(int mid, String track, {required bool fresh}) {

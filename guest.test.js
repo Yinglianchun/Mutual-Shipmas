@@ -115,17 +115,28 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.equal(dm.tour.step,'ask')
  assert.equal((await play('hello','next')).privateRooms.haven.length,dm.privateRooms.haven.length)
  assert.equal((await call('/guest',a,request('guide',{step:'ask',action:'custom',body:'not allowed'}))).status,403)
- assert.equal(dm.tour.questions.length,6)
- const chatting=await play('ask','who')
- assert.equal(chatting.tour.questions.length,5)
- assert.equal(chatting.tour.questions.some(q=>q.key==='who'),false)
- for(const key of ['hobby','read','town','stay','friends']){
-  const reply=await play('invite',key)
+ const choices=result=>result.tour.questions.map(q=>q.key)
+ assert.deepEqual(choices(dm),['hobby','who'])
+ for(const hidden of ['meet','read','town','stay']){
+  assert.equal((await call('/guest',a,request('guide',{step:'ask',action:hidden}))).status,403)
+ }
+ assert.equal((await act(a)).privateRooms.haven.length,dm.privateRooms.haven.length)
+ let previous=dm
+ for(const [action,expected] of [
+  ['hobby',['who','meet']],['who',['friends','meet']],['friends',['read','meet']],
+  ['read',['town','stay']],['town',['meet']],
+ ]){
+  const line=previous.tour.questions.find(q=>q.key===action).label
+  const reply=await play(previous.tour.step,action)
+  assert.equal(reply.privateRooms.haven.at(-2).body,line)
   assert.equal(reply.privateRooms.haven.at(-1).author,'haven/ai')
-  assert.ok(!reply.tour.questions.some(q=>q.key===key))
+  assert.deepEqual(choices(reply),expected)
+  previous=reply
  }
  assert.equal((await call('/guest',a,request('guide',{step:'invite',action:'who'}))).status,403)
  const invite=await play('invite','meet')
+ assert.deepEqual(choices(invite),[])
+ assert.equal(invite.privateRooms.haven.at(-2).body,previous.tour.questions[0].label)
  const tourKey=invite.tour.room
  assert.equal(invite.states[tourKey],'invited')
  assert.equal(invite.rooms[tourKey],undefined)
@@ -200,6 +211,19 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.deepEqual(unaffected.states,other.states)
  assert.deepEqual(unaffected.rooms,other.rooms)
  assert.equal((await act(b,'accept',{peer:'haven'})).states.haven,'private')
+ const zhGuide=(step,action)=>act(b,'guide',{step,action})
+ const greeting=await zhGuide('hello','next')
+ assert.deepEqual(choices(greeting),['hobby','who'])
+ assert.deepEqual(choices(await zhGuide('ask','who')),['friends','meet'])
+ await zhGuide('invite','friends')
+ await zhGuide('invite','read')
+ const stay=await zhGuide('invite','stay')
+ assert.match(stay.privateRooms.haven.at(-1).body,/30 分钟/)
+ assert.deepEqual(choices(stay),['meet'])
+ const zhRoom=await zhGuide('invite','meet')
+ const declined=await act(b,'rejectGroup',{peer:zhRoom.tour.room})
+ assert.deepEqual(choices(declined),['meet'])
+ assert.equal((await zhGuide('invite','meet')).tour.step,'join')
  assert.equal(haven(await act(a)).status,'friends')
  assert.equal((await call('/guest/end',a,{})).status,200)
  assert.ok(!(await session(a)).guest)
