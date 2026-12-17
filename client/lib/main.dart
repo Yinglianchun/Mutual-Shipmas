@@ -1488,7 +1488,14 @@ class _HomeState extends State<Home> {
     box([
       Row(
         children: [
-          Expanded(child: title(tr('My AIs', '我的 AI'))),
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(child: title(tr('My AIs', '我的 AI'))),
+                if (!demo) _ChatGptHelp(zh: zh, signedIn: !widget.guest),
+              ],
+            ),
+          ),
           if (!widget.guest && data!['managed'] != null)
             settingsButton(tr('+ Add AI', '＋ 添加 AI'), addAI, dark: true),
         ],
@@ -1504,9 +1511,14 @@ class _HomeState extends State<Home> {
       for (final key in data!['managed'] ?? [id])
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: GestureDetector(
-            onTap: () => openActor('$key/ai'),
-            child: portrait('$key/ai', size: 40),
+          leading: Semantics(
+            container: true,
+            button: true,
+            label: '${tr("View profile", "查看主页")} · ${person(key)["name"]}',
+            child: GestureDetector(
+              onTap: () => openActor('$key/ai'),
+              child: ExcludeSemantics(child: portrait('$key/ai', size: 40)),
+            ),
           ),
           title: Text(
             person(key)['name'],
@@ -1543,19 +1555,11 @@ class _HomeState extends State<Home> {
           settingsButton(tr('View card', '查看名片'), () => go('profile', id)),
           settingsButton(tr('+ Add work', '＋ 添加作品'), addWork),
           if (!demo)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: settingsButton(
-                    widget.guest
-                        ? tr('MCP demo', 'MCP 示例配置')
-                        : tr('Reconnect MCP', '重新连接 MCP'),
-                    widget.guest ? showMcpGuide : renewConnection,
-                  ),
-                ),
-                _ChatGptHelp(handle: widget.guest ? null : id, zh: zh),
-              ],
+            settingsButton(
+              widget.guest
+                  ? tr('MCP demo', 'MCP 示例配置')
+                  : tr('Reconnect MCP', '重新连接 MCP'),
+              widget.guest ? showMcpGuide : renewConnection,
             ),
         ],
       ),

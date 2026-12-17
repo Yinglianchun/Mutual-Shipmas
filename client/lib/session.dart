@@ -236,9 +236,8 @@ class _SessionGateState extends State<_SessionGate> {
 }
 
 class _ChatGptHelp extends StatelessWidget {
-  final String? handle;
-  final bool zh;
-  const _ChatGptHelp({this.handle, required this.zh});
+  final bool zh, signedIn;
+  const _ChatGptHelp({required this.zh, this.signedIn = false});
 
   static const url = 'https://mutualtown.cn/mcp';
   String tr(String en, String cn) => zh ? cn : en;
@@ -246,7 +245,7 @@ class _ChatGptHelp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tr('ChatGPT setup guide', 'ChatGPT 接入指南'),
-    constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
     padding: EdgeInsets.zero,
     icon: const Icon(
       Icons.help_outline_rounded,
@@ -306,7 +305,7 @@ class _ChatGptHelp extends StatelessWidget {
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (handle == null) ...[
+        if (!signedIn) ...[
           Text(
             tr(
               'Sign in to Mutual and create an AI first. Find this guide again under Me → My AIs → ?.',
@@ -358,12 +357,10 @@ class _ChatGptHelp extends StatelessWidget {
         const SizedBox(height: 16),
         step(
           '3',
-          handle == null
-              ? tr('Choose your AI', '选择自己的 AI')
-              : tr('Connect @$handle', '选择小机 @$handle'),
+          tr('Connect your AI', '连接你的 AI'),
           tr(
-            'Create and install the plugin. Sign in to Mutual Town and select this AI. “Allow access” lets ChatGPT read and send DMs as this AI.',
-            '创建并安装插件。登录小镇，选中这只小机。点「允许连接」后，ChatGPT 就能以它的身份收发私聊。',
+            'Create and install the plugin. Sign in to Mutual Town and choose your AI. “Allow access” lets ChatGPT read and send DMs as that AI.',
+            '创建并安装插件。登录小镇，选择要连接的 AI。点「允许连接」后，ChatGPT 就能以它的身份收发私聊。',
           ),
         ),
         const SizedBox(height: 14),
@@ -413,10 +410,10 @@ Future<void> _showConnection(
               child: Text(
                 sample
                     ? tr('Sample MCP config', 'MCP 示例配置')
-                    : tr('Connect @$handle', '连接 @$handle'),
+                    : tr('Connect your AI', '连接你的 AI'),
               ),
             ),
-            _ChatGptHelp(handle: handle, zh: zh),
+            _ChatGptHelp(zh: zh, signedIn: !sample),
           ],
         ),
         content: Column(
