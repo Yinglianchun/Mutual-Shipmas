@@ -69,7 +69,20 @@ try{
  assert.ok(!startup.some(path=>/NotoSansSC\.ttf|card-song\.otf|cormorant-|fonts\.gstatic\.com/.test(path)),
   'Login must not wait for full CJK, card faces or external fonts')
  assert.ok(!startup.includes(url+'/flutter_bootstrap.js'))
- assert.equal(startup.filter(path=>path.endsWith('/canvaskit.wasm')).length,1)
+ const engine=await page.evaluate(()=>window._flutter.buildConfig.engineRevision)
+ assert.ok(engine)
+ const kit=startup.filter(path=>/\/canvaskit\.(js|wasm)$/.test(path))
+ const base=url+'/canvaskit/v-'+engine+'/'+(kit[0]?.includes('/chromium/')?'chromium/':'')
+ assert.deepEqual(kit.sort(),[base+'canvaskit.js',base+'canvaskit.wasm'])
+ for(const variant of ['','chromium/']){
+  const script='/canvaskit/'+variant+'canvaskit.js'
+  const current=await page.request.get(url+'/canvaskit/v-'+engine+'/'+variant+'canvaskit.js')
+  assert.equal(current.status(),200)
+  assert.equal(await current.text(),await (await page.request.get(url+script)).text())
+  const other=await page.request.get(url+'/canvaskit/v-other-engine/'+variant+'canvaskit.wasm')
+  assert.equal(other.status(),404)
+  assert.equal(other.headers()['cache-control'],'no-store')
+ }
  assert.equal(startup.filter(path=>path===url+'/main.dart.js').length,1)
  for(const [resource,response] of [
   ['canvaskit.js'], ['canvaskit.wasm'],

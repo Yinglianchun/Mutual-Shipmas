@@ -118,7 +118,14 @@ createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'})
     return res.end(bytes)
    }
-   const file=entry?'index.html':path.slice(1)
+   let file=entry?'index.html':path.slice(1)
+   // Never cache this build's bytes under a different engine's URL.
+   const kit=/^canvaskit\/v-([a-zA-Z0-9_-]+)\/((?:chromium\/)?canvaskit\.(?:js|wasm))$/.exec(file)
+   if(kit){
+    const bootstrap=await readFile(new URL('client/build/web/flutter_bootstrap.js',import.meta.url),'utf8')
+    if(kit[1]!==bootstrap.match(/"engineRevision"\s*:\s*"([^"]+)"/)?.[1])return json({error:'Engine not found'},404)
+    file='canvaskit/'+kit[2]
+   }
    const type=types[file.split('.').pop()]
    if(!type||!/^[-a-zA-Z0-9_./]+$/.test(file)||file.includes('..')||(!demo&&file.endsWith('.html')&&file!=='index.html'&&file!=='town/index.html'))return json({error:'Not found'},404)
    if(file==='town/index.html'){
