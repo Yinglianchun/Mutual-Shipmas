@@ -72,9 +72,10 @@ class _BubbleArrival extends StatefulWidget {
     required this.color,
     required this.corners,
     required this.delayReply,
+    this.fromChoice = false,
     required this.child,
   });
-  final bool fresh, delayReply;
+  final bool fresh, delayReply, fromChoice;
   final Rect? source;
   final String text;
   final Color color;
@@ -117,7 +118,7 @@ class _BubbleArrivalState extends State<_BubbleArrival>
     }
     if (start != null &&
         box.height < 110 &&
-        box.width <= start.width &&
+        (widget.fromChoice || box.width <= start.width) &&
         scroll.extentAfter < scroll.viewportDimension) {
       final end = box.translate(0, -scroll.extentAfter);
       final distance = (start.bottomRight - end.bottomRight).distance;
@@ -204,7 +205,9 @@ class _BubbleArrivalState extends State<_BubbleArrival>
                     scaleY: 1 - 4 * strength / height,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Color.lerp(Colors.white, widget.color, fit),
+                        color: widget.fromChoice
+                            ? widget.color
+                            : Color.lerp(Colors.white, widget.color, fit),
                         borderRadius: BorderRadius.lerp(
                           BorderRadius.circular(29),
                           widget.corners,

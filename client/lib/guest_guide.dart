@@ -32,6 +32,15 @@ void _prepareSoundPlayer() {
   }
 }
 
+// A preset and its answer share one network request. Pace only their display.
+class _GuidePick {
+  _GuidePick(this.action, this.source);
+  final String action;
+  final Rect? source;
+  final pause = Future<void>.delayed(const Duration(milliseconds: 430));
+  Obj? line;
+}
+
 extension GuestGuide on _HomeState {
   String get tourStep =>
       widget.guest ? (data?['tour']?['step'] as String? ?? '') : '';
@@ -41,9 +50,27 @@ extension GuestGuide on _HomeState {
   bool get tourChat =>
       tourGroup || (widget.guest && page == 'private' && peer == 'haven');
 
-  Future<void> guideAction(String action) async {
+  Future<void> guideAction(String action, {Rect? source}) async {
     if (!mounted || busy || !tourChat) return;
+    if (action != 'next') guidePick = _GuidePick(action, source);
     await load(op: 'guide', args: {'step': tourStep, 'action': action});
+  }
+
+  Future<void> stageGuideReply(Obj next, _GuidePick pick) async {
+    await pick.pause;
+    if (!mounted || guidePick != pick || !tourChat || pick.action == 'opened')
+      return;
+    final rows = next[tourGroup ? 'rooms' : 'privateRooms']?[peer] as List?;
+    if (rows == null || rows.length < 2) return;
+    final mine = rows[rows.length - 2] as Obj;
+    if (mine['author'] != '$id/ai' ||
+        mine['id'] <= (chatMessages.lastOrNull?['id'] ?? 0))
+      return;
+    lastSeen = chatMessages.lastOrNull?['id'] ?? 0;
+    pick.line = mine;
+    refreshComposer();
+    bottom(follow: true);
+    await Future<void>.delayed(const Duration(milliseconds: 1050));
   }
 
   Widget guestWelcome() {
@@ -160,16 +187,32 @@ extension GuestGuide on _HomeState {
       String name,
       VoidCallback tap, {
       bool main = false,
+      bool selected = false,
       IconData? icon,
     }) {
+      final tint = _HomeState.tones[themeIndex];
       return FilledButton(
         onPressed: busy ? null : tap,
         style: FilledButton.styleFrom(
           backgroundColor: main ? ink : Colors.white,
           foregroundColor: main ? Colors.white : ink,
-          disabledBackgroundColor: main ? ink : Colors.white,
-          disabledForegroundColor: main ? Colors.white60 : Colors.black54,
-          side: BorderSide(color: main ? ink : const Color(0xffe3e3e3)),
+          disabledBackgroundColor: selected
+              ? tint
+              : main
+              ? ink
+              : Colors.white,
+          disabledForegroundColor: selected
+              ? ink
+              : main
+              ? Colors.white60
+              : Colors.black54,
+          side: BorderSide(
+            color: selected
+                ? tint
+                : main
+                ? ink
+                : const Color(0xffe3e3e3),
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
           minimumSize: const Size(42, 42),
           textStyle: const TextStyle(
@@ -188,6 +231,29 @@ extension GuestGuide on _HomeState {
             ],
             Flexible(child: Text(name, textAlign: TextAlign.center)),
           ],
+        ),
+      );
+    }
+
+    Widget reply(
+      String label,
+      String action, {
+      IconData? icon,
+      bool main = false,
+    }) {
+      final selected = guidePick?.action == action;
+      return Builder(
+        builder: (source) => AnimatedScale(
+          scale: selected ? .97 : 1,
+          duration: motion(context, 155),
+          curve: glide,
+          child: choice(
+            label,
+            () => guideAction(action, source: _origin(source)),
+            selected: selected,
+            main: main,
+            icon: icon,
+          ),
         ),
       );
     }
@@ -235,6 +301,12 @@ extension GuestGuide on _HomeState {
         },
       );
     }
+    final waiting = guidePick?.line != null;
+    final who = onGroup ? 'Alix' : 'Haven';
+    final typing = tr('$who is typing…', '$who 正在输入…');
+    if (waiting && (onGroup || guidePick?.action == 'meet')) {
+      return _typingLabel(typing);
+    }
     final options = <Widget>[];
     Widget? meet;
     String help = '';
@@ -247,19 +319,18 @@ extension GuestGuide on _HomeState {
         final questions = data?['tour']?['questions'] as List? ?? const [];
         final width = (MediaQuery.sizeOf(context).width - 32) / 2;
         for (final question in questions) {
+          if (waiting && question['key'] == guidePick?.action) continue;
           options.add(
             SizedBox(
+              key: ValueKey(question['key']),
               width: math.min(184.0, width),
-              child: choice(
-                question['label'],
-                () => guideAction(question['key']),
-              ),
+              child: reply(question['label'], question['key']),
             ),
           );
         }
-        meet = choice(
+        meet = reply(
           tr('Let’s meet them!', '带我去认识他们吧！'),
-          () => guideAction('meet'),
+          'meet',
           main: true,
           icon: Icons.group_outlined,
         );
@@ -296,16 +367,16 @@ extension GuestGuide on _HomeState {
     } else if (step == 'title') {
       help = tr('Choose a title for your AI', '替录音选个名字');
       options.add(
-        choice(
+        reply(
           tr('Platform Four', '四号站台'),
-          () => guideAction('platform'),
+          'platform',
           icon: Icons.train_outlined,
         ),
       );
       options.add(
-        choice(
+        reply(
           tr('Birdsong', '鸟鸣'),
-          () => guideAction('birdsong'),
+          'birdsong',
           icon: Icons.music_note_outlined,
         ),
       );
@@ -339,6 +410,7 @@ extension GuestGuide on _HomeState {
         '在资讯页写随笔。试玩记录会在 30 分钟后清除。',
       );
     }
+    if (waiting) help = typing;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
       child: Column(
@@ -536,6 +608,16 @@ extension GuestGuide on _HomeState {
   }
 }
 
+Widget _typingLabel(String text) => SizedBox(
+  height: 64,
+  child: Center(
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 13, color: Colors.black54),
+    ),
+  ),
+);
+
 class _NextLine extends StatefulWidget {
   const _NextLine({
     super.key,
@@ -578,17 +660,14 @@ class _NextLineState extends State<_NextLine> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 64,
-    child: Center(
-      child: retry
-          ? TextButton(onPressed: tick, child: Text(widget.retryText))
-          : Text(
-              widget.label,
-              style: const TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-    ),
-  );
+  Widget build(BuildContext context) => retry
+      ? SizedBox(
+          height: 64,
+          child: Center(
+            child: TextButton(onPressed: tick, child: Text(widget.retryText)),
+          ),
+        )
+      : _typingLabel(widget.label);
 }
 
 class _FirstSnow extends StatelessWidget {

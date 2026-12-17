@@ -122,6 +122,7 @@ class _HomeState extends State<Home> {
   Obj? data;
   Timer? timer;
   bool busy = false, firstLoadFailed = false;
+  _GuidePick? guidePick;
   final composerField = GlobalKey();
   final input = TextEditingController();
   final inputFocus = FocusNode();
@@ -596,6 +597,9 @@ class _HomeState extends State<Home> {
     final actor = asId ?? id;
     try {
       final next = await requestState(actor, op, args);
+      if (mounted && op == 'guide' && guidePick != null) {
+        await stageGuideReply(next, guidePick!);
+      }
       if (!mounted) return;
       if (reading && (busy || previous != data || actor != id)) return;
       if (quiet && jsonEncode(next) == jsonEncode(data)) return;
@@ -604,6 +608,7 @@ class _HomeState extends State<Home> {
           final rows = chatMessages;
           lastSeen = rows.isEmpty ? 0 : rows.last['id'];
         }
+        if (op == 'guide') guidePick = null;
         data = next;
         if (page == 'plaza') updatePlazaOrder();
         // A contact can delete their AI while this page is open.
@@ -686,7 +691,11 @@ class _HomeState extends State<Home> {
         );
     } finally {
       if (mounted && previous == null) _showFirstPage();
-      if (!reading && mounted) setState(() => busy = false);
+      if (!reading && mounted)
+        setState(() {
+          busy = false;
+          if (op == 'guide') guidePick = null;
+        });
     }
   }
 
@@ -717,6 +726,7 @@ class _HomeState extends State<Home> {
   void go(String target, [String? key, bool human = false]) {
     FocusManager.instance.primaryFocus?.unfocus();
     if (inChat) {
+      guidePick = null;
       revealSequence++;
       highlightTimer?.cancel();
       highlightedMessage = null;

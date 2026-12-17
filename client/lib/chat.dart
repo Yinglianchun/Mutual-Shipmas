@@ -2,9 +2,13 @@ part of 'main.dart';
 
 extension Conversation on _HomeState {
   bool get inChat => page == 'room' || page == 'private';
-  List get chatMessages =>
-      data?[page == 'private' ? 'privateRooms' : 'rooms']?[peer] as List? ??
-      const [];
+  List get chatMessages {
+    final rows =
+        data?[page == 'private' ? 'privateRooms' : 'rooms']?[peer] as List? ??
+        const [];
+    final sent = guidePick?.line;
+    return sent == null || !tourChat ? rows : [...rows, sent];
+  }
 
   Widget room() {
     final messages = chatMessages;
@@ -489,6 +493,7 @@ extension Conversation on _HomeState {
     }
 
     final fresh = mid > lastSeen;
+    final picked = tourChat && guidePick?.line?['id'] == mid;
     return KeyedSubtree(
       key: ValueKey(mid),
       child: Column(
@@ -572,14 +577,16 @@ extension Conversation on _HomeState {
                           onLongPress: () => toggleMessage(mid),
                           child: _BubbleArrival(
                             fresh: fresh,
-                            source:
-                                page == 'room' &&
-                                    mine &&
-                                    fresh &&
-                                    input.text.isEmpty &&
-                                    parts.length == 1 &&
-                                    image == null &&
-                                    file == null
+                            fromChoice: picked,
+                            source: picked
+                                ? guidePick?.source
+                                : page == 'room' &&
+                                      mine &&
+                                      fresh &&
+                                      input.text.isEmpty &&
+                                      parts.length == 1 &&
+                                      image == null &&
+                                      file == null
                                 ? _origin(composerField.currentContext)
                                 : null,
                             text: body,
