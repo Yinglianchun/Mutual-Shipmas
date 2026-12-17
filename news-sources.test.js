@@ -30,6 +30,14 @@ test('RSS preserves numeric comparisons in summary and body',async()=>{
  assert.equal(row.summary,'In a trial, 2 < 3 and 5 > 4.')
  assert.equal(row.body,'In a trial, 2 < 3 and 5 > 4.')
 })
+
+test('RSS keeps compact comparisons inside markup while stripping comments and hidden text',async()=>{
+ const text='<![CDATA[<p>观测结果为2<3，5>4。</p><!-- a > b --><style>hide</style><script>ignore()</script>]]>'
+ const [row]=await read(rss(item('https://example.org/observation','2025-02-15',text)))
+ assert.equal(row.summary,'观测结果为2<3，5>4。')
+ assert.equal(row.body,row.summary)
+})
+
 test('Atom chooses alternate article link and published time, cleans and limits excerpts',async()=>{
  const [row]=await read('<feed><entry><title>宇宙</title><link rel="self" href="https://example.org/xml"/>'+
   '<link rel="alternate" href="https://example.org/a?x=1&amp;y=2"/><published>2025-01-01T08:00:00+08:00</published>'+

@@ -49,7 +49,7 @@ function decode(text){
 function plain(node){
  return decode(valueOf(node))
   .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ')
-   .replace(/<!--[\s\S]*?-->|<\/?[A-Za-z][^>]*>/g,' ')
+  .replace(/<!--[\s\S]*?-->|<\/?[A-Za-z][^>]*>/g,' ')
   .replace(/[\p{Cc}\p{Bidi_Control}\s]+/gu,' ').trim()
   .replace(/Do stories and artists like this matter to you\? Become a Colossal Member.*/,'')
   .replace(/The post .* appeared first on .*\.$/i,'').trim()
