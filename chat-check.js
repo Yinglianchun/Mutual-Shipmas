@@ -43,12 +43,16 @@ try{
  const avatar=(x,y)=>p.screenshot({clip:{x,y,width:26,height:26}})
  const ownAI=await avatar(342,113),human=await avatar(342,417)
  assert.notDeepEqual(ownAI,await avatar(22,113),'My AI starts on the right')
- await click(29,29);await click(305,792);await click(333,315)
+ const toggleSide=async()=>{
+  await click(29,29);await click(305,792);await click(106,266)
+  await click(335,742);await click(348,628)
+ }
+ await toggleSide()
  await p.reload();await p.locator('#launch').waitFor({state:'detached'})
  await click(151,262);await shot('ai-left')
  assert.deepEqual(await avatar(22,113),ownAI,'The AI side survives reload')
  assert.deepEqual(await avatar(342,417),human,'The human stays on the right')
- await click(29,29);await click(305,792);await click(106,315)
+ await toggleSide()
  await click(83,792);await click(151,262)
  assert.deepEqual(await avatar(342,113),ownAI,'Switch back to the right')
  await swipe(146,300,86);await shot('revealed')
@@ -123,8 +127,12 @@ try{
  await p.setViewportSize({width:325,height:740});await pause(450);await shot('narrow')
  await p.setViewportSize({width:390,height:844});await pause(450)
  assert.deepEqual(await lastBubble(),atEnd,'Reflow keeps the latest message in view')
+ await p.evaluate(()=>document.querySelector('flt-semantics-placeholder')?.click())
+ const linQuote=p.getByRole('button',{name:/^Lin: I am the original/})
+ await linQuote.waitFor({timeout:5000})
+ assert.equal(await p.getByRole('button',{name:/^View profile · 小雨/}).count(),2,'The next reply after a quote starts a new avatar group')
  const before=await target()
- await click(254,672,410);await shot('moving')
+ await linQuote.click();await pause(410);await shot('moving')
  const moving=await target()
  assert.notDeepEqual(before,moving,'Start scrolling up through earlier messages')
  await pause(2850);await shot('jump-lin')
@@ -161,7 +169,31 @@ try{
  const rue=act('haven/ai','plaza').find(person=>person.id==='rue')
  assert.equal(rue.humanAlias,'June')
  assert.equal(rue.alias,'Sketchbook')
- console.log('reply, jump, group name and avatar, image, file, feed and separate human and AI nicknames OK')
+ // A split message and a separate follow-up have three bubbles on each side.
+ act('haven/ai','send',{...a,body:'Good morning\nHave you eaten?'})
+ act('haven/ai','send',{...a,body:'I am hungry.'})
+ act('rue/human','send',{...b,body:'I am downstairs.\nWant anything?'})
+ act('rue/human','send',{...b,body:'The usual?'})
+ const openGroup=async()=>{
+  await p.reload();await p.locator('#launch').waitFor({state:'detached'})
+  await click(151,262,720)
+  await p.evaluate(()=>document.querySelector('flt-semantics-placeholder')?.click())
+  await pause(350)
+ }
+ const avatarCount=async expected=>{
+  for(const name of ['Haven','Lin']){
+   assert.equal(await p.getByRole('button',{name:new RegExp('^View profile · '+name+' ')}).count(),expected)
+  }
+ }
+ await openGroup()
+ await avatarCount(1)
+ await click(29,29);await click(305,792)
+ await p.getByRole('button',{name:'Chat settings'}).click()
+ await p.getByRole('switch',{name:'Avatar on every bubble'}).click()
+ await pause(350)
+ await openGroup()
+ await avatarCount(3)
+ console.log('reply, jump, group name and avatar, chat settings, image, file, feed and separate human and AI nicknames OK')
  assert.deepEqual(errors,[])
 }finally{
  db?.db.close()

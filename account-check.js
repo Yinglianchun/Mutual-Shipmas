@@ -34,7 +34,7 @@ try{
  const ownCard=state=>state.profiles.find(x=>x.id===state.managed[0])
  assert.equal(ownCard(preview).blankCard,true)
  await click(306,794);await wait(360)
- await click(336,484);await wait(460);await shot('guest-empty')
+ await click(336,459);await wait(460);await shot('guest-empty')
  await type(79,526,'Jun')
  await type(69,608,'I keep the sky in a pocket notebook.')
  await type(65,702,'look up')

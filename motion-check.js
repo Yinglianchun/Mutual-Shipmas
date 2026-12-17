@@ -32,14 +32,19 @@ try{
   }
  }
  await p.getByRole('button',{name:/ @/}).first().waitFor()
+ // With web accessibility enabled, dragging a card can activate its profile.
+ const nextCard=async()=>{
+  await p.getByRole('button',{name:'›',exact:true}).click({timeout:5000})
+  await pause(610)
+ }
  const deck=[]
  for(let i=0;i<3;i++){
   deck.push(await centered())
-  await p.mouse.move(311,382);await p.mouse.down();await p.mouse.move(65,382,{steps:16});await p.mouse.up();await pause(610)
+  await nextCard()
  }
  assert.deepEqual([...deck].sort(),['alix','haven','rue'])
  assert.equal(await centered(),deck[0])
- for(let i=0;i<deck.indexOf('rue');i++)await click(354,381,620)
+ for(let i=0;i<deck.indexOf('rue');i++)await nextCard()
  assert.equal(await centered(),'rue')
  await click(182,382,155)
  await click(57,25,550)
@@ -140,7 +145,7 @@ try{
  assert.equal(me().human,'Rain')
  assert.equal(me().humanBio,'Listening to the rain.')
  assert.ok(me().humanAvatar)
- await click(333,489);await shot('edit-ai')
+ await click(333,449);await shot('edit-ai')
  await replace(90,519,'Moss')
  await replace(95,752,'come outside')
  await replace(96,675,'tell me')
@@ -152,16 +157,20 @@ try{
  assert.equal(me().tag2,'tell me')
  assert.equal(me().bio,'Books and leaves.')
  assert.equal(me().avatar,null)
- // Compare only the menu labels, excluding the checkmark and the trigger.
+ await click(175,266);await shot('chat-settings')
+ // Keep each option anchored when the selected color changes.
  let menu
- for(const [index,y] of [[2,414],[0,318],[1,366]]){
-  await click(328,262)
-  const labels=await p.screenshot({clip:{x:198,y:299,width:116,height:135}})
-  if(menu)assert.ok(menu.equals(labels),'Bubble color menu shifted')
+ const colors=['Mist','Lavender','Sage']
+ for(const index of [2,0,1]){
+  await click(328,656)
+  const options=colors.map(name=>p.getByRole('menuitem',{name,exact:true}))
+  const labels=await Promise.all(options.map(option=>option.boundingBox({timeout:5000})))
+  if(menu)assert.deepEqual(labels,menu,'Bubble color menu shifted')
   menu=labels
-  await shot('colors-'+index);await click(270,y)
+  await shot('colors-'+index);await options[index].click();await pause(450)
   assert.equal(await p.evaluate(()=>localStorage.getItem('mutual.chat.theme')),String(index))
  }
+ await click(348,604)
  await click(327,215);await shot('language')
  assert.deepEqual(await p.evaluate(()=>[localStorage.getItem('mutual.locale'),localStorage.getItem('mutual.chat.theme')]),['zh','1'])
  console.log('errors',errors)

@@ -423,9 +423,17 @@ extension Conversation on _HomeState {
     final mine = page == 'private' ? myAI : actor == '$id/human';
     final alignRight = page == 'room' && myAI ? groupAIOnRight : mine;
     final sent = _sent(m);
+    final quote = m['replyTo'] as Obj?;
     final group = i == 0 || _separate(_sent(messages[i - 1]), sent);
-    final first = group || messages[i - 1]['author'] != actor;
+    // A quote closes its sender's bubble group without adding a timestamp.
+    final first =
+        avatarPerBubble ||
+        group ||
+        messages[i - 1]['author'] != actor ||
+        messages[i - 1]['replyTo'] != null;
     final last =
+        avatarPerBubble ||
+        quote != null ||
         i == messages.length - 1 ||
         messages[i + 1]['author'] != actor ||
         _separate(sent, _sent(messages[i + 1]));
@@ -450,11 +458,11 @@ extension Conversation on _HomeState {
         : tr('Read by $count of $recipients', '$count/$recipients 已读');
     final expanded = shownMessage == mid;
     final body = m['body'] as String? ?? '';
-    final quote = m['replyTo'] as Obj?;
     final image = m['image'] as String?;
     final file = m['attachment'] as Obj?;
     final recording = m['recording'] as String?;
     final parts = bubbleText(body);
+    final rows = avatarPerBubble ? parts.length : 1;
     Widget bubble(int index) {
       final end = index == parts.length - 1;
       final photo = end && image != null;
@@ -463,7 +471,10 @@ extension Conversation on _HomeState {
         curve: glide,
         decoration: BoxDecoration(
           color: color,
-          borderRadius: corners(index == 0, end),
+          borderRadius: corners(
+            avatarPerBubble || index == 0,
+            avatarPerBubble || end,
+          ),
           boxShadow: [
             if (highlightedMessage == mid)
               const BoxShadow(
@@ -498,11 +509,11 @@ extension Conversation on _HomeState {
 
     final fresh = mid > lastSeen;
     final picked = tourChat && guidePick?.line?['id'] == mid;
-    return KeyedSubtree(
-      key: ValueKey(mid),
-      child: Column(
+    Widget buildRow(int row) {
+      final tail = row == rows - 1;
+      return Column(
         children: [
-          if (group && sent != null)
+          if (row == 0 && group && sent != null)
             Padding(
               padding: const EdgeInsets.only(top: 18, bottom: 14),
               child: Text(
@@ -581,7 +592,7 @@ extension Conversation on _HomeState {
                           onLongPress: () => toggleMessage(mid),
                           child: _BubbleArrival(
                             fresh: fresh,
-                            source: picked
+                            source: picked && rows == 1
                                 ? guidePick?.source
                                 : page == 'room' &&
                                       mine &&
@@ -601,55 +612,65 @@ extension Conversation on _HomeState {
                                 messages[i - 1]['id'] > lastSeen &&
                                 messages[i - 1]['author'] == '$id/human',
                             child: Column(
-                              key: messageKeys.putIfAbsent(
-                                mid,
-                                () => GlobalKey(),
-                              ),
+                              key: row == 0
+                                  ? messageKeys.putIfAbsent(
+                                      mid,
+                                      () => GlobalKey(),
+                                    )
+                                  : null,
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: alignRight
                                   ? CrossAxisAlignment.end
                                   : CrossAxisAlignment.start,
                               spacing: 5,
-                              children: List.generate(parts.length, bubble),
+                              children: avatarPerBubble
+                                  ? [bubble(row)]
+                                  : List.generate(parts.length, bubble),
                             ),
                           ),
                         ),
                       ),
-                      if (quote != null) quoteLink(quote),
-                      AnimatedSize(
-                        duration: motion(context, 180),
-                        curve: glide,
-                        alignment: alignRight
-                            ? Alignment.topRight
-                            : Alignment.topLeft,
-                        onEnd: () {
-                          if (expanded &&
-                              mounted &&
-                              inChat &&
-                              i == messages.length - 1 &&
-                              scroll.hasClients &&
-                              scroll.position.extentAfter < 48)
-                            bottom();
-                        },
-                        child: expanded
-                            ? Padding(
-                                padding: const EdgeInsets.fromLTRB(3, 5, 3, 2),
-                                child: Text(
-                                  [
-                                    if (sent != null)
-                                      _stamp(sent)
-                                    else
-                                      tr('Time unavailable', '时间未知'),
-                                    if (mine && page == 'room') receipt,
-                                  ].join(' · '),
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.black54,
+                      if (tail && quote != null) quoteLink(quote),
+                      if (tail)
+                        AnimatedSize(
+                          duration: motion(context, 180),
+                          curve: glide,
+                          alignment: alignRight
+                              ? Alignment.topRight
+                              : Alignment.topLeft,
+                          onEnd: () {
+                            if (expanded &&
+                                mounted &&
+                                inChat &&
+                                i == messages.length - 1 &&
+                                scroll.hasClients &&
+                                scroll.position.extentAfter < 48)
+                              bottom();
+                          },
+                          child: expanded
+                              ? Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    3,
+                                    5,
+                                    3,
+                                    2,
                                   ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
+                                  child: Text(
+                                    [
+                                      if (sent != null)
+                                        _stamp(sent)
+                                      else
+                                        tr('Time unavailable', '时间未知'),
+                                      if (mine && page == 'room') receipt,
+                                    ].join(' · '),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.black54,
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                     ],
                   ),
                 ),
@@ -658,7 +679,14 @@ extension Conversation on _HomeState {
             ),
           ),
         ],
-      ),
+      );
+    }
+
+    return KeyedSubtree(
+      key: ValueKey(mid),
+      child: rows == 1
+          ? buildRow(0)
+          : Column(children: List.generate(rows, buildRow)),
     );
   }
 }

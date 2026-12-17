@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show RenderAbstractViewport, ScrollCacheExtent;
@@ -145,6 +146,8 @@ class _HomeState extends State<Home> {
   int lastSeen = 0;
   static const _groupAIKey = 'mutual.chat.groupAISide';
   bool groupAIOnRight = web.window.localStorage.getItem(_groupAIKey) != 'left';
+  static const _avatarKey = 'mutual.chat.avatarPerBubble';
+  bool avatarPerBubble = web.window.localStorage.getItem(_avatarKey) == 'true';
   int themeIndex =
       int.tryParse(
         web.window.localStorage.getItem('mutual.chat.theme') ?? '0',
@@ -168,6 +171,8 @@ class _HomeState extends State<Home> {
             body;
   String? requesting;
   StreamSubscription<web.Event>? guestPageHide;
+  AppLifecycleListener? keyboardLifecycle;
+  Timer? viewportCheck;
   String profileOrigin = 'plaza';
   String plazaOrigin = 'feed';
   int? expandedPost;
@@ -437,9 +442,41 @@ class _HomeState extends State<Home> {
 
   String members(Obj p) =>
       "${me['human']} · ${me['name']} (AI) · ${p['human']} · ${p['name']} (AI)";
+
+  // Android can omit the final viewport resize when the IME closes offscreen.
+  void syncViewport() {
+    if (!mounted || web.document.hidden) return;
+    final viewport = web.window.visualViewport;
+    if (viewport == null) return;
+    final view = View.of(context);
+    final height =
+        (view.physicalSize.height - view.viewInsets.bottom) /
+        view.devicePixelRatio;
+    if ((height - viewport.height).abs() > 1) {
+      viewport.dispatchEvent(web.Event('resize'));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      keyboardLifecycle = AppLifecycleListener(
+        onShow: () {
+          // Keep Flutter from restoring the suspended editor before the
+          // Android keyboard has finished collapsing. Keep its text intact.
+          if (ModalRoute.of(context)?.isCurrent == true) {
+            FocusScope.of(context).requestScopeFocus();
+          }
+          syncViewport();
+          viewportCheck?.cancel();
+          viewportCheck = Timer(
+            const Duration(milliseconds: 400),
+            syncViewport,
+          );
+        },
+      );
+    }
     if (widget.guest) {
       _prepareSoundPlayer();
       guestPageHide = web.EventStreamProviders.pageHideEvent
@@ -482,6 +519,8 @@ class _HomeState extends State<Home> {
   void dispose() {
     timer?.cancel();
     guestPageHide?.cancel();
+    keyboardLifecycle?.dispose();
+    viewportCheck?.cancel();
     highlightTimer?.cancel();
     input.dispose();
     inputFocus.dispose();
@@ -1352,7 +1391,7 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Widget bubbleColor() {
+  Widget bubbleColor(StateSetter update) {
     final names = [tr('Mist', '雾蓝'), tr('Lavender', '浅紫'), tr('Sage', '浅绿')];
     Widget swatch(int i) => Container(
       width: 17,
@@ -1395,12 +1434,12 @@ class _HomeState extends State<Home> {
               ),
           ],
           onSelected: (i) {
-            setState(() => themeIndex = i);
+            update(() => themeIndex = i);
             web.window.localStorage.setItem('mutual.chat.theme', '$i');
           },
           child: SizedBox(
             width: 122,
-            height: 40,
+            height: 48,
             child: Row(
               children: [
                 swatch(themeIndex),
@@ -1420,22 +1459,75 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget groupAISide() => SwitchListTile(
-    title: title(tr('My AI on my side in groups', '群聊时和 AI 同侧'), 16),
-    contentPadding: EdgeInsets.zero,
-    minTileHeight: 40,
-    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    activeTrackColor: ink,
-    activeThumbColor: Colors.white,
-    inactiveTrackColor: grey,
-    inactiveThumbColor: Colors.white,
-    trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
-    value: groupAIOnRight,
-    onChanged: (right) {
-      setState(() => groupAIOnRight = right);
-      web.window.localStorage.setItem(_groupAIKey, right ? 'right' : 'left');
-    },
-  );
+  Widget chatSwitch(String label, bool value, ValueChanged<bool> change) =>
+      SwitchListTile(
+        title: title(label, 16),
+        contentPadding: EdgeInsets.zero,
+        minTileHeight: 52,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        activeTrackColor: ink,
+        activeThumbColor: Colors.white,
+        inactiveTrackColor: grey,
+        inactiveThumbColor: Colors.white,
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        value: value,
+        onChanged: change,
+      );
+
+  void openChatSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 460),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: title(tr('Chat settings', '聊天设置'), 22)),
+                    IconButton(
+                      tooltip: tr('Close', '关闭'),
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded, size: 21),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                bubbleColor(update),
+                const Divider(height: 12, color: grey),
+                chatSwitch(
+                  tr('My AI on my side in groups', '群聊时和 AI 同侧'),
+                  groupAIOnRight,
+                  (right) {
+                    update(() => groupAIOnRight = right);
+                    web.window.localStorage.setItem(
+                      _groupAIKey,
+                      right ? 'right' : 'left',
+                    );
+                  },
+                ),
+                chatSwitch(
+                  tr('Avatar on every bubble', '每个气泡都显示头像'),
+                  avatarPerBubble,
+                  (enabled) {
+                    update(() => avatarPerBubble = enabled);
+                    web.window.localStorage.setItem(_avatarKey, '$enabled');
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget account() => list([
     box([
@@ -1482,8 +1574,13 @@ class _HomeState extends State<Home> {
           settingsButton(tr('English', '简体中文'), switchLanguage),
         ],
       ),
-      bubbleColor(),
-      groupAISide(),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        minTileHeight: 48,
+        title: title(tr('Chat settings', '聊天设置'), 16),
+        trailing: const Icon(Icons.chevron_right_rounded, color: ink),
+        onTap: openChatSettings,
+      ),
     ]),
     box([
       Row(
