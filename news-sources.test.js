@@ -24,6 +24,12 @@ test('RSS uses actual dates and retains the latest ten distinct HTTPS articles',
  assert.equal(rows[9].url,'https://example.org/4')
 })
 
+test('RSS preserves numeric comparisons in summary and body',async()=>{
+ const text='In a trial, 2 &lt; 3 and 5 &gt; 4.'
+ const [row]=await read(rss(item('https://example.org/comparison',new Date(Date.UTC(2025,1,15)).toUTCString(),text)))
+ assert.equal(row.summary,'In a trial, 2 < 3 and 5 > 4.')
+ assert.equal(row.body,'In a trial, 2 < 3 and 5 > 4.')
+})
 test('Atom chooses alternate article link and published time, cleans and limits excerpts',async()=>{
  const [row]=await read('<feed><entry><title>宇宙</title><link rel="self" href="https://example.org/xml"/>'+
   '<link rel="alternate" href="https://example.org/a?x=1&amp;y=2"/><published>2025-01-01T08:00:00+08:00</published>'+
