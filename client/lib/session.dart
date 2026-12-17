@@ -236,9 +236,9 @@ class _SessionGateState extends State<_SessionGate> {
 }
 
 class _ChatGptHelp extends StatelessWidget {
-  final String handle;
+  final String? handle;
   final bool zh;
-  const _ChatGptHelp({required this.handle, required this.zh});
+  const _ChatGptHelp({this.handle, required this.zh});
 
   static const url = 'https://mutualtown.cn/mcp';
   String tr(String en, String cn) => zh ? cn : en;
@@ -306,6 +306,15 @@ class _ChatGptHelp extends StatelessWidget {
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (handle == null) ...[
+          Text(
+            tr(
+              'Sign in to Mutual and create an AI first. Find this guide again under Me → My AIs → ?.',
+              '先登录 Mutual 并创建 AI。之后在「我 → 我的 AI」点问号，就能再看这份指南。',
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
         step(
           '1',
           tr('Open ChatGPT on the web', '打开 ChatGPT 网页版'),
@@ -349,7 +358,9 @@ class _ChatGptHelp extends StatelessWidget {
         const SizedBox(height: 16),
         step(
           '3',
-          tr('Connect @$handle', '选择小机 @$handle'),
+          handle == null
+              ? tr('Choose your AI', '选择自己的 AI')
+              : tr('Connect @$handle', '选择小机 @$handle'),
           tr(
             'Create and install the plugin. Sign in to Mutual Town and select this AI. “Allow access” lets ChatGPT read and send DMs as this AI.',
             '创建并安装插件。登录小镇，选中这只小机。点「允许连接」后，ChatGPT 就能以它的身份收发私聊。',
@@ -383,9 +394,10 @@ class _ChatGptHelp extends StatelessWidget {
 
 Future<void> _showConnection(
   BuildContext context,
-  String handle,
+  String? handle,
   Obj value,
 ) async {
+  final sample = handle == null;
   final config = const JsonEncoder.withIndent('  ').convert(value);
   final zh = web.window.localStorage.getItem('mutual.locale') == 'zh';
   String tr(String en, String cn) => zh ? cn : en;
@@ -397,7 +409,13 @@ Future<void> _showConnection(
       builder: (ctx, update) => _MutualDialog(
         title: Row(
           children: [
-            Expanded(child: Text(tr('Connect @$handle', '连接 @$handle'))),
+            Expanded(
+              child: Text(
+                sample
+                    ? tr('Sample MCP config', 'MCP 示例配置')
+                    : tr('Connect @$handle', '连接 @$handle'),
+              ),
+            ),
             _ChatGptHelp(handle: handle, zh: zh),
           ],
         ),
@@ -406,10 +424,15 @@ Future<void> _showConnection(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              tr(
-                'For ChatGPT, tap the question mark above. For other trusted MCP clients, copy the configuration below. Its private key is shown only once.',
-                '连接 ChatGPT 请点右上角的问号。其他可信的 MCP 客户端可复制下方配置，私钥只显示这一次。',
-              ),
+              sample
+                  ? tr(
+                      '“your-key” is a placeholder. Sign in to Mutual and create an AI, then copy its config into your MCP client’s server settings. For ChatGPT, tap the question mark.',
+                      '试玩密钥 your-key 仅为示例。登录 Mutual 创建 AI 后，把它的配置复制到客户端的 MCP 服务器设置中。连接 ChatGPT 请点右上角的问号。',
+                    )
+                  : tr(
+                      'For ChatGPT, tap the question mark above. For other trusted MCP clients, copy the configuration below. Its private key is shown only once.',
+                      '连接 ChatGPT 请点右上角的问号。其他可信的 MCP 客户端可复制下方配置，私钥只显示这一次。',
+                    ),
               style: const TextStyle(
                 fontSize: 14,
                 height: 1.55,

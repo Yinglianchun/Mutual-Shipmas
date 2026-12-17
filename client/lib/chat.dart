@@ -65,8 +65,15 @@ extension Conversation on _HomeState {
                       ],
                     ),
                   ),
-                if (tourGroup && ['snow', 'news', 'explore'].contains(tourStep))
+                if (tourGroup && ['snow', 'journal', 'news'].contains(tourStep))
                   const Positioned.fill(child: _FirstSnow()),
+                if (tourGroup && ['farewell', 'done'].contains(tourStep))
+                  Positioned.fill(
+                    child: _FirstSnow(
+                      key: const ValueKey('farewell'),
+                      settled: tourStep == 'done',
+                    ),
+                  ),
                 const Positioned(
                   left: 0,
                   right: 0,

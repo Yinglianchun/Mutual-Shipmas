@@ -371,13 +371,18 @@ extension PlazaView on _HomeState {
                   Press(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => go(plazaOrigin),
+                      onTap: () => go(
+                        plazaOrigin,
+                        plazaOrigin == 'room' ? tourRoom : null,
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Semantics(
                             button: true,
-                            label: plazaOrigin == 'inbox'
+                            label: plazaOrigin == 'room'
+                                ? tr('Back to group chat', '返回群聊')
+                                : plazaOrigin == 'inbox'
                                 ? tr('Back to chats', '返回消息')
                                 : tr('Back to Moments', '返回好友圈'),
                             child: const Icon(

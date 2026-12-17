@@ -763,7 +763,9 @@ class _HomeState extends State<Home> {
     if (target == 'plaza') {
       final returningToCard = page == 'profile' && profileOrigin == 'plaza';
       updatePlazaOrder(shuffle: !returningToCard);
-      if (['feed', 'inbox', 'requests'].contains(page)) {
+      if (tourGroup) {
+        plazaOrigin = 'room';
+      } else if (['feed', 'inbox', 'requests'].contains(page)) {
         plazaOrigin = page == 'feed' ? 'feed' : 'inbox';
       }
     }
@@ -922,7 +924,7 @@ class _HomeState extends State<Home> {
     final origin = page == 'profile' ? profileOrigin : page;
     final active = switch (origin) {
       'room' || 'private' || 'requests' => 'inbox',
-      'plaza' => plazaOrigin,
+      'plaza' => plazaOrigin == 'room' ? 'inbox' : plazaOrigin,
       'saved' => savedOrigin,
       _ => origin,
     };
@@ -1540,17 +1542,19 @@ class _HomeState extends State<Home> {
         children: [
           settingsButton(tr('View card', '查看名片'), () => go('profile', id)),
           settingsButton(tr('+ Add work', '＋ 添加作品'), addWork),
-          if (!demo && !widget.guest)
+          if (!demo)
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Flexible(
                   child: settingsButton(
-                    tr('Reconnect MCP', '重新连接 MCP'),
-                    renewConnection,
+                    widget.guest
+                        ? tr('MCP demo', 'MCP 示例配置')
+                        : tr('Reconnect MCP', '重新连接 MCP'),
+                    widget.guest ? showMcpGuide : renewConnection,
                   ),
                 ),
-                _ChatGptHelp(handle: id, zh: zh),
+                _ChatGptHelp(handle: widget.guest ? null : id, zh: zh),
               ],
             ),
         ],

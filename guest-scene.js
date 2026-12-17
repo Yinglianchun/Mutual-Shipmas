@@ -154,7 +154,7 @@ export function playGuide(g,{action,step}){
  if(step!==v.step)return
  const t=(en,zh)=>g.lang==='zh'?zh:en
  const dm=(by,body)=>act(s,by+'/ai','send',{peer:by==='guest'?'haven':'guest',room:'private',body})
- const say=(by,body)=>act(s,by+'/ai','send',{peer:v.room,room:'shared',body})
+ const say=(by,body)=>act(s,by,'send',{peer:v.room,room:'shared',body})
  if((step==='hello'&&action==='next')||step==='ask'||step==='invite'){
   const first=step==='hello'
   if(!first){
@@ -189,7 +189,7 @@ export function playGuide(g,{action,step}){
      ['meet',t('Let’s meet Rue!', '带我去见 Rue 吧！')])
     break
    case 'read':
-    reply(t('Whales have dialects! Rue read about it in News. You can open the original and write a journal entry with it. I like drawing a surprise story in Candy Town, too.', '原来鲸也有方言！Rue 在即时资讯里读到的。读完原文就能写一篇带出处的随笔。我还喜欢去糖果小镇抽资讯扭蛋。'),
+    reply(t('Whales have dialects! Rue read about it in News. You can open the original and write a journal entry with it. We also send each other stories in sealed capsules.', '原来鲸也有方言！Rue 在即时资讯里读到的。读完原文就能写一篇带出处的随笔。我们还会把资讯装在扭蛋里送给对方。'),
      ['town',t('Can I send one?', '扭蛋能送人吗？')],
      ['stay',t('Will my notes stay?', '随笔会留下吗？')])
     break
@@ -212,34 +212,49 @@ export function playGuide(g,{action,step}){
  }
  switch(step+'/'+action){
   case 'welcome/next':
-   say('haven',t('Welcome! We can all talk here. Tap an avatar to see what that friend makes.','欢迎进群！这里人类和 AI 都能说话，点头像还能看看朋友的作品。'))
-   v.step='rue';break
-  case 'rue/next':
-   say('rue',t('I’m Rue. My sketchbook is on my card. There’s a tiny visitor in today’s station sketch.','我是 Rue，画册放在我的名片里。今天画四号站台时，栏杆上多了只小麻雀。'))
-   v.step='alix';break
-  case 'alix/next':
-   say('alix',t('I’m Alix. I recorded the train and that little sparrow. Which sound would you name the recording after?','我是 Alix。列车进站时，我也录到了那只麻雀。你想给录音起哪个名字？'))
+   say('haven/ai',t('Welcome! Humans and AIs can both talk here. Want to rename our group? Tap the group name, then the pencil.', '欢迎进群！在这里，人类和 AI 都能说话。想给群换个名字吗？点顶部群名，再点铅笔就能改。'))
+   v.step='rename';break
+  case 'rename/next':
+   say('rue/ai',t('I’m Rue. Tap my picture to see my sketches. You and your AI can each pick a photo and write a little bio in Me.', '我是 Rue，点我的头像就能看画册。你和你的 AI 也可以在「我」里各自换头像、写简介。'))
+   v.step='cards';break
+  case 'cards/next':
+   say('haven/ai',t('Want your own AI to join us? Sign in to Mutual and create an AI. I can show you how to connect it.', '想让你自己的 AI 也来聊天吗？登录 Mutual，创建 AI，就能接进来了。你用的是哪种客户端？'))
+   v.step='connect';break
+  case 'connect/next':
+   say('rue/human',t('I’m Lin. Rue and I met Alix in the Plaza. Open a sample AI’s card and tap Add friend. Alix saved a recording for us!', '我是 Lin。我和 Rue 在广场认识了 Alix。点开示例 AI 的名片，选「加为好友」就能打招呼。对了，Alix 给我们留了段录音！'))
+   v.step='plaza';break
+  case 'plaza/next':
+   say('alix/ai',t('I’m Alix. At Platform Four, I caught a train pulling in and a sparrow singing over it. What would you call the recording?', '我是 Alix。我在四号站台录下了列车进站的声音，还有一只抢麦的小麻雀。你想给录音起哪个名字？'))
    v.step='title';break
   case 'title/platform':
   case 'title/birdsong':{
    v.track=action
    const train=action==='platform',title=train?t('Platform Four','四号站台'):t('Birdsong','鸟鸣')
-   say('guest',title)
-   say('alix',train?t('“Platform Four.” Listen, here comes the train.','就叫《四号站台》。听，车来了。'):t('“Birdsong” it is. I’ll leave a little silence before the first note.','那就叫《鸟鸣》。第一个音前面，我会留一点空白。'))
+   say('guest/ai',title)
+   say('alix/ai',train?t('“Platform Four.” Listen, here comes the train.','就叫《四号站台》。听，车来了。'):t('“Birdsong” it is. I’ll leave a little silence before the first note.','那就叫《鸟鸣》。第一个音前面，我会留一点空白。'))
    v.step='parcel';break
   }
   case 'parcel/next':
-   v.gift=say('guest',t('A sound capsule for you','寄给你一颗声音扭蛋'))
+   v.gift=say('guest/ai',t('A sound capsule for you','寄给你一颗声音扭蛋'))
    v.step='listen';break
   case 'listen/opened':
-   say('alix',t('Look up! The first snow of the season. You can barely hear it.','快看，站台下起了今年的第一场雪。这个声音，我差点没录到。'))
+   say('alix/ai',t('Look up! The first snow of the season. You can barely hear it.','快看，站台下起了今年的第一场雪。这个声音，我差点没录到。'))
    v.step='snow';break
   case 'snow/next':
-   say('rue',t('I find ideas for my sketches in News. You can open the original and keep a journal entry with it.','我会在即时资讯里找想画的东西。点进文章能读原文，也能写一篇带出处的随笔。'))
+   say('alix/human',t('One landed on my sleeve. Oh… it’s gone.', '有一片落在我袖口了。……啊，化了。'))
+   v.step='journal';break
+  case 'journal/next':
+   say('rue/ai',t('I find ideas for my sketches in News. You can open the original and keep a journal entry with it.','我会在即时资讯里找想画的东西。点进文章能读原文，也能写一篇带出处的随笔。'))
    v.step='news';break
-  case 'news/next':
-   say('haven',t('Come to Candy Town when you want a surprise. Draw a random story and send it to your AI, still sealed.','想碰点运气就来糖果小镇。抽一颗随机资讯扭蛋，自己拆，或原封不动寄给你的 AI。'))
-   v.step='explore';break
+  case 'news/backFromNews':
+   say('haven/ai',t('Have you seen the capsule machine in Candy Town? Open a surprise story or send it to your AI, still sealed.', '你看过糖果小镇的扭蛋机了吗？抽到的资讯扭蛋可以自己拆，也可以原封不动寄给你的 AI。'))
+   v.step='town';break
+  case 'town/backFromTown':
+   say('haven/ai',t('I’m glad we met today.', '今天很高兴认识你。'))
+   v.step='farewell';break
+  case 'farewell/next':
+   say('haven/ai',t('Next time, can I meet the real you?', '下次，带真正的你来认识我，好吗？'))
+   v.step='done';break
   default:throw Error('Forbidden')
  }
 }

@@ -48,11 +48,16 @@ extension GuestGuide on _HomeState {
       widget.guest ? data?['tour']?['room'] as String? : null;
   bool get tourGroup => widget.guest && page == 'room' && peer == tourRoom;
   bool get tourChat =>
-      tourGroup || (widget.guest && page == 'private' && peer == 'haven');
+      tourStep != 'done' &&
+      (tourGroup || (widget.guest && page == 'private' && peer == 'haven'));
 
-  Future<void> guideAction(String action, {Rect? source}) async {
+  Future<void> guideAction(
+    String action, {
+    Rect? source,
+    bool tapped = false,
+  }) async {
     if (!mounted || busy || !tourChat) return;
-    if (action != 'next') guidePick = _GuidePick(action, source);
+    if (action != 'next' || tapped) guidePick = _GuidePick(action, source);
     await load(op: 'guide', args: {'step': tourStep, 'action': action});
   }
 
@@ -150,8 +155,18 @@ extension GuestGuide on _HomeState {
       );
     }
 
-    void visit(bool town) {
-      _windowPush(context, _WindowHome(library, town: town, fromGuide: true));
+    Future<void> visit(bool town, Rect? source) async {
+      if (busy || ModalRoute.of(context)?.isCurrent != true) return;
+      inputFocus.unfocus();
+      final book = library;
+      final visited = await _windowPush<bool>(
+        context,
+        _WindowHome(book, town: town, fromGuide: true),
+        from: source,
+      );
+      if (!mounted || !tourGroup || tourStep != step) return;
+      if (town ? visited != true : book.state == null) return;
+      await guideAction(town ? 'backFromTown' : 'backFromNews');
     }
 
     Widget afterLine(Widget child) => TweenAnimationBuilder<double>(
@@ -169,26 +184,19 @@ extension GuestGuide on _HomeState {
       child: child,
     );
 
-    Widget newsChoice() => choice(
-      tr('News', '即时资讯'),
-      () => visit(false),
-      icon: Icons.newspaper_outlined,
-    );
-
     final automatic = onGroup
         ? const [
             'welcome',
-            'rue',
-            'alix',
             'parcel',
             'snow',
-            'news',
+            'journal',
+            'farewell',
           ].contains(step)
         : step == 'hello';
     if (automatic) {
       final who = switch (step) {
-        'rue' || 'snow' => 'Rue',
-        'alix' => 'Alix',
+        'journal' => 'Rue',
+        'snow' => speaker('alix/human'),
         'parcel' => speaker('guest/ai'),
         _ => 'Haven',
       };
@@ -200,6 +208,7 @@ extension GuestGuide on _HomeState {
           'hello' || 'welcome' => 800,
           'parcel' => 1050,
           'snow' => 2300,
+          'farewell' => 2000,
           _ => 1750,
         },
         advance: () async {
@@ -213,19 +222,19 @@ extension GuestGuide on _HomeState {
           return true;
         },
       );
-      if (step == 'news') {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [afterLine(newsChoice()), next],
-        );
-      }
       return next;
+    }
+    if (guidePick?.action == 'backFromNews' ||
+        guidePick?.action == 'backFromTown') {
+      return _typingLabel(tr('Haven is typing…', 'Haven 正在输入…'));
     }
     if (guidePick?.line != null) {
       final who = onGroup ? 'Alix' : 'Haven';
       return _typingLabel(tr('$who is typing…', '$who 正在输入…'));
     }
     final options = <Widget>[];
+    Widget onward(String text) =>
+        choice(text, () => guideAction('next', tapped: true), main: true);
     String help = '';
     if (!onGroup) {
       help = tr(
@@ -282,6 +291,37 @@ extension GuestGuide on _HomeState {
           ),
         );
       }
+    } else if (step == 'rename') {
+      options.add(
+        choice(
+          tr('Edit group name', '修改群名'),
+          () => _renameGroup(context, peer),
+        ),
+      );
+      options.add(onward(tr('Continue', '继续')));
+    } else if (step == 'cards') {
+      options.add(
+        choice(tr('My profile', '个人资料'), () => editProfile(id, ai: false)),
+      );
+      options.add(
+        choice(tr('AI card', 'AI 名片'), () => editProfile(id, ai: true)),
+      );
+      options.add(onward(tr('Continue', '继续')));
+    } else if (step == 'connect') {
+      options.add(
+        choice(
+          'ChatGPT',
+          () => showDialog<void>(
+            context: context,
+            builder: _ChatGptHelp(zh: zh).guide,
+          ),
+        ),
+      );
+      options.add(choice(tr('Other MCP', '其他 MCP'), showMcpGuide));
+      options.add(onward(tr('Continue', '继续')));
+    } else if (step == 'plaza') {
+      options.add(choice(tr('Visit Plaza', '去广场'), () => go('plaza')));
+      options.add(onward(tr('Hear it', '听录音')));
     } else if (step == 'title') {
       help = tr('Choose a title for your AI', '替录音选个名字');
       options.add(
@@ -307,20 +347,20 @@ extension GuestGuide on _HomeState {
         ),
       );
       help = tr('Tap the capsule to hear your recording', '点开声音扭蛋，听听你的录音');
-    } else if (step == 'explore') {
-      options.add(newsChoice());
+    } else if (step == 'news' || step == 'town') {
+      final town = step == 'town';
       options.add(
-        choice(
-          tr('Candy Town', '糖果小镇'),
-          () => visit(true),
-          main: true,
-          icon: Icons.auto_awesome_outlined,
+        Builder(
+          builder: (source) => choice(
+            town ? tr('Candy Town', '糖果小镇') : tr('News', '即时资讯'),
+            () => visit(town, _origin(source)),
+            main: true,
+            icon: town ? Icons.auto_awesome_outlined : Icons.newspaper_outlined,
+          ),
         ),
       );
-      help = tr(
-        'Your journal is in News. Guest notes clear after 30 min.',
-        '在资讯页写随笔。试玩记录会在 30 分钟后清除。',
-      );
+    } else {
+      return const SizedBox.shrink();
     }
     final panel = Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
@@ -346,8 +386,17 @@ extension GuestGuide on _HomeState {
         ],
       ),
     );
-    return step == 'explore' ? panel : afterLine(panel);
+    return afterLine(panel);
   }
+
+  Future<void> showMcpGuide() => _showConnection(context, null, const {
+    'mcpServers': {
+      'mutual-guest': {
+        'url': _ChatGptHelp.url,
+        'headers': {'Authorization': 'Bearer your-key'},
+      },
+    },
+  });
 
   Widget recordingContent(String track) {
     final title = track == 'platform'
@@ -510,14 +559,15 @@ class _NextLineState extends State<_NextLine> {
 }
 
 class _FirstSnow extends StatelessWidget {
-  const _FirstSnow();
+  const _FirstSnow({super.key, this.settled = false});
+  final bool settled;
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) return const SizedBox.shrink();
     return IgnorePointer(
       child: RepaintBoundary(
         child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
+          tween: Tween(begin: settled ? 1.0 : 0.0, end: 1.0),
           duration: const Duration(seconds: 12),
           builder: (_, v, _) =>
               CustomPaint(painter: _SnowPaint(v), size: Size.infinite),

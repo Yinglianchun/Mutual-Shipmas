@@ -40,7 +40,13 @@ class _RandomWindowState extends State<_RandomWindow> {
           pageBuilder: (_, _, _) => _TownScene(y: y),
         ),
       );
-      if (!mounted || result != true) return;
+      if (!mounted) return;
+      if (result != true) {
+        if (widget.enter && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context, result == false);
+        }
+        return;
+      }
     }
     if (!mounted || working) return;
     setState(() => working = true);
@@ -63,7 +69,12 @@ class _RandomWindowState extends State<_RandomWindow> {
           tr('Could not draw a capsule. Try again.', '抽取失败，请重试。'),
         );
     } finally {
-      if (mounted) setState(() => working = false);
+      if (mounted) {
+        setState(() => working = false);
+        if (town && widget.enter && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context, true);
+        }
+      }
     }
   }
 
@@ -704,7 +715,7 @@ class _TownSceneState extends State<_TownScene>
       await Future<void>.delayed(duration);
     }
     if (mounted && ModalRoute.of(context)?.isCurrent == true)
-      Navigator.pop(context, draw);
+      Navigator.pop(context, ready ? draw : null);
   }
 
   void onMessage(web.Event event) {
