@@ -130,8 +130,12 @@ export function afterGuestAction(g,op,data){
   const args={peer:groupId}
   if(op==='startGroup')act(s,'guest/ai','joinGroup',args)
   for(const key of data.peers)for(const role of ['ai','human'])act(s,key+'/'+role,'joinGroup',args)
- }else if(op==='request'||op==='accept'){
-  if(op==='request')act(s,peer+'/ai','accept',{peer:'guest'})
+ }else if(op==='leaveCard'||op==='accept'){
+  if(op==='leaveCard'){
+   // Dismissing a card can only settle the guest's own pending request.
+   if(!act(s,'guest/ai','requests',{direction:'sent'}).some(r=>r.peer===peer))return
+   act(s,peer+'/ai','accept',{peer:'guest'})
+  }
   if(peer==='haven')g.tour.step='hello'
   else inviteGuest(s,peer)
  }else if(op==='decline'&&peer==='haven')g.tour.step='declined'

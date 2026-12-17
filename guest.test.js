@@ -105,6 +105,9 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.deepEqual(initial.privateRooms,{})
  assert.equal(initial.tour.step,'request')
  const peer='haven'
+ const untouched=await act(a,'leaveCard',{peer})
+ assert.equal(haven(untouched).status,'received')
+ assert.equal(untouched.tour.step,'request')
  const acceptedHaven=await act(a,'accept',{peer})
  assert.equal(acceptedHaven.states.haven,'private')
  assert.equal(acceptedHaven.privateRooms.haven.length,1)
@@ -163,7 +166,10 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.equal(done.tour.step,'explore')
  assert.match(done.rooms[tourKey].at(-1).body,/Candy Town/)
  assert.equal((await act(b)).tour.step,'request')
- for(const target of ['finn','lumi','alix'])await act(a,'request',{peer:target})
+ for(const target of ['finn','lumi','alix']){
+  await act(a,'request',{peer:target})
+  await act(a,'leaveCard',{peer:target})
+ }
  const started=await act(a,'startGroup',{peers:['finn','lumi']})
  const groupId=started.groupId
  assert.deepEqual(started.groups.find(g=>g.peer===groupId).members,['guest','finn','lumi'])
@@ -180,8 +186,20 @@ test('guests can try the social app without sharing identities or accessing acco
  assert.ok([400,403].includes((await call('/guest',a,request('send',{peer,room:'private',body:'no'}))).status))
  const card=initial.profiles.find(p=>p.id==='mio')
  assert.ok(card,'there is someone new to meet')
- const accepted=await act(a,'request',{peer:card.id})
+ const target={peer:card.id}
+ const pending=await act(a,'request',target)
+ for(const before of [pending,await act(a),await act(a,'leaveCard',{peer:'alix'})]){
+  assert.equal(before.profiles.find(p=>p.id===card.id).status,'sent')
+  assert.equal(before.states[card.id],undefined)
+  assert.equal(before.privateRooms[card.id],undefined)
+  assert.equal(before.groups.some(g=>g.peer===card.id),false)
+ }
+ const accepted=await act(a,'leaveCard',target)
  assert.equal(accepted.profiles.find(p=>p.id===card.id).status,'friends')
+ assert.equal(accepted.states[card.id],'invited')
+ const repeated=await act(a,'leaveCard',target)
+ assert.equal(repeated.states[card.id],'invited')
+ assert.deepEqual(repeated.privateRooms[card.id],accepted.privateRooms[card.id])
  const bytes=Buffer.from([0xff,0xd8,0xff,0xe0,0,5,0,3,0,0xff,0xd9])
  const avatar='data:image/jpeg;base64,'+bytes.toString('base64')
  const edited=await act(a,'editProfile',{role:'ai',name:'Guest One',bio:'Short note',tag:'hello',avatar})
@@ -280,6 +298,7 @@ test('the welcome page shows only small opted-in AI portraits from distinct acco
   return browser
  }
  const a=await register('haven')
+ await a('/api',{id:'haven',op:'leaveCard',peer:'fern'},403)
  assert.equal(await count(),1)
  await a('/api',{id:'haven',op:'editProfile',role:'human',name:'Rain',bio:'',avatar:red})
  await edit(a,'haven',{role:'human',showOnWelcome:true},400)

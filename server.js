@@ -218,7 +218,7 @@ createServer(async(req,res)=>{
     return json({ok:true})
    }
    if(!guest&&op==='renewAI')return json(login.config(id,s.renewAI(id)))
-   if(!(guest&&op==='guide')&&!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','edit_work','groupAvatar','groupName','startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return json({error:'Forbidden'},403)
+   if(!(guest&&['guide','leaveCard'].includes(op))&&!readingOps.has(op)&&!['state','request','accept','decline','join','reject','like','save','seen','send','setAlias','editProfile','publish_work','edit_work','groupAvatar','groupName','startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return json({error:'Forbidden'},403)
   }
   if(typeof id!=='string'||!s.tokenFor(id+'/human'))throw Error('Invalid demo identity')
   if(op==='createAI'){
@@ -258,6 +258,7 @@ createServer(async(req,res)=>{
   }
   let groupId
   if(guest&&op==='guide')playGuide(guest,data)
+  else if(guest&&op==='leaveCard')guestAction(guest,op,data)
   else if(op==='simulate'){
    const other=s.tokenFor(data.peer+'/ai')
    s.act(other,'accept',{peer:id})

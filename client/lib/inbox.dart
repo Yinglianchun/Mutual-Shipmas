@@ -301,7 +301,11 @@ extension ChatsView on _HomeState {
                   );
                 }
                 if (query.isEmpty && inboxTab == 0 && tourStep == 'request')
-                  return guestWelcome();
+                  return guestWelcome(
+                    matches.map(
+                      (link) => _chatRow(link.profile, link.state, link.rows),
+                    ),
+                  );
                 if (query.isEmpty && inboxTab == 2 && matches.isEmpty) {
                   return _emptyNotice(
                     Icons.groups_outlined,

@@ -167,6 +167,7 @@ class _HomeState extends State<Home> {
             }[body] ??
             body;
   String? requesting;
+  StreamSubscription<web.Event>? guestPageHide;
   String profileOrigin = 'plaza';
   String plazaOrigin = 'feed';
   int? expandedPost;
@@ -439,7 +440,19 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
-    if (widget.guest) _prepareSoundPlayer();
+    if (widget.guest) {
+      _prepareSoundPlayer();
+      guestPageHide = web.EventStreamProviders.pageHideEvent
+          .forTarget(web.window)
+          .listen((_) {
+            if (page == 'profile' && other['status'] == 'sent') {
+              web.window.navigator.sendBeacon(
+                apiPath,
+                jsonEncode({'id': id, 'op': 'leaveCard', 'peer': peer}).toJS,
+              );
+            }
+          });
+    }
     scroll.addListener(markSeen);
     load();
     _loadSocialFonts();
@@ -468,6 +481,7 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     timer?.cancel();
+    guestPageHide?.cancel();
     highlightTimer?.cancel();
     input.dispose();
     inputFocus.dispose();
@@ -724,6 +738,14 @@ class _HomeState extends State<Home> {
   }
 
   void go(String target, [String? key, bool human = false]) {
+    final leavingRequest =
+        widget.guest &&
+            page == 'profile' &&
+            (target != 'profile' || key != peer) &&
+            requesting == null &&
+            other['status'] == 'sent'
+        ? peer
+        : null;
     FocusManager.instance.primaryFocus?.unfocus();
     if (inChat) {
       guidePick = null;
@@ -779,14 +801,17 @@ class _HomeState extends State<Home> {
         bottom();
       }
     }
-    if ([
+    if (leavingRequest != null) {
+      load(op: 'leaveCard', args: {'peer': leavingRequest});
+    } else if ([
       'feed',
       'inbox',
       'requests',
       'saved',
       if (!demo) 'plaza',
-    ].contains(target))
+    ].contains(target)) {
       load();
+    }
   }
 
   Widget button(String text, VoidCallback tap, {bool dark = false}) => Press(
@@ -1103,7 +1128,14 @@ class _HomeState extends State<Home> {
       load(op: 'request', args: {'peer': key}),
       Future<void>.delayed(motion(context, 570)),
     ]);
-    if (mounted) setState(() => requesting = null);
+    if (!mounted) return;
+    setState(() => requesting = null);
+    // The guest may have backed out while the request was in flight.
+    if (widget.guest &&
+        (page != 'profile' || peer != key) &&
+        person(key)['status'] == 'sent') {
+      await load(op: 'leaveCard', args: {'peer': key});
+    }
   }
 
   Future<void> findFriend() async {
@@ -1201,9 +1233,14 @@ class _HomeState extends State<Home> {
       return;
     }
     if (choice['status'] == 'none' && choice['viewOnly'] != true) {
-      peer = choice['id'];
+      if (widget.guest) {
+        go('profile', choice['id']);
+      } else {
+        peer = choice['id'];
+      }
       await confirmFriend();
-      if (mounted && ['sent', 'friends'].contains(person(peer)['status'])) {
+      if (mounted &&
+          ['sent', 'friends'].contains(person(choice['id'])['status'])) {
         chatSearch.clear();
         if (page == 'requests') selectRequestTab(1);
       }

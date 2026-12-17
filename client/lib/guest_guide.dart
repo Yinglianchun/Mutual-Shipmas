@@ -73,7 +73,7 @@ extension GuestGuide on _HomeState {
     await Future<void>.delayed(const Duration(milliseconds: 1050));
   }
 
-  Widget guestWelcome() {
+  Widget guestWelcome(Iterable<Widget> chats) {
     final p = person('haven');
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 25, 22, 112),
@@ -165,6 +165,7 @@ extension GuestGuide on _HomeState {
         ),
         const SizedBox(height: 26),
         const Divider(height: 1, color: Color(0xffeeeeec)),
+        ...chats,
         const SizedBox(height: 14),
         Align(
           alignment: Alignment.centerLeft,
