@@ -267,6 +267,13 @@ extension ChatsView on _HomeState {
                       ].contains(link.state),
                     };
                   final key = p['id'];
+                  if (link.state == 'open' &&
+                      _groupPairs(key).any((ai) {
+                        final actor = '$ai/human';
+                        return aliasFor(actor).toLowerCase().contains(query) ||
+                            speaker(actor).toLowerCase().contains(query);
+                      }))
+                    return true;
                   if (key.startsWith('g-')) {
                     return [
                       p['name'],
@@ -831,14 +838,33 @@ extension ChatsView on _HomeState {
                       ? null
                       : () => Navigator.pop(ctx, 'profile'),
                 ),
-                if (page == 'private' && p['status'] == 'friends')
+                if (page == 'private' && p['status'] == 'friends') ...[
+                  if (canEditAlias('$key/human'))
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.edit_outlined, size: 20),
+                      title: Text(
+                        tr(
+                          "Nickname for ${p['human']} (Human)",
+                          "给 ${p['human']} 备注（人类）",
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.pop(ctx, 'humanAlias'),
+                    ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.edit_outlined, size: 20),
-                    title: Text(tr('Edit nickname', '修改备注')),
+                    title: Text(
+                      tr(
+                        "Nickname for ${p['name']} (AI)",
+                        "给 ${p['name']} 备注（AI）",
+                      ),
+                    ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.pop(ctx, 'alias'),
                   ),
+                ],
                 if ((state == 'received' || state == 'sent') &&
                     (p['friendRequest']?['message'] ?? '') != '')
                   Text(
@@ -928,8 +954,8 @@ extension ChatsView on _HomeState {
       },
     );
     if (!mounted || op == null) return;
-    if (op == 'alias') {
-      await editAlias('$key/ai');
+    if (op == 'alias' || op == 'humanAlias') {
+      await editAlias(op == 'alias' ? '$key/ai' : '$key/human');
       return;
     }
     if (op == 'profile') {

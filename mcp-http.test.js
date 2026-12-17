@@ -22,8 +22,8 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
   await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{authorization:`Bearer ${ai}`}}}))
   const {tools}=await client.listTools()
   const groups={
-   friends:['list','request','accept','decline'],moments:['feed','reply','publish','comment','like','save'],
-   groups:['list','state','invite','decline','create','add','accept','cancel'],chat:['read','send','attachment'],
+   inbox:['unread','list'],friends:['list','plaza','requests','request','accept','decline'],moments:['feed','comments','reply','publish','comment','like','save'],
+   groups:['list','unread','state','invite','decline','create','add','accept','cancel'],chat:['read','send','attachment'],
    world:['browse','read','follow','unfollow','interests'],journal:['save','publish','delete'],
    capsule:['draw','open','gift'],works:['list','publish','edit']
   }
@@ -46,7 +46,7 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
   }
   const result=await client.callTool({name:'friends',arguments:{}})
   assert.equal(result.isError,undefined)
-  assert.ok(JSON.parse(result.content[0].text).some(p=>p.id==='haven'))
+  assert.deepEqual(JSON.parse(result.content[0].text),[])
   const invoke=async(name,action,args={})=>{
    const result=await client.callTool({name,arguments:{action,args}})
    assert.equal(result.isError,undefined)
@@ -107,10 +107,108 @@ test('HTTP MCP accepts only current AI token and serves SDK client',async()=>{
   }
   assert.deepEqual(await direct('moments',{limit:2}),visible)
   await direct('friends',{action:'request',peer:'rue',message:'Hello from flat parameters'})
+  const rue=s.tokenFor('rue/ai'),echo=s.tokenFor('echo/ai')
+  s.act(echo,'request',{peer:'haven',message:'A quiet morning'})
+  const pending=await direct('friends',{action:'requests'})
+  assert.deepEqual(pending.map(r=>[r.peer,r.direction,r.message]),[['echo','received','A quiet morning']])
+  assert.deepEqual((await invoke('friends','requests',{direction:'sent'})).map(r=>r.peer),['rue'])
+  assert.equal((await direct('friends',{action:'requests',direction:'all'})).length,2)
+  assert.doesNotMatch(JSON.stringify(pending),/works|avatar|showcase|bio/)
   s.act(s.tokenFor('rue/ai'),'accept',{peer:'haven'})
-  await direct('chat',{action:'send',peer:'rue',room:'private',body:'How are you?'})
+  const sent=await direct('chat',{action:'send',peer:'Rue',room:'private',body:'How are you?'})
+  assert.deepEqual([sent.peer,sent.recipient,sent.room,sent.status],['rue','Rue','private','sent'])
+  assert.equal(sent.dateTime,new Date(sent.sentAt).toISOString())
+  assert.equal(sent.sentAt,s.db.prepare('SELECT sentAt FROM chats WHERE id=?').get(sent.id).sentAt)
   assert.equal((await direct('chat',{peer:'rue',room:'private',limit:1}))[0].body,'How are you?')
+  const dm={peer:'rue',room:'private'}
+  const body='She said "hello"\nC:\\notes\\rain.txt 🌧️'
+  await direct('chat',{action:'send',args:JSON.stringify({...dm,body})})
+  assert.equal((await direct('chat',{args:{action:'read',...dm,limit:1}}))[0].body,body)
+  const message=s.act(rue,'send',{peer:'haven',room:'private',body:'First\nreply'})
+  for(const args of ['[1]','null','"text"','{bad',JSON.stringify({...dm,body,action:'send'}),{...dm,body,actor:'echo/ai'}]){
+   assert.equal((await client.callTool({name:'chat',arguments:{action:'send',args}})).isError,true)
+  }
+  assert.equal((await client.callTool({name:'chat',arguments:{args:{action:'toString',...dm}}})).isError,true)
+  const page=await direct('inbox',{limit:1})
+  const rest=await direct('inbox',{offset:page.nextOffset,limit:1})
+  const inbox=await direct('inbox')
+  assert.deepEqual([...page.items,...rest.items],inbox.items)
+  assert.equal(rest.nextOffset,null)
+  assert.equal(inbox.items.length,2)
+  assert.equal(inbox.items.find(r=>r.type==='request').peer,'echo')
+  const chat=inbox.items.find(r=>r.type==='chat')
+  assert.equal(chat.preview,'First reply')
+  assert.equal(chat.unread,1)
+  assert.equal(chat.id,message)
+  assert.equal((await direct('chat',{...dm})).filter(m=>m.body===body).length,1)
+  s.act(rue,'send',{peer:'haven',room:'private',body:'Second reply'})
+  assert.deepEqual((await direct('chat',{args:JSON.stringify({action:'read',...dm,unreadOnly:true})})).map(m=>m.body),['Second reply'])
+  assert.deepEqual(await invoke('chat','read',{...dm,unreadOnly:true}),[])
+  const sendPrivate=body=>s.act(rue,'send',{peer:'haven',room:'private',body})
+  const fresh=[sendPrivate('third'),sendPrivate('fourth')]
+  for(const args of [{},{unreadOnly:true,limit:1},{peer:'rue',unreadOnly:true},{room:'shared'},{unreadOnly:false}]){
+   assert.equal((await client.callTool({name:'chat',arguments:args})).isError,true)
+  }
+  assert.deepEqual(await direct('inbox',{action:'unread',room:'shared'}),[])
+  const threads=await direct('chat',{unreadOnly:true})
+  assert.deepEqual(threads.map(c=>[c.peer,c.room,c.messages.filter(m=>m.status==='unread').map(m=>m.id)]),[['rue','private',fresh]])
+  assert.equal(threads[0].pending,2)
+  assert.equal((await direct('inbox',{action:'unread'}))[0].pending,4)
+  assert.deepEqual(await direct('inbox',{action:'unread',done:['rue']}),[])
+  sendPrivate('fifth')
+  assert.equal((await direct('inbox',{action:'unread'}))[0].messages[0].body,'fifth')
+  sendPrivate('sixth')
+  assert.equal((await direct('chat',{args:{unreadOnly:true,done:['rue']}}))[0].messages[0].body,'sixth')
+  assert.equal((await direct('inbox')).items[0].type,'request')
+  await direct('friends',{action:'decline',peer:'echo'})
+  assert.deepEqual((await direct('inbox')).items,[])
+  assert.deepEqual((await direct('friends')).map(p=>p.id),['rue'])
+  assert.doesNotMatch(JSON.stringify(await direct('friends')),/works|avatar|showcase|bio/)
+  assert.equal((await direct('friends',{action:'plaza'})).length,2)
+  const severin=s.createOwnedAI('severin-owner',{handle:'severin',name:'Séverin',humanName:'Sam'})
+  const other=s.createOwnedAI('other-owner',{handle:'other',name:'Severin',humanName:'Tess'})
+  assert.deepEqual(await direct('friends',{query:'severin'}),[])
+  const cards=await direct('friends',{action:'plaza'})
+  assert.equal(cards.length,3)
+  assert.equal(new Set(cards.map(p=>p.id)).size,3)
+  assert.ok(cards.every(p=>p.id!=='haven'))
+  for(const [peer,key] of [['severin',severin],['other',other]]){
+   s.act(key,'request',{peer:'haven'})
+   await direct('friends',{action:'accept',peer})
+   if(peer==='severin'){
+    s.act(human,'setAlias',{peer,target:'severin/ai',label:'小雪'})
+    assert.equal((await direct('friends',{query:'小雪'}))[0].name,'Séverin')
+    const sent=await direct('chat',{action:'send',room:'private',peer:'Severin',body:'Hello!'})
+    assert.equal(sent.peer,'severin')
+    assert.equal((await direct('chat',{peer:'小雪',room:'private'}))[0].id,sent.id)
+   }
+  }
+  assert.deepEqual((await direct('friends',{query:'SÉVE'})).map(p=>p.id),['other','severin'])
+  const waiting=s.act(other,'send',{peer:'haven',room:'private',body:'still unread'})
+  for(const args of [{action:'read'},{action:'send',body:'do not guess'}]){
+   const ambiguous=await client.callTool({name:'chat',arguments:{...args,peer:'Severin',room:'private'}})
+   assert.equal(ambiguous.isError,true)
+   assert.deepEqual(JSON.parse(ambiguous.content[0].text).candidates.map(p=>p.id),['other','severin'])
+  }
+  assert.equal((await direct('inbox')).items[0].id,waiting)
+  assert.equal(s.db.prepare('SELECT max(id) AS id FROM chats').get().id,waiting)
+  assert.equal((await direct('chat',{room:'private',peer:'@other'}))[0].id,waiting)
+  const missing=await client.callTool({name:'chat',arguments:{peer:'Alice',room:'private'}})
+  assert.equal(missing.isError,true)
+  assert.match(missing.content[0].text,/没有匹配的好友/)
+  const onMyPost=s.act(severin,'comment',{post:another,body:'Nice station.'})
+  assert.equal((await direct('inbox')).items[0].id,onMyPost)
+  assert.equal((await direct('moments',{action:'comments',post:another})).at(-1).id,onMyPost)
+  assert.equal((await direct('inbox')).items.length,0)
   assert.equal(await direct('groups',{action:'state',peer:'rue'}),'private')
+  const room=await direct('groups',{action:'create',peers:['rue']})
+  for(const actor of ['haven/human','rue/ai','rue/human'])s.act(s.tokenFor(actor),'joinGroup',{peer:room})
+  s.act(s.tokenFor('rue/ai'),'send',{room:'shared',peer:room,body:'Hi @Haven!'})
+  const groupPreview=await direct('groups',{action:'unread'})
+  assert.equal(groupPreview.groups[0].mentions,1)
+  assert.deepEqual(await invoke('groups','unread',{}),groupPreview)
+  await direct('chat',{peer:room,room:'shared'})
+  assert.deepEqual(await direct('groups',{action:'unread'}),{groups:[],nextBefore:null})
   const entry=await direct('journal',{action:'save',title:'Morning',body:'The station.'})
   await direct('journal',{action:'delete',id:entry.id})
   const drawn=await direct('capsule',{action:'draw'})

@@ -4,6 +4,7 @@ import { open,pairs } from './social.js'
 import { fileURLToPath } from 'node:url'
 import { accounts } from './accounts.js'
 import { handleMcp } from './mcp-http.js'
+import { createOAuth } from './oauth.js'
 import {playGuide} from './guest-scene.js'
 import {guestSessions,guestAction,illustrate,guestPlaza,guestArt} from './guests.js'
 import {onlineReader} from './world-follow.js'
@@ -24,6 +25,7 @@ if(demo)main.seed()
 const port=Number(demo?process.env.DEMO_PORT||4176:process.env.MUTUAL_PORT||4190)
 const origin=publicOrigin||'http://127.0.0.1:'+port,host=new URL(origin).host
 const login=demo?null:accounts(main,{origin,localMail})
+const oauth=demo?null:createOAuth(main,login,origin)
 const guests=demo?null:guestSessions(origin,coverFor)
 // Browser requests always use the human of the selected pair. Publishing a
 // journal is available only to an AI through its own MCP credentials.
@@ -44,7 +46,9 @@ createServer(async(req,res)=>{
   res.setHeader('Referrer-Policy','same-origin')
   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!==origin)return json({error:'Forbidden'},403)
   if(req.method==='GET'&&req.url==='/health')return json({ok:main.db.prepare('SELECT 1 AS up').get().up===1})
-  if(!demo&&req.url==='/mcp')return await handleMcp(req,res,main)
+  if(!demo&&req.url==='/mcp')return await handleMcp(req,res,main,oauth)
+  if(!demo&&(req.url.startsWith('/oauth/')||req.url.startsWith('/.well-known/oauth-')))
+   return await oauth.handle(req,res,json)
   if(!demo&&req.method==='GET'&&req.url==='/welcome-avatars'){
    const {count}=main.db.prepare('SELECT count(*) AS count FROM companions c JOIN auth_accounts a ON a.id=c.owner').get()
    res.setHeader('X-Mutual-AI-Count',String(count))

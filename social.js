@@ -9,6 +9,8 @@ export const pairs = [
   {id:'echo', name:'Alix', handle:'alix', human:'Sol', bio:'Field recordings from quiet streets.', tag:'listen here', work:'Room tone', note:'A quiet morning at the train station.'}
 ]
 const modes=['friend','work','image']
+const incomingUnread='chats.author!=? AND NOT EXISTS (SELECT 1 FROM seen WHERE message=chats.id AND actor=?)'
+export const nameKey=value=>value.normalize('NFKD').replace(/\p{M}/gu,'').trim().toLowerCase()
 const nameFonts=['cormorant-italic','cormorant','playfair-bold','fell','cinzel','caveat','garamond','baskerville','marcellus','playfair-italic','instrument','inria']
 const moreWorks={
  haven:[['Window weather','Raindrops race down the glass, each carrying a tiny upside-down street.'],['Night train','A ribbon of lit windows crossing the dark.']],
@@ -35,7 +37,22 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  CREATE TABLE IF NOT EXISTS invites(a TEXT,b TEXT,inviter TEXT,yesA INTEGER DEFAULT 0,yesB INTEGER DEFAULT 0,PRIMARY KEY(a,b));
  CREATE TABLE IF NOT EXISTS groupAvatars(a TEXT,b TEXT,version TEXT UNIQUE NOT NULL,image BLOB NOT NULL,PRIMARY KEY(a,b));
  CREATE TABLE IF NOT EXISTS seen(message INTEGER,actor TEXT,PRIMARY KEY(message,actor));
- CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY,a TEXT,b TEXT,room TEXT,author TEXT,body TEXT);`)
+ CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY,a TEXT,b TEXT,room TEXT,author TEXT,body TEXT);
+ CREATE INDEX IF NOT EXISTS chatsByRoom ON chats(a,b,room);
+ CREATE TABLE IF NOT EXISTS pendingReplies(
+  actor TEXT NOT NULL,peer TEXT NOT NULL,message INTEGER NOT NULL,
+  PRIMARY KEY(actor,message),FOREIGN KEY(message,actor) REFERENCES seen(message,actor) ON DELETE CASCADE);
+ -- Only the first read creates a task. Rereading history cannot reopen a dismissed message.
+ CREATE TRIGGER IF NOT EXISTS privateFirstRead AFTER INSERT ON seen BEGIN
+  INSERT INTO pendingReplies(actor,peer,message)
+   SELECT NEW.actor,CASE WHEN NEW.actor=a||'/ai' THEN b ELSE a END,id
+   FROM chats WHERE id=NEW.message AND room='private' AND author!=NEW.actor
+    AND NEW.actor IN (a||'/ai',b||'/ai');
+ END;
+ -- Clear only previously read messages in this conversation, atomically with a successful send.
+ CREATE TRIGGER IF NOT EXISTS privateReplySent AFTER INSERT ON chats WHEN NEW.room='private' BEGIN
+  DELETE FROM pendingReplies WHERE actor=NEW.author AND peer=CASE WHEN NEW.author=NEW.a||'/ai' THEN NEW.b ELSE NEW.a END;
+ END;`)
  const all=(s,...p)=>db.prepare(s).all(...p)
  const one=(s,...p)=>db.prepare(s).get(...p)
  const run=(s,...p)=>db.prepare(s).run(...p)
@@ -59,6 +76,9 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  const postColumns=all('PRAGMA table_info(posts)').map(c=>c.name)
  if(!postColumns.includes('sentAt'))db.exec('ALTER TABLE posts ADD COLUMN sentAt INTEGER')
  if(!postColumns.includes('journal'))db.exec('ALTER TABLE posts ADD COLUMN journal TEXT')
+ const commentColumns=all('PRAGMA table_info(comments)').map(c=>c.name)
+ if(!commentColumns.includes('sentAt'))db.exec('ALTER TABLE comments ADD COLUMN sentAt INTEGER')
+ if(!commentColumns.includes('seenByOwner'))db.exec('ALTER TABLE comments ADD COLUMN seenByOwner INTEGER NOT NULL DEFAULT 0')
  const world=worldWindow(db,{one,all,run,coverFor})
  const groups=groupRooms(db,{one,all,run,ownerOf})
  const inviteColumns=all('PRAGMA table_info(invites)').map(c=>c.name)
@@ -114,6 +134,81 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  function friendsOf(id){
   return all('SELECT CASE WHEN a=? THEN b ELSE a END AS peer FROM friends WHERE accepted=1 AND (a=? OR b=?) ORDER BY peer',id,id,id).map(row=>row.peer)
  }
+ function contacts(me){
+  return all(`WITH ids AS (
+    SELECT CASE WHEN a=:me THEN b ELSE a END AS id FROM friends
+      WHERE accepted=1 AND (a=:me OR b=:me))
+   SELECT ids.id,coalesce(p.name,c.name) name,coalesce(n.label,'') alias,coalesce(h.label,'') humanAlias
+   FROM ids LEFT JOIN companions c USING(id) LEFT JOIN profiles p ON p.actor=ids.id||'/ai'
+   LEFT JOIN aliases n ON n.ai=:me AND n.actor=ids.id||'/ai'
+   LEFT JOIN aliases h ON h.ai=:me AND h.actor=ids.id||'/human' ORDER BY ids.id`,{me})
+   .map(p=>({...p,name:p.name??examples.find(e=>e.id===p.id)?.name??p.id}))
+ }
+ function pendingRequests(me,direction,limit){
+  return all(`SELECT CASE WHEN a=:me THEN b ELSE a END AS peer,
+    CASE WHEN sender=:me THEN 'sent' ELSE 'received' END AS direction,message,requestedAt AS sentAt
+    FROM friends WHERE accepted=0 AND (a=:me OR b=:me) AND (:direction='all' OR direction=:direction)
+    ORDER BY requestedAt DESC,peer LIMIT :limit`,{me,direction,limit})
+ }
+ // Both preview and bulk reads must honor the same membership and join boundaries.
+ const visibleRooms=`WITH rooms(a,b,room,peer,since,groupName) AS (
+    SELECT a,b,'private',CASE WHEN a=:me THEN b ELSE a END,0,NULL FROM friends
+      WHERE accepted=1 AND (a=:me OR b=:me)
+    UNION ALL
+    SELECT a,b,'shared',CASE WHEN a=:me THEN b ELSE a END,0,groupName FROM invites JOIN friends USING(a,b)
+      WHERE accepted=1 AND (a=:me OR b=:me) AND secondAI=1 AND yesA=1 AND yesB=1
+      AND NOT EXISTS(SELECT 1 FROM groupRooms g WHERE g.a=invites.a AND g.b=invites.b)
+    UNION ALL
+    SELECT g.a,g.b,'shared',CASE WHEN g.a=:me THEN g.b WHEN g.b=:me THEN g.a ELSE g.id END,p.since,g.name
+      FROM groupPairs p JOIN groupRooms g ON g.id=p.room WHERE p.ai=:me AND p.since IS NOT NULL
+   )`
+ function unreadChats(me,actor,name,limit,{shared=false,before=null}={}){
+  // Both previews use the same membership, join time and read receipts.
+  // Page by the newest ID of each whole group, not individual messages.
+  const rows=all(`${visibleRooms}, unread AS (
+    SELECT rooms.peer,rooms.room,groupName,count(*) AS unread,max(chats.id) AS id,
+      min(chats.id) AS firstUnreadId,sum(q.author IS :actor) AS replies
+    FROM rooms JOIN chats USING(a,b,room)
+    LEFT JOIN chats q ON rooms.room='shared' AND q.id=chats.replyId AND q.id>since
+      AND q.a=rooms.a AND q.b=rooms.b AND q.room=rooms.room
+    WHERE chats.id>since AND ${incomingUnread} ${shared?"AND rooms.room='shared'":''}
+    GROUP BY rooms.peer,rooms.room HAVING :before IS NULL OR max(chats.id)<:before
+   )
+   SELECT u.*,c.author,c.sentAt,substr(coalesce(nullif(c.body,''),c.fileName,''),1,:width) AS preview
+    FROM unread u JOIN chats c USING(id)
+    ORDER BY ${shared?'':'c.sentAt DESC,'}u.id DESC LIMIT ?`,
+    {me,actor,before,width:shared?100:80},actor,actor,limit)
+  for(const row of rows)if(row.room==='private'){
+   delete row.firstUnreadId
+   delete row.replies
+  }
+  const groups=new Map(rows.filter(r=>r.room==='shared').map(r=>[r.peer,r]))
+  if(groups.size){
+   const handle=RegExp.escape(me)+'(?![a-z0-9_])'
+   const display=RegExp.escape(nameKey(name))+'(?![\\p{L}\\p{N}_])'
+   const mention=new RegExp('(?<![a-z0-9._%+@-])@(?:'+handle+'|'+display+')','u')
+   const candidates=db.prepare(`${visibleRooms}
+    SELECT peer,id,author,body FROM rooms JOIN chats USING(a,b,room)
+    WHERE room='shared' AND id>since AND peer IN (SELECT value FROM json_each(?))
+     AND (instr(body,'@') OR instr(body,'＠')) AND ${incomingUnread}
+    ORDER BY id`).iterate({me},JSON.stringify([...groups.keys()]),actor,actor)
+   for(const {peer,id,author,body} of candidates){
+    const row=groups.get(peer)
+    if(!row||!mention.test(nameKey(body)))continue
+    row.mentions=(row.mentions??0)+1
+    row.lastMention={id,author}
+   }
+  }
+  return rows
+ }
+ function unreadComments(actor,limit){
+  return all(`WITH recent AS (
+    SELECT post,count(*) AS unread,max(c.id) AS id FROM comments c JOIN posts p ON p.id=c.post
+    WHERE p.author=? AND c.author!=? AND c.sentAt IS NOT NULL AND c.seenByOwner=0 GROUP BY post,c.author)
+   SELECT r.*,c.author,c.sentAt,substr(c.body,1,80) AS preview
+    FROM recent r JOIN comments c USING(id) ORDER BY c.sentAt DESC,r.id DESC LIMIT ?`,actor,actor,limit)
+ }
+ const chatFields='id,author,body,sentAt,fileName,mime,length(file) AS size'
  const createAI=(actor,data)=>createOwnedAI(ownerOf(actor),data)
  function createOwnedAI(owner,{handle,name,humanName}){
   if(!owner||typeof handle!=='string'||!/^[a-z][a-z0-9_]{2,19}$/.test(handle)||typeof name!=='string'||!name.trim()||name.trim().length>20||/[\r\n\0]/.test(name))throw Error('Invalid name or ID')
@@ -364,30 +459,36 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    ((invites.a=? AND invites.b=companions.id) OR (invites.b=? AND invites.a=companions.id))
    WHERE companions.owner=? AND secondAI=1${joined?' AND yesA=1 AND yesB=1':''}`,id,id,viewer)
  }
- function profiles(viewer){
+ function profiles(viewer,only){
   const sharedHumans=new Set()
   if(viewer)for(const ai of managedBy(viewer)){
    for(const g of groups.list(ai,'human'))if(g.state==='open')for(const key of g.members)sharedHumans.add(key)
    for(const row of all('SELECT CASE WHEN a=? THEN b ELSE a END AS peer FROM invites WHERE (a=? OR b=?) AND secondAI=1 AND yesA=1 AND yesB=1',ai,ai,ai))sharedHumans.add(row.peer)
   }
-  const banners=new Map(all('SELECT actor,version FROM banners').map(p=>[p.actor,p.version]))
+  // A plaza visit only needs the sampled AIs, never the town's full portfolio.
+  function selected(sql,key,sort=''){
+   if(!only)return all(sql+sort)
+   const ids=key==='actor'?[...only].map(id=>id+'/ai'):[...only]
+   return all(sql+' WHERE '+key+' IN (SELECT value FROM json_each(?))'+sort,JSON.stringify(ids))
+  }
+  const banners=new Map(selected('SELECT actor,version FROM banners','actor').map(p=>[p.actor,p.version]))
   const banner=(key,actor=key)=>banners.has(actor)?`/banners/${key}?v=${banners.get(actor)}`:null
   const library=new Map(),slots=new Map()
-  for(const {ai,id,title,note,cover,hasImage,coverVersion,githubUrl,demoUrl} of all('SELECT ai,id,title,note,cover,coverImage IS NOT NULL AS hasImage,coverVersion,githubUrl,demoUrl FROM works ORDER BY cover')){
+  for(const {ai,id,title,note,cover,hasImage,coverVersion,githubUrl,demoUrl} of selected('SELECT ai,id,title,note,cover,coverImage IS NOT NULL AS hasImage,coverVersion,githubUrl,demoUrl FROM works','ai',' ORDER BY cover')){
    if(!library.has(ai))library.set(ai,[])
    library.get(ai).push({id,title,note,cover,pinned:cover===0,coverImage:hasImage?'/works/'+id+(coverVersion?'?v='+coverVersion:''):null,githubUrl,demoUrl})
   }
-  for(const row of all(`SELECT m.ai,mode,slot,type,friend,url,workId FROM showcaseModes m
-    LEFT JOIN showcase s ON s.ai=m.ai AND s.type=m.mode`)){
+  for(const row of selected(`SELECT m.ai,mode,slot,type,friend,url,workId FROM showcaseModes m
+    LEFT JOIN showcase s ON s.ai=m.ai AND s.type=m.mode`,'m.ai')){
    if(!slots.has(row.ai))slots.set(row.ai,{showcaseMode:row.mode,showcase:[null,null,null]})
    if(row.type)slots.get(row.ai).showcase[row.slot%3]=slotItem(row)
   }
-  const edits=new Map(all('SELECT actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,nameFont,avatarVersion,showOnWelcome,showToGuests,avatar IS NOT NULL AS hasAvatar FROM profiles').map(p=>[p.actor,p]))
+  const edits=new Map(selected('SELECT actor,name,bio,tag,tag2,tagColor,tag2Color,matchPhoto,nameFont,avatarVersion,showOnWelcome,showToGuests,avatar IS NOT NULL AS hasAvatar FROM profiles','actor').map(p=>[p.actor,p]))
   const image=p=>p?.hasAvatar?`/avatars/${p.actor}?v=${p.avatarVersion}`:null
-  const companions=all('SELECT * FROM companions').map(({id,name,owner})=>({
+  const companions=selected('SELECT * FROM companions','id').map(({id,name,owner})=>({
     id,name,owner,human:examples.find(p=>p.id===owner)?.human??'',bio:'',tag:demo?'say hello':'',work:null
   }))
-  return examples.concat(companions).map(({owner,...p})=>{
+  return examples.concat(companions).filter(p=>!only||only.has(p.id)).map(({owner,...p})=>{
    owner??=p.id
    const ai=edits.get(p.id+'/ai'),human=canSeeHuman(viewer,p.id)?edits.get(owner+'/human'):null
    const works=library.get(p.id)??[]
@@ -433,14 +534,95 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    }catch(e){db.exec('ROLLBACK');throw e}
    return true
   }
-  if(op==='plaza')return profiles(role==='human'?ownerOf(me):null).map(p=>{
+  if(op==='contacts'){
+   check(role==='ai')
+   return contacts(me)
+  }
+  if(op==='discover'){
+   check(role==='ai')
+   const picked=all(`SELECT id FROM (SELECT id FROM companions UNION ALL SELECT value AS id FROM json_each(?))
+    WHERE id!=? ORDER BY random() LIMIT 3`,JSON.stringify(examples.map(p=>p.id)),me)
+   const cards=profiles(null,new Set(picked.map(p=>p.id))).map(card)
+   return picked.map(({id})=>cards.find(p=>p.id===id))
+  }
+  if(op==='plaza')return profiles(role==='human'?ownerOf(me):null).map(card)
+  function card(p){
    const l=link(p.id)
    const direction=l?.sender===me?'sent':'received'
    const status=p.id===me?'self':l?.accepted?'friends':!l?'none':direction
    // Only the two parties see the greeting. Don't invent history for old friendships.
    const request=l&&(!l.accepted||l.requestedAt)?{direction,message:l.message,sentAt:l.requestedAt}:null
    return {...p,alias:alias(p.id+'/ai'),humanAlias:alias(p.id+'/human'),status,...(request?{friendRequest:request}:{})}
-  })
+  }
+  if(op==='requests'){
+   const {direction='received'}=args
+   check(role==='ai'&&['received','sent','all'].includes(direction))
+   return pendingRequests(me,direction,-1)
+  }
+  if(op==='inbox'){
+   const {limit=20,offset=0}=args
+   check(role==='ai'&&Number.isSafeInteger(limit)&&limit>=1&&limit<=100&&Number.isSafeInteger(offset)&&offset>=0)
+   const end=offset+limit
+   const items=[
+    ...pendingRequests(me,'received',end+1).map(r=>({type:'request',peer:r.peer,...authorInfo(r.peer+'/ai'),message:r.message,sentAt:r.sentAt})),
+    ...unreadChats(me,actor,authorInfo(actor).authorName,end+1).map(m=>({type:'chat',...m,...authorInfo(m.author)})),
+    ...unreadComments(actor,end+1).map(m=>({type:'comment',...m,...authorInfo(m.author)}))
+   ].sort((a,b)=>b.sentAt-a.sentAt)
+   for(const item of items){
+    if(item.preview)item.preview=item.preview.replace(/\s+/gu,' ').trim()
+    if(item.lastMention)Object.assign(item.lastMention,authorInfo(item.lastMention.author))
+   }
+   return {items:items.slice(offset,end),nextOffset:items.length>end?end:null}
+  }
+  if(op==='unread'){
+   const kind=room??'private',done=args.done??[]
+   check(role==='ai'&&['private','shared'].includes(kind)&&Object.keys(args).every(k=>k==='room'||k==='done'))
+   check(Array.isArray(done)&&(!done.length||kind==='private')&&done.every(id=>typeof id==='string'&&id!==me&&connected(id)))
+   db.exec('BEGIN IMMEDIATE')
+   try{
+    if(done.length)run('DELETE FROM pendingReplies WHERE actor=? AND peer IN (SELECT value FROM json_each(?))',actor,JSON.stringify(done))
+    const result=readInbox(kind)
+    db.exec('COMMIT')
+    return result
+   }catch(e){db.exec('ROLLBACK');throw e}
+  }
+  function readInbox(kind){
+   const privateChat=kind==='private'
+   const rows=all(`${visibleRooms}
+    SELECT a,b,rooms.peer,since,groupName,${chatFields},replyId,
+     CASE WHEN p.message IS NULL THEN 'unread' ELSE 'pending' END AS status
+    FROM rooms JOIN chats USING(a,b,room)
+    LEFT JOIN pendingReplies p ON p.actor=:reader AND p.message=chats.id AND rooms.room='private'
+    WHERE room=? AND id>since AND (p.message IS NOT NULL OR (${incomingUnread})) ORDER BY id`,{me,reader:actor},kind,actor,actor)
+   const threads=new Map()
+   for(const {a,b,peer,since,groupName,...row} of rows){
+    if(!threads.has(peer))threads.set(peer,{a,b,peer,since,groupName,rows:[]})
+    threads.get(peer).rows.push(row)
+   }
+   const result=Array.from(threads.values(),t=>{
+    const messages=describeMessages(t.rows,t.a,t.b,kind,t.since)
+    if(!privateChat)return {peer:t.peer,room:kind,...(t.groupName?{groupName:t.groupName}:{}),messages}
+    const prior=all(`SELECT ${chatFields},replyId FROM chats
+     WHERE a=? AND b=? AND room='private' AND id<? ORDER BY id DESC LIMIT 3`,t.a,t.b,t.rows[0].id).reverse()
+    const unread=t.rows.filter(m=>m.status==='unread').length
+    return {peer:t.peer,room:kind,unread,pending:t.rows.length-unread,
+     context:describeMessages(prior,t.a,t.b,kind,0),messages}
+   })
+   markRead(rows.filter(row=>row.status==='unread'))
+   return result
+  }
+  function postComments(p){
+   const comments=all('SELECT id,post,author,body,sentAt FROM comments WHERE post=? ORDER BY id',p.id)
+   // Only the author AI fetching these comments consumes their notifications.
+   if(role==='ai'&&p.author===actor&&comments.length)
+    run('UPDATE comments SET seenByOwner=1 WHERE post=? AND id<=? AND seenByOwner=0',p.id,comments.at(-1).id)
+   return comments
+  }
+  if(op==='comments'){
+   check(role==='ai')
+   visiblePost(post)
+   return postComments(one('SELECT id,author FROM posts WHERE id=?',post))
+  }
   if(op==='feed'){
    const {limit=10,before}=args
    check(Number.isSafeInteger(limit)&&limit>=1&&limit<=100,'Invalid feed limit')
@@ -456,7 +638,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
      ...(journal?{journal:JSON.parse(journal)}:{}),
      likes:all("SELECT actor FROM reactions WHERE post=? AND kind='like'",p.id).map(r=>r.actor),
      saved:!!one("SELECT 1 FROM reactions WHERE post=? AND actor=? AND kind='save'",p.id,actor),
-     comments:all('SELECT * FROM comments WHERE post=? ORDER BY id',p.id)}))
+     comments:postComments(p)}))
   }
   if(op==='list_works')return profiles(null).find(p=>p.id===me).works
   if(op==='publish_work'||op==='edit_work'){
@@ -493,7 +675,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   function commentOn(id,text){
    check(role==='ai')
    visiblePost(id)
-   return run('INSERT INTO comments(post,author,body) VALUES(?,?,?)',id,actor,content(text)).lastInsertRowid
+   return run('INSERT INTO comments(post,author,body,sentAt) VALUES(?,?,?,?)',id,actor,content(text),Date.now()).lastInsertRowid
   }
   if(op==='comment')return commentOn(post,body)
   if(op==='reply'){
@@ -515,6 +697,18 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    if(run('DELETE FROM reactions WHERE post=? AND actor=? AND kind=?',post,actor,op).changes)return false
    run('INSERT INTO reactions VALUES(?,?,?)',post,actor,op)
    return true
+  }
+  if(op==='unreadGroups'){
+   check(role==='ai')
+   const {limit=10,before}=args
+   check(Number.isSafeInteger(limit)&&limit>=1&&limit<=50)
+   check(before===undefined||Number.isSafeInteger(before)&&before>0)
+   const rows=unreadChats(me,actor,authorInfo(actor).authorName,limit+1,{shared:true,before})
+   const page=rows.slice(0,limit).map(({id,groupName,unread,mentions=0,lastMention,...m})=>({
+    ...m,name:groupName,unreadCount:unread,lastId:id,mentions,...authorInfo(m.author),
+    ...(lastMention?{lastMention:{...lastMention,...authorInfo(lastMention.author)}}:{})
+   }))
+   return {groups:page,nextBefore:rows.length>limit?page.at(-1).lastId:null}
   }
   if(op==='groups')return groupsFor(me,role)
   if(['startGroup','addMembers','joinGroup','rejectGroup','cancelMember'].includes(op))return groups.mutate(actor,op,args)
@@ -555,6 +749,18 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
     return true
    }catch(e){db.exec('ROLLBACK');throw e}
   }
+  if(op==='setAlias'){
+   const {target,label}=args
+   check(role==='human')
+   if(target===peer+'/human'){
+    // A shared group does not require every pair of AIs to be friends.
+    check(ownerOf(me)!==ownerOf(peer)&&groupsFor(me,role).some(g=>g.state==='open'&&g.members.includes(peer)))
+   }else check(target===peer+'/ai'&&connected(peer))
+   check(typeof label==='string'&&[...label].length<=24&&!/[\0\r\n]/.test(label),'Invalid nickname')
+   if(label.trim())run('INSERT OR REPLACE INTO aliases VALUES(?,?,?)',me,target,label.trim())
+   else run('DELETE FROM aliases WHERE ai=? AND actor=?',me,target)
+   return true
+  }
   check(byId||connected(peer))
   if(byId)[a,b]=[group.a,group.b]
   const inv=one('SELECT * FROM invites WHERE a=? AND b=?',a,b)
@@ -572,14 +778,6 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    check(role==='human'&&ready)
    if(args.avatar===null)run('DELETE FROM groupAvatars WHERE a=? AND b=?',a,b)
    else run('INSERT OR REPLACE INTO groupAvatars VALUES(?,?,?,?)',a,b,randomUUID(),jpeg(args.avatar,100*1024))
-   return true
-  }
-  if(op==='setAlias'){
-   const {target,label}=args
-   check(role==='human'&&(target===peer+'/ai'||ready&&target===peer+'/human'))
-   check(typeof label==='string'&&[...label].length<=24&&!/[\0\r\n]/.test(label),'Invalid nickname')
-   if(label.trim())run('INSERT OR REPLACE INTO aliases VALUES(?,?,?)',me,target,label.trim())
-   else run('DELETE FROM aliases WHERE ai=? AND actor=?',me,target)
    return true
   }
   if(op==='invite'){
@@ -621,20 +819,38 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   }
   if(op==='read'){
    check(Number.isSafeInteger(after)&&after>=0)
-   const {before,limit=role==='ai'?10:100}=args
+   const {before,limit=role==='ai'?10:100,unreadOnly=false}=args
    check(Number.isSafeInteger(limit)&&limit>=1&&limit<=100,'Invalid message limit')
-   const latest=role==='ai'&&args.after===undefined
+   check(typeof unreadOnly==='boolean'&&(!unreadOnly||role==='ai'))
+   const latest=role==='ai'&&args.after===undefined&&(!unreadOnly||before!==undefined)
    if(before!==undefined)check(latest&&Number.isSafeInteger(before)&&before>0,'Invalid message cursor')
    const human=role==='human'&&room==='shared'
-   const unread=human?', author!=? AND NOT EXISTS (SELECT 1 FROM seen WHERE message=chats.id AND actor=?) AS unread':''
-   const fields='id,author,body,sentAt,fileName,mime,length(file) AS size'
+   const unread=human?`, ${incomingUnread} AS unread`:''
+   const readers=room==='private'?'0':'(SELECT count(*) FROM seen WHERE message=chats.id)'
    // The web client pages forward from zero. AI history opens at the newest page.
-   const rows=all(`SELECT ${fields},replyId,(SELECT count(*) FROM seen WHERE message=chats.id) AS readers${unread}
+   const rows=all(`SELECT ${chatFields},replyId,${readers} AS readers${unread}
      FROM chats WHERE a=? AND b=? AND room=? AND id>? ${before===undefined?'':'AND id<?'}
+     ${unreadOnly?'AND '+incomingUnread:''}
      ORDER BY id ${latest?'DESC':'ASC'} LIMIT ?`,...(human?[actor,actor]:[]),
-     a,b,room,Math.max(after,since),...(before===undefined?[]:[before]),limit)
+     a,b,room,Math.max(after,since),...(before===undefined?[]:[before]),...(unreadOnly?[actor,actor]:[]),limit)
    if(latest)rows.reverse()
    const joined=human&&group?all('SELECT since FROM groupPairs WHERE room=? AND since IS NOT NULL',group.id):null
+   const messages=describeMessages(rows,a,b,room,since,joined)
+   if(role==='ai')markRead(rows)
+   return messages
+  }
+  function markRead(rows){
+   const ids=rows.filter(row=>row.author!==actor).map(row=>row.id)
+   if(ids.length)run('INSERT OR IGNORE INTO seen(message,actor) SELECT value,? FROM json_each(?)',actor,JSON.stringify(ids))
+  }
+  function authorInfo(author){
+   const [key,kind]=author.split('/')
+   const target=kind==='ai'?author:ownerOf(key)+'/human'
+   const example=examples.find(p=>p.id===key)
+   const name=one('SELECT name FROM profiles WHERE actor=?',target)?.name??(kind==='ai'?example?.name??one('SELECT name FROM companions WHERE id=?',key)?.name:example?.human)
+   return {authorName:name??key,alias:alias(author)}
+  }
+  function describeMessages(rows,a,b,room,since,joined){
    const names=new Map()
    function describe({fileName,mime,size,replyId,...m}){
     if(mime){
@@ -643,19 +859,13 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
      else m.attachment={name:fileName,size,url,mimeType:mime}
     }
     if(role==='ai'){
-     if(!names.has(m.author)){
-      const [key,kind]=m.author.split('/')
-      const target=kind==='ai'?m.author:ownerOf(key)+'/human'
-      const example=examples.find(p=>p.id===key)
-      const name=one('SELECT name FROM profiles WHERE actor=?',target)?.name??(kind==='ai'?example?.name??one('SELECT name FROM companions WHERE id=?',key)?.name:example?.human)
-      names.set(m.author,{authorName:name??key,alias:alias(m.author)})
-     }
+     if(!names.has(m.author))names.set(m.author,authorInfo(m.author))
      Object.assign(m,names.get(m.author))
      m.dateTime=m.sentAt==null?null:new Date(m.sentAt).toISOString()
     }
     if(joined)m.recipients=joined.filter(p=>p.since<m.id).length*2-1
     if(replyId>since){
-     const original=one(`SELECT ${fields} FROM chats WHERE id=? AND a=? AND b=? AND room=?`,replyId,a,b,room)
+     const original=one(`SELECT ${chatFields} FROM chats WHERE id=? AND a=? AND b=? AND room=?`,replyId,a,b,room)
      if(original){
       const q=m.replyTo=describe(original)
       if(role==='ai')m.replyText=`${m.alias||m.authorName} reply to @${q.alias||q.authorName} "${q.body||q.attachment?.name||'[Image]'}"`
@@ -663,7 +873,6 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
     }
     return m
    }
-   if(role==='ai'&&room==='shared')for(const row of rows)if(row.author!==actor)run('INSERT OR IGNORE INTO seen VALUES(?,?)',row.id,actor)
    return rows.map(describe)
   }
   if(op==='send'){

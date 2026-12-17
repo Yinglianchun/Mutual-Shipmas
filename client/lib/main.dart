@@ -7,6 +7,8 @@ import 'dart:js_interop';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, ScrollCacheExtent;
 import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/services.dart'
     show
@@ -21,6 +23,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:web/web.dart' as web;
+import 'bubble_text.dart';
 part 'session.dart';
 part 'feedback.dart';
 part 'sign_in.dart';
@@ -54,7 +57,7 @@ const ink = Color(0xff282828),
     paper = Color(0xfff5f5f5),
     grey = Color(0xffe8e8e8);
 typedef Obj = Map<String, dynamic>;
-const _uiFallback = ['InterfaceSC', 'NotoSC'];
+const _uiFallback = ['InterfaceSC', 'NotoSC', 'TownEmoji'];
 void main() => runApp(
   MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -134,9 +137,10 @@ class _HomeState extends State<Home> {
   void selectInboxTab(int i) => setState(() => inboxTab = i);
   void selectRequestTab(int i) => setState(() => requestTab = i);
   String savedOrigin = 'me';
-  final scroll = ScrollController();
+  final scroll = _RoomController();
   late final cards = PageController(initialPage: index, viewportFraction: .78);
   late int index = widget.guest ? 308 : 301;
+  final plazaOrder = <String>[];
   int lastSeen = 0;
   static const _groupAIKey = 'mutual.chat.groupAISide';
   bool groupAIOnRight = web.window.localStorage.getItem(_groupAIKey) != 'left';
@@ -171,6 +175,7 @@ class _HomeState extends State<Home> {
   final messageKeys = <int, GlobalKey>{};
   int? highlightedMessage;
   int revealSequence = 0;
+  int? quoteSequence;
   Timer? highlightTimer;
 
   Future<void> revealMessage(int mid) async {
@@ -184,19 +189,40 @@ class _HomeState extends State<Home> {
     final rows = chatMessages;
     final index = rows.indexWhere((m) => m['id'] == mid);
     if (index < 0) return;
-    // Off-screen bubbles have variable heights. Narrow the scroll range
-    // using the IDs actually laid out, then align the exact bubble.
-    var lower = 0.0, upper = scroll.position.maxScrollExtent;
-    for (var pass = 0; pass < 24 && active(); pass++) {
-      final target = messageKeys[mid]?.currentContext;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    quoteSequence = sequence;
+    while (active()) {
+      // Match the Haven chat: travel by screen, then ease into the actual bubble.
+      final pos = scroll.position;
+      final target = messageKeys[mid]?.currentContext?.findRenderObject();
+      final double offset;
       if (target != null) {
-        await Scrollable.ensureVisible(
+        offset = RenderAbstractViewport.of(
           target,
-          alignment: (82 / scroll.position.viewportDimension).clamp(.16, .5),
-          duration: motion(context, 245),
-          curve: glide,
+        ).getOffsetToReveal(target, .5).offset;
+      } else {
+        final first = rows.indexWhere(
+          (m) => messageKeys[m['id']]?.currentContext != null,
         );
-        if (!active()) return;
+        if (first < 0) return;
+        offset =
+            pos.pixels + (index < first ? -.8 : .8) * pos.viewportDimension;
+      }
+      final next = offset.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+      final reached = target != null;
+      if ((pos.pixels - next).abs() < .5) {
+        if (!reached) return;
+      } else if (reduce) {
+        scroll.jumpTo(next);
+      } else {
+        await scroll.animateTo(
+          next,
+          duration: Duration(milliseconds: reached ? 380 : 175),
+          curve: reached ? Curves.easeInOut : Curves.linear,
+        );
+      }
+      if (!active()) return;
+      if (reached) {
         highlightTimer?.cancel();
         setState(() => highlightedMessage = mid);
         highlightTimer = Timer(const Duration(milliseconds: 1800), () {
@@ -204,19 +230,35 @@ class _HomeState extends State<Home> {
         });
         return;
       }
-      final visible = messageKeys.entries.where(
-        (e) => e.value.currentContext != null,
-      );
-      if (visible.isEmpty) break;
-      if (visible.first.key > mid) {
-        upper = scroll.offset;
+      if (reduce) await WidgetsBinding.instance.endOfFrame;
+    }
+  }
+
+  Future<void> returnToLatest({
+    bool animate = true,
+    bool follow = false,
+  }) async {
+    final sequence = ++revealSequence;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    while (mounted &&
+        sequence == revealSequence &&
+        inChat &&
+        scroll.positions.length == 1) {
+      final pos = scroll.position;
+      if (!pos.hasContentDimensions ||
+          (pos.maxScrollExtent - pos.pixels).abs() < 1)
+        return;
+      final far = pos.extentAfter > pos.viewportDimension;
+      if (!animate || reduce || (follow && far)) {
+        scroll.jumpTo(pos.maxScrollExtent);
       } else {
-        lower = scroll.offset;
+        await scroll.animateTo(
+          pos.maxScrollExtent,
+          duration: Duration(milliseconds: follow ? 175 : (far ? 480 : 245)),
+          curve: follow ? glide : Curves.easeInOut,
+        );
       }
-      final estimate = pass == 0
-          ? scroll.position.maxScrollExtent * index / rows.length
-          : (lower + upper) / 2;
-      scroll.jumpTo(estimate.clamp(lower, upper));
+      // A lazy list can revise its end as the last messages are laid out.
       await WidgetsBinding.instance.endOfFrame;
     }
   }
@@ -242,15 +284,26 @@ class _HomeState extends State<Home> {
     return web.window.localStorage.getItem('mutual.note.$id.$actor') ?? '';
   }
 
+  bool canEditAlias(String actor) {
+    final key = actor.split('/').first;
+    if (actor.endsWith('/ai')) return person(key)['status'] == 'friends';
+    if ((data!['managed'] as List).contains(key)) return false;
+    return (data!['groups'] as List).any(
+      (g) => g['state'] == 'open' && (g['members'] as List).contains(key),
+    );
+  }
+
   Future<void> editAlias(String actor) async {
     final key = id;
     final target = actor.split('/').first;
-    if (person(target)['status'] != 'friends') return;
+    if (!canEditAlias(actor)) return;
     var value = aliasFor(actor);
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => _MutualDialog(
-        title: Text('${tr("Nickname", "备注")} · ${speaker(actor)}'),
+        title: Text(
+          tr('Nickname for ${speaker(actor)}', '给 ${speaker(actor)} 备注'),
+        ),
         content: TextFormField(
           initialValue: value,
           autofocus: true,
@@ -261,8 +314,8 @@ class _HomeState extends State<Home> {
             hintText: speaker(actor),
             helperMaxLines: 3,
             helperText: tr(
-              "Shared with ${me['name']} only.",
-              "仅你和 ${me['name']} 可见。",
+              "Only you and ${me['name']} share this nickname.",
+              "你和 ${me['name']} 共用这条备注，其他人看不到。",
             ),
           ),
         ),
@@ -335,11 +388,16 @@ class _HomeState extends State<Home> {
     if (page != 'room' ||
         data == null ||
         web.document.hidden ||
-        !scroll.hasClients ||
+        scroll.positions.length != 1 ||
+        !scroll.position.hasContentDimensions ||
+        scroll.position.outOfRange ||
         scroll.position.extentAfter > 4)
       return;
     final rows = chatMessages;
-    if (rows.isEmpty || rows.last['id'] <= acknowledged) return;
+    if (rows.isEmpty ||
+        rows.last['id'] <= acknowledged ||
+        messageKeys[rows.last['id']]?.currentContext == null)
+      return;
     final upto = rows.last['id'] as int;
     final current = peer;
     acknowledged = upto;
@@ -418,24 +476,15 @@ class _HomeState extends State<Home> {
     super.dispose();
   }
 
-  void bottom({bool follow = false}) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !inChat || scroll.positions.length != 1) return;
-        final pos = scroll.position;
-        if (follow &&
-            pos.extentAfter > 0 &&
-            pos.extentAfter < pos.viewportDimension &&
-            !MediaQuery.disableAnimationsOf(context)) {
-          scroll.animateTo(
-            pos.maxScrollExtent,
-            duration: const Duration(milliseconds: 175),
-            curve: glide,
-          );
-        } else {
-          scroll.jumpTo(pos.maxScrollExtent);
-        }
-        markSeen();
-      });
+  void bottom({bool follow = false}) {
+    final sequence = revealSequence;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || sequence != revealSequence || !inChat) return;
+      returnToLatest(animate: follow, follow: follow);
+      markSeen();
+    });
+  }
+
   Future<Obj> requestState(String actor, String op, Obj args) =>
       accountPost(apiPath, {'id': actor, 'op': op, ...args});
 
@@ -556,6 +605,7 @@ class _HomeState extends State<Home> {
           lastSeen = rows.isEmpty ? 0 : rows.last['id'];
         }
         data = next;
+        if (page == 'plaza') updatePlazaOrder();
         // A contact can delete their AI while this page is open.
         final missingProfile =
             page == 'profile' && !profiles.any((p) => p['id'] == peer);
@@ -604,12 +654,17 @@ class _HomeState extends State<Home> {
         if (dest != null) page = dest;
       });
       if (inChat) {
-        if (op == 'send' ||
-            op == 'guide' ||
-            !scroll.hasClients ||
-            scroll.position.extentAfter < 72)
-          bottom(follow: true);
         final rows = chatMessages;
+        if (!scroll.hasClients) {
+          bottom();
+        } else if (op == 'send' ||
+            op == 'guide' ||
+            (rows.isNotEmpty &&
+                rows.last['id'] != lastSeen &&
+                quoteSequence != revealSequence &&
+                !scroll.position.isScrollingNotifier.value &&
+                scroll.position.extentAfter < 72))
+          bottom(follow: true);
         if (rows.isNotEmpty)
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted && data == next && inChat) lastSeen = rows.last['id'];
@@ -673,8 +728,12 @@ class _HomeState extends State<Home> {
         openingChat &&
         target == profileOrigin &&
         profileRoom == key;
-    if (target == 'plaza' && ['feed', 'inbox', 'requests'].contains(page)) {
-      plazaOrigin = page == 'feed' ? 'feed' : 'inbox';
+    if (target == 'plaza') {
+      final returningToCard = page == 'profile' && profileOrigin == 'plaza';
+      updatePlazaOrder(shuffle: !returningToCard);
+      if (['feed', 'inbox', 'requests'].contains(page)) {
+        plazaOrigin = page == 'feed' ? 'feed' : 'inbox';
+      }
     }
     if (target == 'profile' && inChat) {
       profileRoom = peer;
@@ -704,12 +763,9 @@ class _HomeState extends State<Home> {
       final rows = chatMessages;
       lastSeen = rows.isEmpty ? 0 : rows.last['id'];
       if (returning && roomOffset != null) {
-        final offset = roomOffset!;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && page == target && scroll.positions.length == 1)
-            scroll.jumpTo(offset.clamp(0.0, scroll.position.maxScrollExtent));
-        });
+        scroll.restoreOffset = roomOffset;
       } else {
+        scroll.restoreOffset = null;
         bottom();
       }
     }
@@ -1479,11 +1535,23 @@ class _HomeState extends State<Home> {
       Wrap(
         spacing: 5,
         runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           settingsButton(tr('View card', '查看名片'), () => go('profile', id)),
           settingsButton(tr('+ Add work', '＋ 添加作品'), addWork),
           if (!demo && !widget.guest)
-            settingsButton(tr('Reconnect MCP', '重新连接 MCP'), renewConnection),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: settingsButton(
+                    tr('Reconnect MCP', '重新连接 MCP'),
+                    renewConnection,
+                  ),
+                ),
+                _ChatGptHelp(handle: id, zh: zh),
+              ],
+            ),
         ],
       ),
     ]),

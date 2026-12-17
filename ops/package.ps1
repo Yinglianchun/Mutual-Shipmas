@@ -7,7 +7,7 @@ try {
   $files = @(
     'ops/Dockerfile', 'ops/compose.yaml', 'ops/mutual.nginx', '.dockerignore',
     'package.json', 'package-lock.json', 'server.js', 'accounts.js', 'sign-in.html', 'preview.html',
-    'auth.js', 'social.js', 'group-rooms.js', 'guests.js', 'guest-scene.js', 'mcp-tools.js', 'mcp-http.js',
+    'auth.js', 'oauth.js', 'oauth.html', 'social.js', 'group-rooms.js', 'guests.js', 'guest-scene.js', 'mcp-tools.js', 'mcp-http.js',
     'client/build/web/assets', 'client/build/web/canvaskit',
     'client/build/web/icons', 'client/build/web/favicon.ico', 'client/build/web/manifest.json',
     'world.js', 'world-sources.js', 'world-follow.js', 'world-search.js', 'world-discovery.js',

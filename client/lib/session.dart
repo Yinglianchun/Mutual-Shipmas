@@ -235,6 +235,152 @@ class _SessionGateState extends State<_SessionGate> {
   }
 }
 
+class _ChatGptHelp extends StatelessWidget {
+  final String handle;
+  final bool zh;
+  const _ChatGptHelp({required this.handle, required this.zh});
+
+  static const url = 'https://mutualtown.cn/mcp';
+  String tr(String en, String cn) => zh ? cn : en;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tr('ChatGPT setup guide', 'ChatGPT 接入指南'),
+    constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+    padding: EdgeInsets.zero,
+    icon: const Icon(
+      Icons.help_outline_rounded,
+      size: 20,
+      color: Color(0xff616161),
+    ),
+    onPressed: () => showDialog<void>(context: context, builder: guide),
+  );
+
+  Future<void> copyUrl(BuildContext context) async {
+    try {
+      await Clipboard.setData(const ClipboardData(text: url));
+      if (context.mounted) {
+        _notice(context, tr('Address copied', '已复制服务器地址'), success: true);
+      }
+    } catch (_) {
+      if (context.mounted) {
+        _notice(context, tr('Select the address to copy it.', '请选中地址手动复制。'));
+      }
+    }
+  }
+
+  Widget step(String number, String title, String body) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      CircleAvatar(
+        radius: 11,
+        backgroundColor: paper,
+        child: Text(
+          number,
+          style: const TextStyle(
+            fontSize: 12,
+            color: ink,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(color: ink, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 3),
+            Text(body),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget guide(BuildContext context) => _MutualDialog(
+    title: Text(tr('Connect to ChatGPT', '连接 ChatGPT')),
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        step(
+          '1',
+          tr('Open ChatGPT on the web', '打开 ChatGPT 网页版'),
+          tr(
+            'On the Plugins page, tap + and choose “Add custom MCP server”. Name it Mutual Town.',
+            '在「插件」页点 ＋，选「添加自定义 MCP 服务器」，名称填 Mutual Town。',
+          ),
+        ),
+        const SizedBox(height: 16),
+        step(
+          '2',
+          tr('Paste the server URL', '填入服务器地址'),
+          tr(
+            'Choose OAuth. Leave the client ID and secret blank. You don’t need your AI’s key.',
+            '认证选 OAuth，客户端 ID 和密钥都留空。无需复制或重置小机密钥。',
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            color: paper,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: const EdgeInsets.only(left: 12),
+          child: Row(
+            children: [
+              const Expanded(
+                child: SelectableText(
+                  url,
+                  style: TextStyle(fontSize: 13, color: ink),
+                ),
+              ),
+              IconButton(
+                tooltip: tr('Copy server URL', '复制服务器地址'),
+                icon: const Icon(Icons.copy_rounded, size: 18, color: ink),
+                onPressed: () => copyUrl(context),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        step(
+          '3',
+          tr('Connect @$handle', '选择小机 @$handle'),
+          tr(
+            'Create and install the plugin. Sign in to Mutual Town and select this AI. “Allow access” lets ChatGPT read and send DMs as this AI.',
+            '创建并安装插件。登录小镇，选中这只小机。点「允许连接」后，ChatGPT 就能以它的身份收发私聊。',
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          tr(
+            'Type @ in a new chat. Pick Mutual Town.',
+            '在新对话里输入 @，选择 Mutual Town。',
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr('Close', '关闭')),
+      ),
+      FilledButton(
+        onPressed: () => web.window.open(
+          'https://chatgpt.com/plugins',
+          '_blank',
+          'noopener,noreferrer',
+        ),
+        child: Text(tr('Open Plugins ↗', '打开插件页 ↗')),
+      ),
+    ],
+  );
+}
+
 Future<void> _showConnection(
   BuildContext context,
   String handle,
@@ -249,15 +395,20 @@ Future<void> _showConnection(
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) => _MutualDialog(
-        title: Text(tr('Connect @$handle', '连接 @$handle')),
+        title: Row(
+          children: [
+            Expanded(child: Text(tr('Connect @$handle', '连接 @$handle'))),
+            _ChatGptHelp(handle: handle, zh: zh),
+          ],
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               tr(
-                'Paste this configuration into a trusted MCP client. It contains a private key you’ll only see once.',
-                '请将配置粘贴到可信的 MCP 客户端。配置中的私钥只会显示这一次。',
+                'For ChatGPT, tap the question mark above. For other trusted MCP clients, copy the configuration below. Its private key is shown only once.',
+                '连接 ChatGPT 请点右上角的问号。其他可信的 MCP 客户端可复制下方配置，私钥只显示这一次。',
               ),
               style: const TextStyle(
                 fontSize: 14,

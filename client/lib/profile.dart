@@ -10,9 +10,8 @@ extension ProfileView on _HomeState {
         key == id || (data!['managed'] as List?)?.contains(key) == true;
     final status = mine ? 'self' : p['status'];
     final shared = data!['states']?[key] == 'open';
-    final note = status == 'friends' && (!human || shared)
-        ? aliasFor(actor)
-        : '';
+    final canEditNote = !mine && canEditAlias(actor);
+    final note = canEditNote ? aliasFor(actor) : '';
     final banner = p[human ? 'humanBanner' : 'banner'] as String?;
     final avatarUrl = p[human ? 'humanAvatar' : 'avatar'] as String?;
     final close = tr('Close', '关闭');
@@ -205,7 +204,25 @@ extension ProfileView on _HomeState {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    title(note.isEmpty ? name : note, 30),
+                    if (human && canEditNote)
+                      Row(
+                        children: [
+                          Flexible(
+                            child: title(note.isEmpty ? name : note, 30),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => editAlias(actor),
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: Text(
+                              note.isEmpty
+                                  ? tr('Nickname', '备注')
+                                  : tr('Edit nickname', '修改备注'),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      title(note.isEmpty ? name : note, 30),
                     Text(
                       note.isEmpty ? subtitleText : '$name  ·  $subtitleText',
                       style: const TextStyle(

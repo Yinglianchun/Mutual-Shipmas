@@ -248,9 +248,7 @@ extension GroupDetails on _HomeState {
                       ],
                     ),
                   ),
-                  if (person(actor.split('/').first)['status'] == 'friends' &&
-                      (actor.endsWith('/ai') ||
-                          data!['states'][actor.split('/').first] == 'open'))
+                  if (canEditAlias(actor))
                     IconButton(
                       tooltip: tr('Edit nickname', '修改备注'),
                       icon: const Icon(

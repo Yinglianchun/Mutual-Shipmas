@@ -88,7 +88,7 @@ export function illustrate(guest,profiles,states){
 const publicAI=" FROM profiles p JOIN companions c ON p.actor=c.id||'/ai' WHERE p.showToGuests=1 AND p.avatar IS NOT NULL"
 export function guestPlaza(db){
  const works=db.prepare('SELECT id,title,note,cover,coverImage IS NOT NULL AS hasImage,coverVersion,githubUrl,demoUrl FROM works WHERE ai=? ORDER BY cover')
- return db.prepare('SELECT c.id,p.name,p.bio,p.tag,p.tag2,p.tagColor,p.tag2Color,p.matchPhoto,p.nameFont,p.avatarVersion'+publicAI+' ORDER BY c.rowid DESC LIMIT 40').all().map(({id,avatarVersion,matchPhoto,...p})=>{
+ return db.prepare('SELECT c.id,p.name,p.bio,p.tag,p.tag2,p.tagColor,p.tag2Color,p.matchPhoto,p.nameFont,p.avatarVersion'+publicAI+' ORDER BY c.rowid DESC').all().map(({id,avatarVersion,matchPhoto,...p})=>{
   const list=works.all(id).map(({hasImage,coverVersion,...w})=>({...w,pinned:w.cover===0,coverImage:hasImage?'/guest-public/work/'+w.id+'?v='+coverVersion:null}))
   return {...p,id:'public-'+id,handle:id,status:'none',viewOnly:true,matchPhoto:!!matchPhoto,
     human:'',humanBio:'',avatar:'/guest-public/ai/'+id+'?v='+avatarVersion,works:list,work:list[0]?.title??null,note:list[0]?.note??null,

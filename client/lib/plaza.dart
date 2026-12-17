@@ -299,17 +299,48 @@ class VisitingCard extends StatelessWidget {
 }
 
 extension PlazaView on _HomeState {
+  // Keep the order for this visit, including profile round trips and refreshes.
+  void updatePlazaOrder({bool shuffle = false}) {
+    final ids = profiles.map((p) => p['id'] as String).toSet();
+    if (shuffle) {
+      plazaOrder
+        ..clear()
+        ..addAll(ids)
+        ..shuffle();
+      return;
+    }
+    final current = plazaOrder.isEmpty
+        ? null
+        : plazaOrder[index % plazaOrder.length];
+    plazaOrder.removeWhere((key) => !ids.contains(key));
+    plazaOrder.addAll(ids.difference(plazaOrder.toSet()));
+    if (current == null || !ids.contains(current)) return;
+    // Adding a card changes the modulo used by the looping page view.
+    final shift = (plazaOrder.indexOf(current) - index) % plazaOrder.length;
+    if (shift != 0) {
+      final head = plazaOrder.sublist(0, shift);
+      plazaOrder
+        ..removeRange(0, shift)
+        ..addAll(head);
+    }
+  }
+
   Future<void> makeGuestCard() async {
     await editProfile(id, ai: true);
     if (!mounted || !cards.hasClients || me['blankCard'] == true) return;
-    final position = profiles.indexOf(me);
-    final count = profiles.length;
+    final position = plazaOrder.indexOf(id);
+    final count = plazaOrder.length;
     final delta = (position - index) % count;
     turnCard(index + (delta > count / 2 ? delta - count : delta));
   }
 
   Widget gallery() => LayoutBuilder(
     builder: (context, c) {
+      final byId = {for (final p in profiles) p['id']: p};
+      final deck = [
+        for (final key in plazaOrder)
+          if (byId.containsKey(key)) byId[key],
+      ];
       final w = c.maxWidth, h = c.maxHeight;
       final width = w * .780615;
       final height = width / VisitingCard.ratio;
@@ -420,7 +451,7 @@ extension PlazaView on _HomeState {
               child: PageView.builder(
                 key: const PageStorageKey('plaza-cards'),
                 controller: cards,
-                physics: profiles.length == 1
+                physics: deck.length == 1
                     ? const NeverScrollableScrollPhysics()
                     : null,
                 dragStartBehavior: DragStartBehavior.down,
@@ -433,9 +464,9 @@ extension PlazaView on _HomeState {
                 ),
                 onPageChanged: (i) => index = i,
                 itemBuilder: (context, i) {
-                  if (profiles.length == 1 && i != index)
+                  if (deck.length == 1 && i != index)
                     return const SizedBox.shrink();
-                  final p = profiles[i % profiles.length];
+                  final p = deck[i % deck.length];
                   final blank = p['blankCard'] == true;
                   return AnimatedBuilder(
                     animation: cards,

@@ -1,6 +1,8 @@
 **
 !accounts.js
 !auth.js
+!oauth.js
+!oauth.html
 !mcp-tools.js
 !mcp-http.js
 !server.js

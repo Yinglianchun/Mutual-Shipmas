@@ -14,6 +14,7 @@ Future<void> _loadFont(String family, String asset) async {
 }
 
 void _loadSocialFonts() {
+  _loadFont('TownEmoji', 'assets/noto-emoji.ttf');
   _loadFont('NotoSC', 'NotoSansSC.ttf');
   _loadFont('CardSong', 'assets/card-song.otf');
   _loadFont('Inria', 'assets/inriaserif.ttf');

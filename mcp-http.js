@@ -8,11 +8,13 @@ function reply(res,status,message){
  res.end(JSON.stringify({error:message}))
 }
 
-export async function handleMcp(req,res,s){
+export async function handleMcp(req,res,s,oauth){
  const match=/^Bearer ([^\s]+)$/.exec(req.headers.authorization||'')
- const token=match?.[1]
+ const presented=match?.[1]
+ const token=presented?.startsWith('mt_access_')?oauth?.resolve(presented):presented
  if(!token || !s.db.prepare("SELECT 1 FROM access WHERE token=? AND actor LIKE '%/ai'").get(token)){
-  reply(res,401,'Unauthorized'); return
+  if(oauth)res.setHeader('WWW-Authenticate',oauth.challenge)
+  reply(res,401,presented?.startsWith('mt_access_')?'OAuth access expired or revoked. Refresh or reconnect Mutual.':'Missing or invalid AI access token. Check your Mutual connection.'); return
  }
  if(req.method!=='POST') { reply(res,405,'Method not allowed'); return }
  const type=(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()

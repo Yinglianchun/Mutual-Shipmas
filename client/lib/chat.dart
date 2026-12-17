@@ -30,17 +30,22 @@ extension Conversation on _HomeState {
               children: [
                 Positioned.fill(
                   bottom: -overlap,
-                  child: ListView.builder(
-                    controller: scroll,
-                    physics: const _RoomPhysics(),
-                    padding: const EdgeInsets.fromLTRB(
-                      18,
-                      60,
-                      18,
-                      overlap + 24,
+                  child: Listener(
+                    onPointerDown: (_) => revealSequence++,
+                    onPointerSignal: (_) => revealSequence++,
+                    child: ListView.builder(
+                      controller: scroll,
+                      physics: const _RoomPhysics(),
+                      scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+                      padding: const EdgeInsets.fromLTRB(
+                        18,
+                        60,
+                        18,
+                        overlap + 24,
+                      ),
+                      itemCount: messages.length,
+                      itemBuilder: (_, i) => messageLine(messages, i),
                     ),
-                    itemCount: messages.length,
-                    itemBuilder: (_, i) => messageLine(messages, i),
                   ),
                 ),
                 if (privateChat && messages.isEmpty)
@@ -69,6 +74,54 @@ extension Conversation on _HomeState {
                   right: 0,
                   bottom: -overlap,
                   child: _FrostEdge(top: false),
+                ),
+                Positioned(
+                  right: 10,
+                  bottom: 4,
+                  child: ListenableBuilder(
+                    listenable: scroll,
+                    builder: (_, child) {
+                      final visible =
+                          scroll.positions.length == 1 &&
+                          scroll.position.hasContentDimensions &&
+                          scroll.position.extentAfter > 72;
+                      return IgnorePointer(
+                        ignoring: !visible,
+                        child: AnimatedOpacity(
+                          opacity: visible ? 1 : 0,
+                          duration: motion(context, 155),
+                          curve: glide,
+                          child: AnimatedScale(
+                            scale: visible ? 1 : .92,
+                            duration: motion(context, 155),
+                            curve: glide,
+                            child: child,
+                          ),
+                        ),
+                      );
+                    },
+                    child: _RoomControl(
+                      dimension: 46,
+                      label: tr('Back to latest', '回到最新消息'),
+                      onTap: returnToLatest,
+                      child: const Material(
+                        shape: CircleBorder(
+                          side: BorderSide(color: Colors.white),
+                        ),
+                        elevation: 4,
+                        shadowColor: Color(0x44505c6d),
+                        color: Color(0xfafafafa),
+                        child: SizedBox.square(
+                          dimension: 33,
+                          child: Icon(
+                            Icons.arrow_downward_rounded,
+                            size: 19,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
                 SizedBox(
                   height: 58,
@@ -376,9 +429,9 @@ extension Conversation on _HomeState {
       if (!sampleAI) actor.endsWith('/ai') ? 'AI' : tr('Human', '人类'),
     ].join(' · ');
     final color = mine || myAI ? _HomeState.tones[themeIndex] : Colors.white;
-    final corners = BorderRadiusDirectional.only(
-      topStart: Radius.circular(first ? 20 : 4),
-      bottomStart: Radius.circular(last ? 20 : 4),
+    BorderRadius corners(bool top, bool bottom) => BorderRadiusDirectional.only(
+      topStart: Radius.circular(first && top ? 20 : 4),
+      bottomStart: Radius.circular(last && bottom ? 20 : 4),
       topEnd: const Radius.circular(20),
       bottomEnd: const Radius.circular(20),
     ).resolve(alignRight ? TextDirection.rtl : TextDirection.ltr);
@@ -395,16 +448,46 @@ extension Conversation on _HomeState {
     if (tourGroup && actor == 'guest/ai' && m['recording'] is String) {
       return recordingBubble(mid, m['recording'], fresh: mid > lastSeen);
     }
-    final parts = [
-      if (image != null) _chatPhoto(image),
-      if (file != null) _chatFile(file),
-      if (body.isNotEmpty)
-        Text(
-          body,
-          style: const TextStyle(fontSize: 15, height: 1.35, color: ink),
+    final parts = bubbleText(body);
+    Widget bubble(int index) {
+      final end = index == parts.length - 1;
+      final photo = end && image != null;
+      return AnimatedContainer(
+        duration: motion(context, 155),
+        curve: glide,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: corners(index == 0, end),
+          boxShadow: [
+            if (highlightedMessage == mid)
+              const BoxShadow(
+                color: Color(0x706581a0),
+                spreadRadius: 2,
+                blurRadius: 3,
+              ),
+          ],
         ),
-    ];
-    final inset = image != null ? 7.0 : 14.0;
+        padding: EdgeInsets.symmetric(
+          horizontal: photo ? 7 : 14,
+          vertical: photo ? 7 : 9,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            if (photo) _chatPhoto(image),
+            if (end && file != null) _chatFile(file),
+            if (parts[index].isNotEmpty)
+              Text(
+                parts[index],
+                style: const TextStyle(fontSize: 15, height: 1.35, color: ink),
+              ),
+          ],
+        ),
+      );
+    }
+
     final fresh = mid > lastSeen;
     return KeyedSubtree(
       key: ValueKey(mid),
@@ -494,47 +577,30 @@ extension Conversation on _HomeState {
                                     mine &&
                                     fresh &&
                                     input.text.isEmpty &&
+                                    parts.length == 1 &&
                                     image == null &&
                                     file == null
                                 ? _origin(composerField.currentContext)
                                 : null,
                             text: body,
                             color: color,
-                            corners: corners,
+                            corners: corners(true, true),
                             delayReply:
                                 !mine &&
                                 i > 0 &&
                                 messages[i - 1]['id'] > lastSeen &&
                                 messages[i - 1]['author'] == '$id/human',
-                            child: AnimatedContainer(
+                            child: Column(
                               key: messageKeys.putIfAbsent(
                                 mid,
                                 () => GlobalKey(),
                               ),
-                              duration: motion(context, 155),
-                              curve: glide,
-                              decoration: BoxDecoration(
-                                color: color,
-                                borderRadius: corners,
-                                boxShadow: [
-                                  if (highlightedMessage == mid)
-                                    const BoxShadow(
-                                      color: Color(0x706581a0),
-                                      spreadRadius: 2,
-                                      blurRadius: 3,
-                                    ),
-                                ],
-                              ),
-                              padding: EdgeInsets.symmetric(
-                                horizontal: inset,
-                                vertical: inset == 7 ? 7 : 9,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 6,
-                                children: parts,
-                              ),
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: alignRight
+                                  ? CrossAxisAlignment.end
+                                  : CrossAxisAlignment.start,
+                              spacing: 5,
+                              children: List.generate(parts.length, bubble),
                             ),
                           ),
                         ),
@@ -685,8 +751,51 @@ class _SwipeMessageState extends State<_SwipeMessage>
   );
 }
 
-// Pin a conversation already at its end when the keyboard or a draft
-// changes the viewport. Leave people reading older messages in place.
+class _RoomController extends ScrollController {
+  double? restoreOffset;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _RoomPosition(
+    physics: physics,
+    context: context,
+    oldPosition: oldPosition,
+    restoreOffset: restoreOffset,
+  );
+}
+
+class _RoomPosition extends ScrollPositionWithSingleContext {
+  _RoomPosition({
+    required super.physics,
+    required super.context,
+    super.oldPosition,
+    required double? restoreOffset,
+  }) : openAtEnd = restoreOffset == null && oldPosition == null,
+       super(initialPixels: restoreOffset ?? 0, keepScrollOffset: false);
+
+  final bool openAtEnd;
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    // A lazy list can revise its estimated height several times. Let it lay
+    // out the actual last bubble before the first frame becomes visible.
+    final delta = maxScrollExtent - pixels;
+    if (openAtEnd &&
+        !hasContentDimensions &&
+        delta.isFinite &&
+        delta.abs() >= .5) {
+      correctBy(delta);
+      return false;
+    }
+    return super.applyContentDimensions(minScrollExtent, maxScrollExtent);
+  }
+}
+
+// Stay at the end through reflow, keyboard changes and late font loads.
+// Leave people reading older messages in place.
 class _RoomPhysics extends ScrollPhysics {
   const _RoomPhysics({super.parent});
   @override
@@ -701,8 +810,8 @@ class _RoomPhysics extends ScrollPhysics {
     required double velocity,
   }) {
     if (!isScrolling &&
-        oldPosition.extentAfter < 1 &&
-        oldPosition.viewportDimension != newPosition.viewportDimension) {
+        (oldPosition.maxScrollExtent - oldPosition.pixels).abs() < 1 &&
+        newPosition.maxScrollExtent.isFinite) {
       return newPosition.maxScrollExtent;
     }
     return super.adjustPositionForNewDimensions(

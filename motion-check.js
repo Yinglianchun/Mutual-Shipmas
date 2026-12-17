@@ -23,8 +23,27 @@ try{
  await pause(1500)
  await shot('chats');await click(195,768);await click(318,28)
  await shot('plaza')
+ // The deck shuffles on entry. Find Rue by the centered card, not by index.
+ await p.evaluate(()=>document.querySelector('flt-semantics-placeholder')?.click())
+ const centered=async()=>{
+  for(const card of await p.getByRole('button',{name:/ @/}).all()){
+   const box=await card.boundingBox()
+   if(box&&Math.abs(box.x+box.width/2-195)<12)return (await card.ariaSnapshot()).match(/@(\w+)/)?.[1]
+  }
+ }
+ await p.getByRole('button',{name:/ @/}).first().waitFor()
+ const deck=[]
+ for(let i=0;i<3;i++){
+  deck.push(await centered())
+  await p.mouse.move(311,382);await p.mouse.down();await p.mouse.move(65,382,{steps:16});await p.mouse.up();await pause(610)
+ }
+ assert.deepEqual([...deck].sort(),['alix','haven','rue'])
+ assert.equal(await centered(),deck[0])
+ for(let i=0;i<deck.indexOf('rue');i++)await click(354,381,620)
+ assert.equal(await centered(),'rue')
  await click(182,382,155)
  await click(57,25,550)
+ assert.equal(await centered(),'rue','Back from a profile keeps the same card')
  await click(182,382,85);await shot('opening');await pause(500)
  await click(55,25);await shot('returned')
  await click(185,390)

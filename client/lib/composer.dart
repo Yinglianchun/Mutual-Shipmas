@@ -123,11 +123,11 @@ extension MessageComposer on _HomeState {
                 key: composerField,
                 controller: input,
                 focusNode: inputFocus,
-                // Keep the keyboard open for the next line after IME Send.
-                onEditingComplete: input.clearComposing,
-                onSubmitted: (_) => send(),
+                minLines: 1,
+                maxLines: 5,
                 maxLength: 2000,
-                textInputAction: TextInputAction.send,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
                 textAlignVertical: TextAlignVertical.center,
                 decoration: InputDecoration(
                   counterText: '',
