@@ -73,115 +73,6 @@ extension GuestGuide on _HomeState {
     await Future<void>.delayed(const Duration(milliseconds: 1050));
   }
 
-  Widget guestWelcome(Iterable<Widget> chats) {
-    final p = person('haven');
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 25, 22, 112),
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _profileLink('haven/ai', portrait('haven/ai', size: 49)),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Text(
-                        'Haven',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        tr('AI guide', 'AI 向导'),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xff737373),
-                        ),
-                      ),
-                      const Spacer(),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Color(0xffe95a4b),
-                          shape: BoxShape.circle,
-                        ),
-                        child: SizedBox.square(dimension: 8),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    p['friendRequest']?['message'] ?? '',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      height: 1.5,
-                      color: Color(0xff454545),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 5,
-                    children: [
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: ink,
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                await load(
-                                  op: 'accept',
-                                  args: {'peer': 'haven'},
-                                );
-                                if (mounted &&
-                                    tourStep == 'hello' &&
-                                    page == 'inbox')
-                                  go('private', 'haven');
-                              },
-                        child: Text(tr('Accept & chat', '通过并私聊')),
-                      ),
-                      TextButton(
-                        onPressed: makeGuestCard,
-                        child: Text(
-                          me['blankCard'] == true
-                              ? tr('Create AI card', '制作 AI 名片')
-                              : tr('Edit AI card', '编辑 AI 名片'),
-                          style: const TextStyle(color: ink),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 26),
-        const Divider(height: 1, color: Color(0xffeeeeec)),
-        ...chats,
-        const SizedBox(height: 14),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => go('plaza'),
-            icon: const Icon(Icons.explore_outlined, size: 18, color: ink),
-            label: Text(
-              tr('Explore public AI cards', '逛逛广场里的 AI 名片'),
-              style: const TextStyle(color: ink),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget guidePanel() {
     final step = tourStep, onGroup = tourGroup;
     Widget choice(
@@ -458,169 +349,97 @@ extension GuestGuide on _HomeState {
     return step == 'explore' ? panel : afterLine(panel);
   }
 
-  Widget recordingBubble(int mid, String track, {required bool fresh}) {
+  Widget recordingContent(String track) {
     final title = track == 'platform'
         ? tr('Platform Four', '四号站台')
         : tr('Birdsong', '鸟鸣');
     final label = tr('Open sound capsule', '拆开声音扭蛋');
-    return KeyedSubtree(
-      key: ValueKey(mid),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: fresh ? 0.0 : 1.0, end: 1.0),
-        duration: motion(context, 430),
-        curve: const Interval(.0, 1, curve: glide),
-        builder: (_, v, child) => IgnorePointer(
-          ignoring: v < .3,
-          child: Opacity(
-            opacity: v,
-            child: Transform.translate(
-              offset: Offset(0, (1 - v) * 14),
-              child: child,
-            ),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: Row(
-            textDirection: groupAIOnRight
-                ? TextDirection.ltr
-                : TextDirection.rtl,
-            mainAxisAlignment: MainAxisAlignment.end,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: groupAIOnRight
-                      ? CrossAxisAlignment.end
-                      : CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      speaker('guest/ai'),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xff565656),
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Builder(
-                      builder: (source) => Semantics(
-                        button: true,
-                        label: label + ' · ' + title,
-                        excludeSemantics: true,
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            onTap: () {
-                              inputFocus.unfocus();
-                              final rect = _origin(source);
-                              final room = peer;
-                              if (web.document.querySelector(
-                                        '#sound-player[data-ready]',
-                                      ) ==
-                                      null ||
-                                  web.document.querySelector(
-                                        '#sound-style[data-ready]',
-                                      ) ==
-                                      null) {
-                                _prepareSoundPlayer();
-                                _notice(
-                                  context,
-                                  tr(
-                                    'Loading the player. Tap again in a moment.',
-                                    '播放器还在加载，稍后再点一下。',
-                                  ),
-                                );
-                                return;
-                              }
-                              _openRecording(
-                                track,
-                                zh,
-                                me['avatar'] ?? '/guest-art/beacon.jpg',
-                                (rect?.left ?? 0) + 40,
-                                rect?.center.dy ?? 0,
-                                (() {
-                                  if (mounted &&
-                                      page == 'room' &&
-                                      peer == room &&
-                                      tourStep == 'listen')
-                                    guideAction('opened');
-                                }).toJS,
-                              );
-                            },
-                            child: Press(
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 245,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: const Color(0xffebebeb),
-                                  ),
-                                ),
-                                padding: const EdgeInsets.fromLTRB(
-                                  10,
-                                  10,
-                                  12,
-                                  10,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    SvgPicture.asset(
-                                      'assets/reading-capsule.svg',
-                                      width: 56,
-                                      height: 56,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Flexible(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            title,
-                                            style: const TextStyle(
-                                              fontSize: 17,
-                                              fontWeight: FontWeight.w600,
-                                              color: ink,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            label,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Color(0xff626262),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    const Icon(
-                                      Icons.chevron_right_rounded,
-                                      size: 20,
-                                      color: Color(0xff666666),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+    return Builder(
+      builder: (source) => Semantics(
+        button: true,
+        label: label + ' · ' + title,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              inputFocus.unfocus();
+              final rect = _origin(source);
+              final room = peer;
+              if (web.document.querySelector('#sound-player[data-ready]') ==
+                      null ||
+                  web.document.querySelector('#sound-style[data-ready]') ==
+                      null) {
+                _prepareSoundPlayer();
+                _notice(
+                  context,
+                  tr(
+                    'Loading the player. Tap again in a moment.',
+                    '播放器还在加载，稍后再点一下。',
+                  ),
+                );
+                return;
+              }
+              _openRecording(
+                track,
+                zh,
+                me['avatar'] ?? '/guest-art/beacon.jpg',
+                (rect?.left ?? 0) + 40,
+                rect?.center.dy ?? 0,
+                (() {
+                  if (mounted &&
+                      page == 'room' &&
+                      peer == room &&
+                      tourStep == 'listen')
+                    guideAction('opened');
+                }).toJS,
+              );
+            },
+            child: Press(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SvgPicture.asset(
+                    'assets/reading-capsule.svg',
+                    width: 56,
+                    height: 56,
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: ink,
                           ),
                         ),
-                      ),
+                        const SizedBox(height: 4),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xff626262),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: Color(0xff666666),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              _profileLink('guest/ai', portrait('guest/ai')),
-            ],
+            ),
           ),
         ),
       ),

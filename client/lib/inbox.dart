@@ -111,10 +111,15 @@ extension ChatsView on _HomeState {
                                       children: [
                                         Flexible(
                                           child: Text(
-                                            tr(
-                                              "Managing ${me['name']}",
-                                              "正在管理 ${me['name']}",
-                                            ),
+                                            widget.guest
+                                                ? tr(
+                                                    'Guest · Scripted tour · 30 min',
+                                                    '访客试玩 · 预设引导 · 30 分钟',
+                                                  )
+                                                : tr(
+                                                    "Managing ${me['name']}",
+                                                    "正在管理 ${me['name']}",
+                                                  ),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
@@ -300,12 +305,6 @@ extension ChatsView on _HomeState {
                         ),
                   );
                 }
-                if (query.isEmpty && inboxTab == 0 && tourStep == 'request')
-                  return guestWelcome(
-                    matches.map(
-                      (link) => _chatRow(link.profile, link.state, link.rows),
-                    ),
-                  );
                 if (query.isEmpty && inboxTab == 2 && matches.isEmpty) {
                   return _emptyNotice(
                     Icons.groups_outlined,
@@ -968,12 +967,8 @@ extension ChatsView on _HomeState {
     }
     chatSearch.clear();
     await load(op: op, args: {'peer': key});
-    if (mounted && op == 'accept' && key == 'haven' && tourStep == 'hello') {
-      go('private', 'haven');
-      return;
-    }
     if (mounted &&
-        (widget.guest || page == 'inbox') &&
+        page == 'inbox' &&
         op == 'join' &&
         data!['states'][key] == 'open') {
       go('room', key);

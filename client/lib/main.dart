@@ -909,52 +909,6 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Widget homeFrame({required Widget child}) {
-    if (!widget.guest) return SafeArea(child: child);
-    return SafeArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 40,
-            padding: const EdgeInsets.only(left: 18, right: 6),
-            color: const Color(0xffe5ecf0),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.access_time_rounded,
-                  size: 15,
-                  color: Color(0xff415669),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    tr(
-                      'Guest · Scripted tour · 30 min',
-                      '访客试玩 · 引导为预设对话 · 30 分钟',
-                    ),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xff415669),
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: leaveGuest,
-                  child: Text(
-                    tr('Exit', '退出'),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(child: child),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     if (data == null)
@@ -983,7 +937,7 @@ class _HomeState extends State<Home> {
           ),
           child: ColoredBox(
             color: paper,
-            child: homeFrame(
+            child: SafeArea(
               child: Stack(
                 alignment: Alignment.bottomCenter,
                 children: [

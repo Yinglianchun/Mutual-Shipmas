@@ -166,9 +166,8 @@ extension Conversation on _HomeState {
               ],
             ),
           ),
-          if (tourChat)
-            guidePanel()
-          else if (privateChat)
+          if (tourChat) guidePanel(),
+          if (privateChat && !tourChat)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
               child: Text(
@@ -177,7 +176,7 @@ extension Conversation on _HomeState {
                 style: const TextStyle(fontSize: 13, color: Colors.black54),
               ),
             )
-          else ...[
+          else if (!privateChat) ...[
             draftPanel(),
             _composer(),
           ],
@@ -414,9 +413,7 @@ extension Conversation on _HomeState {
     final actor = m['author'] as String, mid = m['id'] as int;
     final myAI = actor == '$id/ai';
     // Placement is independent of who sent the message and gets a receipt.
-    final mine = page == 'private'
-        ? myAI
-        : actor == '$id/human' || (tourGroup && myAI);
+    final mine = page == 'private' ? myAI : actor == '$id/human';
     final alignRight = page == 'room' && myAI ? groupAIOnRight : mine;
     final sent = _sent(m);
     final group = i == 0 || _separate(_sent(messages[i - 1]), sent);
@@ -449,9 +446,7 @@ extension Conversation on _HomeState {
     final quote = m['replyTo'] as Obj?;
     final image = m['image'] as String?;
     final file = m['attachment'] as Obj?;
-    if (tourGroup && actor == 'guest/ai' && m['recording'] is String) {
-      return recordingBubble(mid, m['recording'], fresh: mid > lastSeen);
-    }
+    final recording = m['recording'] as String?;
     final parts = bubbleText(body);
     Widget bubble(int index) {
       final end = index == parts.length - 1;
@@ -482,7 +477,9 @@ extension Conversation on _HomeState {
           children: [
             if (photo) _chatPhoto(image),
             if (end && file != null) _chatFile(file),
-            if (parts[index].isNotEmpty)
+            if (end && recording != null)
+              recordingContent(recording)
+            else if (parts[index].isNotEmpty)
               Text(
                 parts[index],
                 style: const TextStyle(fontSize: 15, height: 1.35, color: ink),
@@ -577,7 +574,6 @@ extension Conversation on _HomeState {
                           onLongPress: () => toggleMessage(mid),
                           child: _BubbleArrival(
                             fresh: fresh,
-                            fromChoice: picked,
                             source: picked
                                 ? guidePick?.source
                                 : page == 'room' &&
