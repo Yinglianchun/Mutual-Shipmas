@@ -127,6 +127,7 @@ class _HomeState extends State<Home> {
   final composerField = GlobalKey();
   final input = TextEditingController();
   final inputFocus = FocusNode();
+  final mentionTargets = <String>{};
   Obj? replying, pendingAttachment;
   String? pendingImage;
   bool processingFile = false;
@@ -380,6 +381,7 @@ class _HomeState extends State<Home> {
 
   void clearDraft() {
     input.clear();
+    mentionTargets.clear();
     replying = pendingAttachment = null;
     pendingImage = null;
   }
@@ -733,8 +735,12 @@ class _HomeState extends State<Home> {
       if (mounted &&
           op == 'send' &&
           (page == 'room' ? peer : profileRoom) == args['peer'] &&
-          (args['body'] as String).isNotEmpty) {
-        restoreUnsentText(args['body']);
+          ((args['body'] as String).isNotEmpty ||
+              args['mentionTargets'] != null)) {
+        restoreUnsentText(
+          args['body'],
+          args['mentionTargets'] ?? const <String>[],
+        );
         return;
       }
       if (mounted && !quiet)

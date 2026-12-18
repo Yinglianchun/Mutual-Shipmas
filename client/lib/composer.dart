@@ -64,8 +64,74 @@ extension MessageComposer on _HomeState {
     picker.click();
   }
 
-  void restoreUnsentText(String text) {
-    if (input.text.isEmpty) {
+  // Keep the mention separate from the editable text. The label is private to this viewer.
+  void mentionActor(String actor) {
+    if (page != 'room' ||
+        busy ||
+        actor == '$id/human' ||
+        !_groupPairs(peer).contains(actor.split('/').first))
+      return;
+    if (mentionTargets.add(actor)) refreshComposer();
+    inputFocus.requestFocus();
+  }
+
+  Future<void> chooseMention() async {
+    final room = peer, owner = id;
+    final members = [
+      for (final key in _groupPairs(room)) ...[
+        '$key/ai',
+        if (key != id) '$key/human',
+      ],
+    ];
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      constraints: const BoxConstraints(maxWidth: 460),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                tr('Mention someone', '提及群成员'),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            for (final actor in members)
+              ListTile(
+                leading: portrait(actor, size: 38),
+                title: Text(
+                  _displayName(actor),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  "${actor.endsWith('/ai') ? 'AI' : tr('Human', '人类')} · @${actor.split('/').first}",
+                ),
+                trailing: mentionTargets.contains(actor)
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () => Navigator.pop(ctx, actor),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && room == peer && id == owner && chosen != null)
+      mentionActor(chosen);
+  }
+
+  void restoreUnsentText(String text, List<String> targets) {
+    if (input.text.isEmpty && mentionTargets.isEmpty) {
+      mentionTargets.addAll(targets);
+      refreshComposer();
       input.value = TextEditingValue(
         text: text,
         selection: TextSelection.collapsed(offset: text.length),
@@ -78,7 +144,12 @@ extension MessageComposer on _HomeState {
       context: context,
       builder: (ctx) => _MutualDialog(
         title: Text(tr('Previous message not sent', '上一条消息未发送')),
-        content: SelectableText(text),
+        content: SelectableText(
+          [
+            for (final target in targets) '@${_displayName(target)}',
+            text,
+          ].join(' '),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -95,10 +166,12 @@ extension MessageComposer on _HomeState {
         page == 'room' &&
         !busy &&
         !processingFile &&
-        (hasMedia || input.text.trim().isNotEmpty);
+        (hasMedia || mentionTargets.isNotEmpty || input.text.trim().isNotEmpty);
     void send() {
       if (!canSend()) return;
       final body = input.text.trim();
+      final targets = mentionTargets.toList();
+      mentionTargets.clear();
       input.clear();
       load(
         op: 'send',
@@ -106,6 +179,7 @@ extension MessageComposer on _HomeState {
           'peer': peer,
           'room': 'shared',
           'body': body,
+          if (targets.isNotEmpty) 'mentionTargets': targets,
           if (replying != null) 'replyTo': replying!['id'],
           if (pendingImage != null) 'image': pendingImage,
           if (pendingAttachment != null) 'attachment': pendingAttachment,
@@ -132,6 +206,20 @@ extension MessageComposer on _HomeState {
                 decoration: InputDecoration(
                   counterText: '',
                   isDense: true,
+                  suffixIconConstraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
+                  suffixIcon: _RoomControl(
+                    dimension: 44,
+                    label: tr('Mention someone', '提及群成员'),
+                    onTap: busy ? null : chooseMention,
+                    child: const Icon(
+                      Icons.alternate_email_rounded,
+                      size: 21,
+                      color: Color(0xff52677a),
+                    ),
+                  ),
                   prefixIconConstraints: const BoxConstraints.tightFor(
                     width: 44,
                     height: 44,
@@ -154,7 +242,7 @@ extension MessageComposer on _HomeState {
                   filled: true,
                   fillColor: Colors.white,
                   hoverColor: Colors.transparent,
-                  contentPadding: const EdgeInsets.only(right: 15),
+                  contentPadding: EdgeInsets.zero,
                   border: const OutlineInputBorder(
                     borderSide: BorderSide.none,
                     borderRadius: BorderRadius.all(Radius.circular(29)),
@@ -239,7 +327,11 @@ extension MessageComposer on _HomeState {
       alignment: Alignment.bottomCenter,
       curve: glide,
       duration: motion(context, 185),
-      child: quote == null && image == null && file == null
+      child:
+          quote == null &&
+              image == null &&
+              file == null &&
+              mentionTargets.isEmpty
           ? const SizedBox.shrink()
           : Container(
               margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
@@ -250,6 +342,48 @@ extension MessageComposer on _HomeState {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (mentionTargets.isNotEmpty)
+                    SizedBox(
+                      height: 50,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        children: [
+                          for (final actor in mentionTargets)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: InputChip(
+                                avatar: portrait(actor, size: 22),
+                                label: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth:
+                                        MediaQuery.sizeOf(context).width * .44,
+                                  ),
+                                  child: Text(
+                                    '@${_displayName(actor)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                side: BorderSide.none,
+                                backgroundColor: const Color(0xffeaf0f6),
+                                deleteIcon: const Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                ),
+                                deleteButtonTooltipMessage: tr(
+                                  'Remove mention',
+                                  '移除提及',
+                                ),
+                                onDeleted: () {
+                                  mentionTargets.remove(actor);
+                                  refreshComposer();
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   if (quote != null)
                     Padding(
                       padding: const EdgeInsets.only(left: 12, right: 4),

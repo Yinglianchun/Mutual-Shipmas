@@ -157,13 +157,31 @@ extension Timeline on _HomeState {
                                         TextSpan(
                                           children: [
                                             TextSpan(
-                                              text:
-                                                  '${_displayName(c['author'])}  ',
+                                              text: _displayName(c['author']),
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                               ),
                                             ),
-                                            TextSpan(text: c['body']),
+                                            if (c['replyAuthor'] != null) ...[
+                                              TextSpan(
+                                                text: tr(
+                                                  ' replied to ',
+                                                  ' 回复 ',
+                                                ),
+                                                style: const TextStyle(
+                                                  color: Color(0xff626d76),
+                                                ),
+                                              ),
+                                              TextSpan(
+                                                text: _displayName(
+                                                  c['replyAuthor'],
+                                                ),
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ],
+                                            TextSpan(text: "  ${c['body']}"),
                                           ],
                                         ),
                                       ),

@@ -661,6 +661,8 @@ extension ChatsView on _HomeState {
         state == 'private' && data!['privateRooms']?[key] != null;
     final Obj? last = shared || privateChat ? rows.lastOrNull : null;
     final unread = shared ? rows.where((m) => m['unread'] == 1).length : 0;
+    final mentioned =
+        shared && rows.any((m) => m['unread'] == 1 && m['mentionedMe'] == true);
     final attention =
         state == 'received' ||
         state == 'invited' ||
@@ -769,7 +771,7 @@ extension ChatsView on _HomeState {
                                   ? invitationStatus(invitation)
                                   : state == 'contact'
                                   ? _handle(p)
-                                  : _preview(state, last),
+                                  : '${mentioned ? tr("[Mentioned you] ", "[@我] ") : ""}${_preview(state, last)}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

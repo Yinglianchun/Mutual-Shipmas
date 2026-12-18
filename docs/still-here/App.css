@@ -1,0 +1,525 @@
+:root {
+  --paper: #f6f2e9;
+  --ink: #183c34;
+  --line: #deddd2;
+  --mute: #586b64;
+  --white: #fffefb;
+  --amber: #a35417;
+  --accent: #1c584b;
+  color: var(--ink);
+  font:
+    16px/1.4 'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  background: #dce5df;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p,
+blockquote {
+  margin: 0;
+}
+button,
+select,
+textarea,
+input {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+a,
+button,
+select {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button {
+  background: none;
+  border: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  font-weight: 600;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #aa5719;
+  outline-offset: 1px;
+}
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+[hidden] {
+  display: none !important;
+}
+.app-shell {
+  width: min(100%, 540px);
+  min-height: 100dvh;
+  background: var(--paper);
+  margin: auto;
+  padding: 0 clamp(14px, 4vw, 24px) 16px;
+  box-shadow: 0 0 72px #223e3520;
+}
+.app-header,
+.brand,
+nav,
+.viewer-switch,
+.scene-heading,
+.post,
+.post-meta,
+.compose-line,
+.rank,
+.status-line,
+.private-letter,
+.session-top,
+.action-row {
+  display: flex;
+  align-items: center;
+}
+.app-header {
+  min-height: 66px;
+  gap: 14px;
+}
+.brand {
+  gap: 6px;
+  font:
+    600 25px Georgia,
+    serif;
+  letter-spacing: -1px;
+}
+.edition,
+.eyebrow {
+  font:
+    600 11px/1.4 ui-monospace,
+    Consolas,
+    monospace;
+  letter-spacing: 1.2px;
+  color: var(--mute);
+  text-transform: uppercase;
+}
+.edition {
+  padding-left: 14px;
+  border-left: 1px solid #bccac1;
+  flex: 1;
+}
+.language-button {
+  font-size: 14px;
+  padding: 0 3px;
+  min-width: 44px;
+}
+nav {
+  background: #e4e7dd;
+  border-radius: 15px;
+  padding: 4px;
+  gap: 4px;
+}
+nav a {
+  width: 50%;
+  color: #475f59;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 12px;
+  line-height: 44px;
+  text-align: center;
+}
+nav a[aria-current] {
+  background: var(--ink);
+  color: white;
+}
+.scene-heading {
+  margin: 17px 0 11px;
+  justify-content: space-between;
+}
+h1,
+h2,
+blockquote {
+  font-family: Georgia, 'Songti SC', serif;
+  font-weight: normal;
+}
+h1 {
+  font-size: clamp(26px, 7vw, 34px);
+  line-height: 1.14;
+  letter-spacing: -0.7px;
+}
+.reset,
+.sample {
+  font-size: 14px;
+  color: var(--accent);
+}
+.reset {
+  flex-shrink: 0;
+  padding-right: 3px;
+}
+.viewer-switch {
+  gap: 4px;
+  margin: 0 0 8px;
+}
+.viewer-switch span {
+  color: var(--mute);
+  font-size: 14px;
+  margin-right: auto;
+}
+.viewer-switch button {
+  border-radius: 20px;
+  min-width: 54px;
+  font-size: 14px;
+}
+.viewer-switch button[aria-pressed='true'] {
+  background: #d6e9dd;
+}
+.paper-card,
+.session-window,
+.inbox-strip,
+.profile-popover {
+  background: var(--white);
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 12px #30443805;
+}
+.chat-card {
+  overflow: hidden;
+}
+.post-list {
+  max-height: clamp(210px, 34dvh, 342px);
+  overflow-y: auto;
+  padding: 5px 14px;
+  scrollbar-width: thin;
+}
+.post {
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+}
+.post + .post {
+  border-top: 1px solid #ebece5;
+}
+.avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  position: relative;
+  font:
+    600 19px Georgia,
+    serif;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.avatar-coral {
+  background: #f4c9ad;
+  color: #743619;
+}
+.avatar-blue {
+  background: #cfe0e9;
+  color: #214e62;
+}
+.avatar-pine {
+  background: #c6e2d8;
+  color: #21573e;
+}
+.avatar-gold {
+  background: #f2dfab;
+  color: #715317;
+}
+.post-body {
+  flex: 1;
+  min-width: 0;
+}
+.post-meta {
+  gap: 6px;
+  font-size: 14px;
+}
+.post-meta em,
+time {
+  color: var(--mute);
+  font:
+    12px/1.4 'Segoe UI',
+    sans-serif;
+}
+time {
+  margin-left: auto;
+}
+p,
+.private-letter div,
+blockquote {
+  overflow-wrap: anywhere;
+}
+.post p {
+  font-size: 15px;
+  margin-top: 3px;
+}
+.post strong {
+  color: #0f6953;
+}
+.composer {
+  background: #eef2ec;
+  padding: 9px 10px;
+  border-top: 1px solid var(--line);
+}
+.compose-line {
+  gap: 7px;
+}
+input,
+textarea,
+select {
+  border: 1px solid #d5ded6;
+  background: white;
+  border-radius: 12px;
+  padding: 8px;
+}
+input {
+  flex: 1;
+  height: 44px;
+}
+select {
+  height: 44px;
+  width: 44px;
+  appearance: none;
+  font-size: 20px;
+  text-align: center;
+  font-weight: 600;
+  padding: 0;
+}
+.primary-button,
+.secondary-button {
+  font-size: 15px;
+  border-radius: 12px;
+  padding: 0 17px;
+}
+.primary-button {
+  background: var(--accent);
+  color: white;
+}
+.secondary-button {
+  background: #e1ebe5;
+}
+.mention-row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.mention-chip {
+  color: var(--accent);
+  font-size: 14px;
+}
+.hint {
+  font-size: 14px;
+  color: #415f56;
+  padding: 12px 4px;
+}
+.inbox-strip {
+  padding: 16px;
+  border-style: dashed;
+  background: #fbf8ef;
+}
+.rank {
+  gap: 12px;
+  margin-top: 9px;
+  font-size: 14px;
+}
+.rank span {
+  color: #62736a;
+  font: 12px monospace;
+}
+.rank small {
+  color: #825218;
+  margin-left: auto;
+}
+.rank:last-child {
+  opacity: 0.8;
+}
+.shade {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #19312548;
+  z-index: 3;
+}
+.profile-popover {
+  padding: 24px;
+  min-width: 270px;
+  max-width: 88vw;
+}
+.profile-popover .close-button {
+  float: right;
+}
+.profile-popover h2,
+.profile-popover p {
+  margin: 10px 0;
+}
+.status-line {
+  padding: 14px 17px;
+  border-bottom: 1px dashed #ced5c9;
+  justify-content: space-between;
+  gap: 5px;
+}
+.status {
+  font-size: 13px;
+  background: #fae8c7;
+  border-radius: 14px;
+  padding: 5px 10px;
+  color: #854316;
+}
+.resolved {
+  background: #dfede4;
+  color: #245745;
+}
+.private-letter {
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px 17px 25px;
+}
+.private-letter time {
+  margin-left: 10px;
+}
+.private-letter b {
+  font-size: 14px;
+}
+.private-letter blockquote {
+  margin-top: 5px;
+  font-size: 24px;
+  line-height: 1.26;
+}
+.answer {
+  border-top: 1px dashed var(--line);
+  background: #f3f9f3;
+  border-radius: 0 0 20px 20px;
+}
+.answer blockquote {
+  font-size: 21px;
+}
+.session-window,
+.pause {
+  margin: 20px 0;
+}
+.session-window {
+  overflow: hidden;
+  border-color: #a9baae;
+  box-shadow: 0 10px 24px #183c3412;
+}
+.session-top {
+  color: white;
+  background: var(--ink);
+  min-height: 49px;
+  padding: 0 5px 0 17px;
+  gap: 10px;
+  font-size: 15px;
+}
+.windowmark {
+  font-size: 20px;
+}
+.close-button {
+  margin-left: auto;
+  width: 44px;
+  font: 26px/1 sans-serif;
+}
+.session-content {
+  padding: 16px;
+}
+.session-content p,
+.pause p {
+  font-size: 15px;
+  color: var(--mute);
+  margin-bottom: 12px;
+}
+.session-content textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 76px;
+  padding: 11px;
+}
+.action-row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sample {
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  margin: 0 0 6px;
+}
+.text-button {
+  font-size: 14px;
+}
+.pause {
+  padding: 26px 4px;
+  text-align: center;
+}
+.pause h2 {
+  font-size: 23px;
+  line-height: 1.3;
+  margin-bottom: 18px;
+}
+.open-session {
+  padding: 0 23px;
+  height: 50px;
+}
+.open-session span {
+  padding-left: 10px;
+}
+footer {
+  text-align: center;
+  font-size: 12px;
+  color: var(--mute);
+  margin-top: 20px;
+  padding: 15px 0;
+  border-top: 1px solid #dbdfd6;
+}
+@media (max-width: 370px) {
+  .post-list {
+    padding: 5px 10px;
+  }
+  .app-header {
+    gap: 8px;
+  }
+  .edition {
+    font-size: 10px;
+    padding-left: 8px;
+  }
+  .brand {
+    font-size: 22px;
+  }
+  .action-row button {
+    padding: 0 10px;
+  }
+  .viewer-switch button {
+    padding: 0 6px;
+  }
+  .status-line {
+    padding: 12px;
+  }
+  .eyebrow {
+    letter-spacing: 0.4px;
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .session-window,
+  .pause,
+  .mention-chip,
+  .post.own {
+    animation: arrive 0.22s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0.2;
+      transform: translateY(5px);
+    }
+  }
+}

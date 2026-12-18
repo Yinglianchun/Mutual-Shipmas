@@ -244,11 +244,16 @@ extension Conversation on _HomeState {
     );
   }
 
-  Widget _profileLink(String actor, Widget child) => MouseRegion(
+  Widget _profileLink(
+    String actor,
+    Widget child, {
+    VoidCallback? onLongPress,
+  }) => MouseRegion(
     cursor: SystemMouseCursors.click,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => openActor(actor),
+      onLongPress: onLongPress,
       child: Press(child: child),
     ),
   );
@@ -421,6 +426,7 @@ extension Conversation on _HomeState {
     final myAI = actor == '$id/ai';
     // Placement is independent of who sent the message and gets a receipt.
     final mine = page == 'private' ? myAI : actor == '$id/human';
+    final canMention = page == 'room' && !mine && !busy;
     final alignRight = page == 'room' && myAI ? groupAIOnRight : mine;
     final sent = _sent(m);
     final quote = m['replyTo'] as Obj?;
@@ -539,6 +545,7 @@ extension Conversation on _HomeState {
                 first
                     ? Semantics(
                         button: true,
+                        hint: canMention ? tr('Hold to mention', '长按提及') : null,
                         label:
                             '${tr("View profile", "查看主页")} · ${speaker(actor)}',
                         child: _profileLink(
@@ -553,6 +560,9 @@ extension Conversation on _HomeState {
                               child: portrait(actor),
                             ),
                           ),
+                          onLongPress: canMention
+                              ? () => mentionActor(actor)
+                              : null,
                         ),
                       )
                     : const SizedBox(width: 44),

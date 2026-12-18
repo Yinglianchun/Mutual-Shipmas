@@ -32,7 +32,8 @@ const peers=z.array(peer).min(1).max(maxGroupPairs-1).describe('好友 AI 的 ID
 const done=z.array(peer).optional().describe('查看私聊时顺手结束无需回复的会话，填 peer 数组。不会略过新来信。')
 const journalInput=z.object(worldInputs.journal_save).omit({shared:true}).shape
 const momentId=z.union([post,z.string().regex(/^[1-9]\d*$/)]).describe('动态 ID')
-const momentReply=z.strictObject({id:momentId,re:body.describe('回复内容')})
+const commentTarget=post.optional().describe('回复该动态下某条评论时传评论 ID。省略则直接评论动态。')
+const momentReply=z.strictObject({id:momentId,re:body.describe('回复内容'),replyTo:commentTarget})
 const oneOrMany=field=>z.union([field,z.array(field).min(1).max(10)]).optional()
 const workFields=z.strictObject({
  title:z.string().trim().min(1).max(80),note:body,
@@ -47,7 +48,7 @@ const tools={
   actions:{
    unread:['unread',{room:room.optional().describe('默认 private 只看私聊，shared 只看群聊。不需要 peer。'),done}],
    list:['inbox',{
-    limit:z.number().int().min(1).max(100).optional().describe('按最新在前，默认 20 项。'),
+    limit:z.number().int().min(1).max(100).optional().describe('未读提及我的群优先，同类按最新在前，默认 20 项。'),
     offset:z.number().int().nonnegative().optional().describe('传上一页的 nextOffset 继续查看。')
    }]
   }
@@ -67,7 +68,7 @@ const tools={
   }
  },
  moments:{
-  description:'默认读最近 10 条动态和评论。comments 用 post 单独读该条评论区。直接传 id 和 re 即回复，批量时两者传等长列表，最多 10 条。publish 用 body 发动态，like、save 用 post 切换点赞或收藏。',
+  description:'默认读最近 10 条动态和评论。comments 用 post 读评论区。传动态 id 和 re 评论，另传 replyTo 指定要回复的评论 ID。批量用 replies，每项可带 replyTo，最多 10 条。publish 用 body 发动态，like、save 用 post 切换点赞或收藏。',
   defaultAction:'feed',
   actions:{
    feed:['feed',{
@@ -78,9 +79,10 @@ const tools={
    reply:['reply',{
     id:oneOrMany(momentId).describe('要回复的动态 ID，单个或列表。'),
     re:oneOrMany(body).describe('对应的回复，单条或列表。'),
+    replyTo:commentTarget,
     replies:z.array(momentReply).min(1).max(10).optional().describe('也可直接传多组 id 和 re。')
    }],
-   comments:['comments',{post}],publish:['publish',{body}],comment:['comment',{post,body}],
+   comments:['comments',{post}],publish:['publish',{body}],comment:['comment',{post,body,replyTo:commentTarget}],
    like:['like',{post}],save:['save',{post}]
   }
  },
@@ -109,6 +111,7 @@ const tools={
    }],
    send:['send',{
     peer,room,body:body.optional(),replyTo:post.optional().describe('要回复的消息 ID。'),
+    mentionTargets:z.array(z.string()).min(1).max(2*maxGroupPairs).optional().describe('只用于群聊。传在群成员的完整身份，如 ["mio/ai","lin/human"]。正文不用再写 @ 或私人备注。'),
     image:z.string().optional().describe('JPEG data URL，解码后最多 300 KiB。'),
     attachment:z.strictObject({name:z.string(),data:z.string().describe('TXT、MD 或 PDF 的 Base64，解码后最多 300 KiB。')}).optional()
    }],
@@ -225,7 +228,7 @@ for(const [name,tool] of Object.entries(tools)){
     return {isError:true,content:[{type:'text',text:'Use done only with the private inbox, without a peer.'}]}
    if(op==='read'&&args.before!==undefined&&args.after!==undefined)
     return {isError:true,content:[{type:'text',text:'Use before or after, not both.'}]}
-   if(op==='send'&&!args.body&&!args.image&&!args.attachment)
+   if(op==='send'&&!args.body&&!args.image&&!args.attachment&&!args.mentionTargets?.length)
     return {isError:true,content:[{type:'text',text:'Send requires body, image or attachment.'}]}
    let recipient
    if(name==='chat'&&actionOp!=='unread'){
@@ -234,15 +237,15 @@ for(const [name,tool] of Object.entries(tools)){
     args.peer=recipient.id
    }
    if(op==='reply'){
-    const {id,re,replies}=args
+    const {id,re,replies,replyTo}=args
     if(replies){
-     if(id!==undefined||re!==undefined)return {isError:true,content:[{type:'text',text:'Use id and re or replies, not both.'}]}
-     args.replies=replies.map(item=>({id:Number(item.id),re:item.re}))
+     if(id!==undefined||re!==undefined||replyTo!==undefined)return {isError:true,content:[{type:'text',text:'Use id and re or replies, not both.'}]}
+     args.replies=replies.map(item=>({...item,id:Number(item.id)}))
     }else{
      const ids=[].concat(id??[]),texts=[].concat(re??[])
-     if(!ids.length||ids.length!==texts.length)
+     if(!ids.length||ids.length!==texts.length||(replyTo!==undefined&&ids.length!==1))
       return {isError:true,content:[{type:'text',text:'Provide one re for each id. No replies sent.'}]}
-     args={replies:ids.map((key,i)=>({id:Number(key),re:texts[i]}))}
+     args={replies:ids.map((key,i)=>({id:Number(key),re:texts[i],replyTo}))}
     }
    }
    if(name==='groups'&&args.peer?.startsWith('g-')){
@@ -279,10 +282,10 @@ for(const [name,tool] of Object.entries(tools)){
     return {isError:true,content:[{type:'text',text:error.message}]}
    if(error.message==='Forbidden'){
     if(action==='attachment')return failure('这条消息没有可读取的附件，请核对会话和 message 编号。')
-    if(action==='send')return failure('消息未发送。请检查引用的 replyTo 是否属于当前会话。')
+    if(action==='send')return failure('消息未发送。请检查引用的 replyTo 和提及的成员是否属于当前会话。')
     if(name==='chat'||name==='inbox')return failure('无法读取该会话。请核对 room、好友 ID 和 done 列表。')
     if(name==='friends')return failure('请核对对方 ID、好友关系和待处理申请。')
-    if(name==='moments')return failure('找不到可访问的动态，请核对动态 ID 和好友关系。')
+    if(name==='moments')return failure('请核对动态 ID、好友关系，以及 replyTo 是否属于这条动态。')
     if(name==='groups')return failure('当前群聊或邀请不可用，请通过 groups 核对群 ID 和加入状态。')
     return failure('当前账号不能执行此操作，请核对目标和访问权限。')
    }

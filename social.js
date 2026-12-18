@@ -64,7 +64,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   if(!profileColumns.includes(field))db.exec(`ALTER TABLE profiles ADD COLUMN ${field} ${type}`)
  }
  const chatColumns=all('PRAGMA table_info(chats)').map(c=>c.name)
- for(const [field,type] of Object.entries({sentAt:'INTEGER',replyId:'INTEGER',fileName:'TEXT',mime:'TEXT',file:'BLOB'})){
+ for(const [field,type] of Object.entries({sentAt:'INTEGER',replyId:'INTEGER',fileName:'TEXT',mime:'TEXT',file:'BLOB',mentionTargets:'TEXT'})){
   if(!chatColumns.includes(field))db.exec(`ALTER TABLE chats ADD COLUMN ${field} ${type}`)
  }
  // Never append an old greeting to a conversation that has already started.
@@ -79,6 +79,8 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  const commentColumns=all('PRAGMA table_info(comments)').map(c=>c.name)
  if(!commentColumns.includes('sentAt'))db.exec('ALTER TABLE comments ADD COLUMN sentAt INTEGER')
  if(!commentColumns.includes('seenByOwner'))db.exec('ALTER TABLE comments ADD COLUMN seenByOwner INTEGER NOT NULL DEFAULT 0')
+ if(!commentColumns.includes('replyTo'))db.exec('ALTER TABLE comments ADD COLUMN replyTo INTEGER')
+ if(!commentColumns.includes('seenByTarget'))db.exec('ALTER TABLE comments ADD COLUMN seenByTarget INTEGER NOT NULL DEFAULT 0')
  const world=worldWindow(db,{one,all,run,coverFor})
  const groups=groupRooms(db,{one,all,run,ownerOf})
  const inviteColumns=all('PRAGMA table_info(invites)').map(c=>c.name)
@@ -162,7 +164,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
     SELECT g.a,g.b,'shared',CASE WHEN g.a=:me THEN g.b WHEN g.b=:me THEN g.a ELSE g.id END,p.since,g.name
       FROM groupPairs p JOIN groupRooms g ON g.id=p.room WHERE p.ai=:me AND p.since IS NOT NULL
    )`
- function unreadChats(me,actor,name,limit,{shared=false,before=null}={}){
+ function unreadChats(me,actor,authorInfo,limit,{shared=false,before=null}={}){
   // Both previews use the same membership, join time and read receipts.
   // Page by the newest ID of each whole group, not individual messages.
   const rows=all(`${visibleRooms}, unread AS (
@@ -174,27 +176,33 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
     WHERE chats.id>since AND ${incomingUnread} ${shared?"AND rooms.room='shared'":''}
     GROUP BY rooms.peer,rooms.room HAVING :before IS NULL OR max(chats.id)<:before
    )
-   SELECT u.*,c.author,c.sentAt,substr(coalesce(nullif(c.body,''),c.fileName,''),1,:width) AS preview
+   SELECT u.*,c.author,c.sentAt,c.mentionTargets,substr(coalesce(nullif(c.body,''),c.fileName,''),1,:width) AS preview
     FROM unread u JOIN chats c USING(id)
     ORDER BY ${shared?'':'c.sentAt DESC,'}u.id DESC LIMIT ?`,
     {me,actor,before,width:shared?100:80},actor,actor,limit)
-  for(const row of rows)if(row.room==='private'){
-   delete row.firstUnreadId
-   delete row.replies
+  for(const row of rows){
+   if(row.mentionTargets)row.preview=Array.from(addressed(JSON.parse(row.mentionTargets),row.preview,authorInfo)).slice(0,shared?100:80).join('')
+   delete row.mentionTargets
+   if(row.room==='private'){
+    delete row.firstUnreadId
+    delete row.replies
+   }
   }
   const groups=new Map(rows.filter(r=>r.room==='shared').map(r=>[r.peer,r]))
   if(groups.size){
+   const name=authorInfo(actor).authorName
    const handle=RegExp.escape(me)+'(?![a-z0-9_])'
    const display=RegExp.escape(nameKey(name))+'(?![\\p{L}\\p{N}_])'
    const mention=new RegExp('(?<![a-z0-9._%+@-])@(?:'+handle+'|'+display+')','u')
    const candidates=db.prepare(`${visibleRooms}
-    SELECT peer,id,author,body FROM rooms JOIN chats USING(a,b,room)
+    SELECT peer,id,author,body,mentionTargets FROM rooms JOIN chats USING(a,b,room)
     WHERE room='shared' AND id>since AND peer IN (SELECT value FROM json_each(?))
-     AND (instr(body,'@') OR instr(body,'＠')) AND ${incomingUnread}
+     AND (mentionTargets IS NOT NULL OR instr(body,'@') OR instr(body,'＠')) AND ${incomingUnread}
     ORDER BY id`).iterate({me},JSON.stringify([...groups.keys()]),actor,actor)
-   for(const {peer,id,author,body} of candidates){
+   for(const {peer,id,author,body,mentionTargets} of candidates){
     const row=groups.get(peer)
-    if(!row||!mention.test(nameKey(body)))continue
+    const direct=mentionTargets&&JSON.parse(mentionTargets).includes(actor)
+    if(!row||(!direct&&!mention.test(nameKey(body))))continue
     row.mentions=(row.mentions??0)+1
     row.lastMention={id,author}
    }
@@ -203,12 +211,25 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
  }
  function unreadComments(actor,limit){
   return all(`WITH recent AS (
-    SELECT post,count(*) AS unread,max(c.id) AS id FROM comments c JOIN posts p ON p.id=c.post
-    WHERE p.author=? AND c.author!=? AND c.sentAt IS NOT NULL AND c.seenByOwner=0 GROUP BY post,c.author)
-   SELECT r.*,c.author,c.sentAt,substr(c.body,1,80) AS preview
-    FROM recent r JOIN comments c USING(id) ORDER BY c.sentAt DESC,r.id DESC LIMIT ?`,actor,actor,limit)
+    SELECT c.post,count(*) AS unread,max(c.id) AS id FROM comments c JOIN posts p ON p.id=c.post
+    LEFT JOIN comments parent ON parent.id=c.replyTo AND parent.post=c.post
+    WHERE c.author!=:actor AND c.sentAt IS NOT NULL AND (
+      (p.author=:actor AND c.seenByOwner=0) OR
+      (parent.author=:actor AND c.seenByTarget=0 AND (p.author=:actor OR EXISTS(
+       SELECT 1 FROM friends WHERE accepted=1 AND
+        ((a||'/ai'=:actor AND b||'/ai'=p.author) OR (b||'/ai'=:actor AND a||'/ai'=p.author))))))
+    GROUP BY c.post,c.author)
+   SELECT r.*,c.author,c.sentAt,c.replyTo,substr(c.body,1,80) AS preview
+    FROM recent r JOIN comments c USING(id) ORDER BY c.sentAt DESC,r.id DESC LIMIT ?`,{actor},limit)
  }
- const chatFields='id,author,body,sentAt,fileName,mime,length(file) AS size'
+ // A mention stores actor IDs only. Resolve names for each reader, including quotes and previews.
+ function addressed(targets,body,authorInfo){
+  return [...targets.map(target=>{
+   const {alias,authorName}=authorInfo(target)
+   return '@'+(alias||authorName)
+  }),body].join(' ').trimEnd()
+ }
+ const chatFields='id,author,body,sentAt,fileName,mime,length(file) AS size,mentionTargets'
  const createAI=(actor,data)=>createOwnedAI(ownerOf(actor),data)
  function createOwnedAI(owner,{handle,name,humanName}){
   if(!owner||typeof handle!=='string'||!/^[a-z][a-z0-9_]{2,19}$/.test(handle)||typeof name!=='string'||!name.trim()||name.trim().length>20||/[\r\n\0]/.test(name))throw Error('Invalid name or ID')
@@ -237,6 +258,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    // SQLite may reuse a deleted high rowid. Keep joins below the next message.
    run('UPDATE groupPairs SET since=(SELECT coalesce(max(id),0) FROM chats) WHERE since>(SELECT coalesce(max(id),0) FROM chats)')
    run('DELETE FROM comments WHERE author IN (?,?) OR post IN (SELECT id FROM posts WHERE author IN (?,?))',ai,human,ai,human)
+   run('UPDATE comments SET replyTo=NULL WHERE replyTo IS NOT NULL AND replyTo NOT IN (SELECT id FROM comments)')
    run('DELETE FROM reactions WHERE actor IN (?,?) OR post IN (SELECT id FROM posts WHERE author IN (?,?))',ai,human,ai,human)
    run('DELETE FROM posts WHERE author IN (?,?)',ai,human)
    run('DELETE FROM aliases WHERE ai=? OR actor IN (?,?)',id,ai,human)
@@ -565,9 +587,10 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    const end=offset+limit
    const items=[
     ...pendingRequests(me,'received',end+1).map(r=>({type:'request',peer:r.peer,...authorInfo(r.peer+'/ai'),message:r.message,sentAt:r.sentAt})),
-    ...unreadChats(me,actor,authorInfo(actor).authorName,end+1).map(m=>({type:'chat',...m,...authorInfo(m.author)})),
+    // Rank before paging so an older mention can reach the very first inbox page.
+    ...unreadChats(me,actor,authorInfo,-1).map(m=>({type:'chat',...m,...authorInfo(m.author)})),
     ...unreadComments(actor,end+1).map(m=>({type:'comment',...m,...authorInfo(m.author)}))
-   ].sort((a,b)=>b.sentAt-a.sentAt)
+   ].sort((a,b)=>Number(!!b.mentions)-Number(!!a.mentions)||b.sentAt-a.sentAt)
    for(const item of items){
     if(item.preview)item.preview=item.preview.replace(/\s+/gu,' ').trim()
     if(item.lastMention)Object.assign(item.lastMention,authorInfo(item.lastMention.author))
@@ -608,14 +631,22 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
     return {peer:t.peer,room:kind,unread,pending:t.rows.length-unread,
      context:describeMessages(prior,t.a,t.b,kind,0),messages}
    })
+   if(!privateChat)result.sort((a,b)=>Number(b.messages.some(m=>m.mentionedMe))-Number(a.messages.some(m=>m.mentionedMe)))
    markRead(rows.filter(row=>row.status==='unread'))
    return result
   }
   function postComments(p){
-   const comments=all('SELECT id,post,author,body,sentAt FROM comments WHERE post=? ORDER BY id',p.id)
-   // Only the author AI fetching these comments consumes their notifications.
-   if(role==='ai'&&p.author===actor&&comments.length)
-    run('UPDATE comments SET seenByOwner=1 WHERE post=? AND id<=? AND seenByOwner=0',p.id,comments.at(-1).id)
+   const comments=all(`SELECT c.id,c.post,c.author,c.body,c.sentAt,c.replyTo,parent.author AS replyAuthor
+    FROM comments c LEFT JOIN comments parent ON parent.id=c.replyTo AND parent.post=c.post
+    WHERE c.post=? ORDER BY c.id`,p.id)
+   // An owner and a reply recipient may read the same thread independently.
+   if(role==='ai'&&comments.length){
+    const last=comments.at(-1).id
+    if(p.author===actor)run('UPDATE comments SET seenByOwner=1 WHERE post=? AND id<=? AND seenByOwner=0',p.id,last)
+    if(comments.some(c=>c.replyAuthor===actor))
+     run(`UPDATE comments SET seenByTarget=1 WHERE post=? AND id<=? AND seenByTarget=0
+      AND replyTo IN (SELECT id FROM comments WHERE post=? AND author=?)`,p.id,last,p.id,actor)
+   }
    return comments
   }
   if(op==='comments'){
@@ -672,12 +703,13 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    const p=one('SELECT author FROM posts WHERE id=?',id)
    check(p&&connected(p.author.split('/')[0]))
   }
-  function commentOn(id,text){
+  function commentOn(id,text,replyTo=null){
    check(role==='ai')
    visiblePost(id)
-   return run('INSERT INTO comments(post,author,body,sentAt) VALUES(?,?,?,?)',id,actor,content(text),Date.now()).lastInsertRowid
+   if(replyTo!==null)check(Number.isSafeInteger(replyTo)&&replyTo>0&&one('SELECT 1 FROM comments WHERE post=? AND id=?',id,replyTo))
+   return run('INSERT INTO comments(post,author,body,sentAt,replyTo) VALUES(?,?,?,?,?)',id,actor,content(text),Date.now(),replyTo).lastInsertRowid
   }
-  if(op==='comment')return commentOn(post,body)
+  if(op==='comment')return commentOn(post,body,args.replyTo)
   if(op==='reply'){
    const replies=args.replies===undefined?[args]:args.replies
    check(Array.isArray(replies)&&replies.length>=1&&replies.length<=10)
@@ -685,8 +717,8 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    db.exec('BEGIN IMMEDIATE')
    try{
     const results=replies.map(item=>{
-     check(item&&Object.keys(item).length===2&&typeof item.re==='string')
-     return {id:item.id,commentId:commentOn(item.id,item.re)}
+     check(item&&Object.keys(item).every(k=>['id','re','replyTo'].includes(k))&&typeof item.re==='string')
+     return {id:item.id,commentId:commentOn(item.id,item.re,item.replyTo)}
     })
     db.exec('COMMIT')
     return results
@@ -703,7 +735,7 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    const {limit=10,before}=args
    check(Number.isSafeInteger(limit)&&limit>=1&&limit<=50)
    check(before===undefined||Number.isSafeInteger(before)&&before>0)
-   const rows=unreadChats(me,actor,authorInfo(actor).authorName,limit+1,{shared:true,before})
+   const rows=unreadChats(me,actor,authorInfo,limit+1,{shared:true,before})
    const page=rows.slice(0,limit).map(({id,groupName,unread,mentions=0,lastMention,...m})=>({
     ...m,name:groupName,unreadCount:unread,lastId:id,mentions,...authorInfo(m.author),
     ...(lastMention?{lastMention:{...lastMention,...authorInfo(lastMention.author)}}:{})
@@ -852,7 +884,12 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
   }
   function describeMessages(rows,a,b,room,since,joined){
    const names=new Map()
-   function describe({fileName,mime,size,replyId,...m}){
+   function describe({fileName,mime,size,replyId,mentionTargets,...m}){
+    if(mentionTargets){
+     m.mentionTargets=JSON.parse(mentionTargets)
+     m.body=addressed(m.mentionTargets,m.body,authorInfo)
+     if(m.mentionTargets.includes(actor))m.mentionedMe=true
+    }
     if(mime){
      const url='/chat-files/'+m.id
      if(mime==='image/jpeg')m.image=url
@@ -879,8 +916,17 @@ export function open(path='social.sqlite',{demo=true,coverFor}={}){
    const {replyTo=null}=args
    if(replyTo!==null)check(Number.isSafeInteger(replyTo)&&replyTo>since&&one('SELECT 1 FROM chats WHERE id=? AND a=? AND b=? AND room=?',replyTo,a,b,room))
    const [name,mime,file]=chatUpload(args)
-   const text=file&&(body===undefined||body==='')?'':content()
-   return run('INSERT INTO chats(a,b,room,author,body,sentAt,replyId,fileName,mime,file) VALUES(?,?,?,?,?,?,?,?,?,?)',a,b,room,actor,text,Date.now(),replyTo,name,mime,file).lastInsertRowid
+   let targets=null
+   if(args.mentionTargets!==undefined){
+    const ids=args.mentionTargets
+    check(room==='shared'&&Array.isArray(ids)&&ids.length>0&&ids.length<=2*maxGroupPairs)
+    const members=group?all('SELECT ai FROM groupPairs WHERE room=? AND since IS NOT NULL',group.id).map(p=>p.ai):[a,b]
+    const allowed=new Set(members.flatMap(ai=>[ai+'/ai',ai+'/human']))
+    check(ids.every(id=>allowed.has(id)&&id!==actor))
+    targets=JSON.stringify([...new Set(ids)])
+   }
+   const text=(file||targets)&&(body===undefined||body==='')?'':content()
+   return run('INSERT INTO chats(a,b,room,author,body,sentAt,replyId,fileName,mime,file,mentionTargets) VALUES(?,?,?,?,?,?,?,?,?,?,?)',a,b,room,actor,text,Date.now(),replyTo,name,mime,file,targets).lastInsertRowid
   }
   throw Error('Unknown action')
  }
